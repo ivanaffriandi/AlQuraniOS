@@ -471,19 +471,26 @@ struct PrayerTimesPageView: View {
                             .foregroundStyle(isNext ? t.accent : (hasPassed ? t.secondaryInk.opacity(0.75) : t.primaryInk))
 
                         if entry.kind.isObligatory {
+                            let canLogPrayerNow = hasPassed || isLogged
                             Button {
+                                guard canLogPrayerNow else { return }
                                 withAnimation(QuranLiquidSpring.morph) {
                                     store.toggleWorshipPrayer(entry.kind.rawValue, for: now)
                                 }
                             } label: {
                                 Image(systemName: isLogged ? "checkmark.circle.fill" : "circle")
                                     .font(.system(size: 20, weight: .medium))
-                                    .foregroundStyle(isLogged ? t.accent : t.strongHairline)
+                                    .foregroundStyle(
+                                        isLogged
+                                            ? t.accent
+                                            : (canLogPrayerNow ? t.strongHairline : t.strongHairline.opacity(0.34))
+                                    )
                                     .contentTransition(.symbolEffect(.replace))
                                     .frame(width: 28, height: 28)
                                     .contentShape(Circle())
                             }
                             .buttonStyle(.plain)
+                            .disabled(!canLogPrayerNow)
                             .accessibilityLabel(entry.kind.title(for: lang))
                         } else {
                             Color.clear.frame(width: 28, height: 28)
@@ -519,6 +526,10 @@ struct PrayerTimesPageView: View {
                 .foregroundStyle(t.secondaryInk)
                 .padding(.leading, 4)
 
+            let dhuhaWindowEntered = now >= min(snap.dhuhaTime, snap.sunriseTime.addingTimeInterval(15 * 60))
+            let dhuhaLogged = worship.completedPrayers.contains("dhuha")
+            let canLogDhuhaNow = dhuhaWindowEntered || dhuhaLogged
+
             HStack(spacing: 9) {
                 tappableSunnahTile(
                     title: L.m(
@@ -533,6 +544,7 @@ struct PrayerTimesPageView: View {
                     ),
                     time: snap.formattedTime(snap.lastThirdNightTime),
                     isLogged: worship.completedPrayers.contains("tahajjud"),
+                    isEnabled: true,
                     tokens: t
                 ) {
                     withAnimation(QuranLiquidSpring.morph) {
@@ -565,9 +577,11 @@ struct PrayerTimesPageView: View {
                         ja: "ドゥハー"
                     ),
                     time: snap.formattedTime(snap.dhuhaTime),
-                    isLogged: worship.completedPrayers.contains("dhuha"),
+                    isLogged: dhuhaLogged,
+                    isEnabled: canLogDhuhaNow,
                     tokens: t
                 ) {
+                    guard canLogDhuhaNow else { return }
                     withAnimation(QuranLiquidSpring.morph) {
                         store.toggleWorshipPrayer("dhuha", for: now)
                     }
@@ -576,7 +590,10 @@ struct PrayerTimesPageView: View {
 
             if inRamadan {
                 let tarawihDone = worship.completedPrayers.contains("tarawih")
+                let ishaStart = snap.todayEntries.first(where: { $0.kind == .isha })?.time ?? snap.maghribTime
+                let canLogTarawihNow = (now >= ishaStart) || tarawihDone
                 Button {
+                    guard canLogTarawihNow else { return }
                     withAnimation(QuranLiquidSpring.morph) {
                         store.toggleWorshipPrayer("tarawih", for: now)
                     }
@@ -584,7 +601,7 @@ struct PrayerTimesPageView: View {
                     HStack {
                         Image(systemName: tarawihDone ? "checkmark.circle.fill" : "moon.stars")
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(tarawihDone ? t.softGold : t.secondaryInk)
+                            .foregroundStyle(tarawihDone ? t.softGold : t.secondaryInk.opacity(canLogTarawihNow ? 1.0 : 0.45))
                         Text(
                             L.m(
                                 lang,
@@ -598,21 +615,24 @@ struct PrayerTimesPageView: View {
                             )
                         )
                             .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
+                            .foregroundStyle(canLogTarawihNow ? t.primaryInk : t.secondaryInk)
                         Spacer()
                         Text(
                             tarawihDone
                                 ? L.m(lang, en: "Logged", id: "Tercatat", nl: "Gelogd", fr: "Noté", de: "Erfasst", zh: "已记录", ja: "記録済み")
-                                : L.m(lang, en: "Mark Done", id: "Tandai", nl: "Markeer", fr: "Marquer", de: "Markieren", zh: "标记完成", ja: "記録する")
+                                : (canLogTarawihNow
+                                    ? L.m(lang, en: "Mark Done", id: "Tandai", nl: "Markeer", fr: "Marquer", de: "Markieren", zh: "标记完成", ja: "記録する")
+                                    : L.m(lang, en: "After Isha", id: "Setelah Isya", nl: "Na Isha", fr: "Après Isha", de: "Nach Isha", zh: "宵礼后", ja: "イシャー後"))
                         )
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(tarawihDone ? t.softGold : t.accent)
+                            .foregroundStyle(tarawihDone ? t.softGold : (canLogTarawihNow ? t.accent : t.secondaryInk.opacity(0.55)))
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
                     .quranEditorialSurface(cornerRadius: 16)
                 }
                 .buttonStyle(.plain)
+                .disabled(!canLogTarawihNow)
             }
         }
     }
@@ -1295,7 +1315,7 @@ struct PrayerTimesPageView: View {
                                                 ? t.primaryButtonLabel
                                                 : (isForbidden
                                                     ? t.secondaryInk.opacity(0.35)
-                                                    : (isToday ? t.accent : (isFuture ? t.primaryInk.opacity(0.76) : t.primaryInk)))
+                                                    : (isToday ? t.accent : (isFuture ? t.secondaryInk.opacity(0.38) : t.primaryInk)))
                                         )
                                 }
 
@@ -2096,11 +2116,14 @@ struct PrayerTimesPageView: View {
                 }
             }
 
+            let maxLivedRamadanDay = store.maxLoggableRamadanDay(at: Date())
             LazyVGrid(columns: cols, spacing: 7) {
                 ForEach(1...30, id: \.self) { day in
-                    let fasted = store.ramadanFastedDays.contains(day)
-                    let tarawih = store.ramadanTarawihDays.contains(day)
+                    let isFutureDay = day > maxLivedRamadanDay
+                    let fasted = !isFutureDay && store.ramadanFastedDays.contains(day)
+                    let tarawih = !isFutureDay && store.ramadanTarawihDays.contains(day)
                     Button {
+                        guard !isFutureDay else { return }
                         QuranHaptics.selection()
                         withAnimation(QuranLiquidSpring.morph) {
                             if fasted { store.ramadanFastedDays.remove(day) } else { store.ramadanFastedDays.insert(day) }
@@ -2109,10 +2132,19 @@ struct PrayerTimesPageView: View {
                         ZStack(alignment: .bottom) {
                             Text("\(day)")
                                 .font(.system(size: 13, weight: fasted ? .bold : .medium).monospacedDigit())
-                                .foregroundStyle(fasted ? t.primaryButtonLabel : t.primaryInk)
+                                .foregroundStyle(
+                                    fasted
+                                        ? t.primaryButtonLabel
+                                        : (isFutureDay ? t.secondaryInk.opacity(0.34) : t.primaryInk)
+                                )
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 38)
-                                .background(fasted ? t.accent : t.insetSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                .background(
+                                    fasted
+                                        ? t.accent
+                                        : t.insetSurface.opacity(isFutureDay ? 0.50 : 1.0),
+                                    in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                )
 
                             if tarawih {
                                 Circle()
@@ -2123,23 +2155,26 @@ struct PrayerTimesPageView: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .disabled(isFutureDay)
                     .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 11, style: .continuous))
                     .contextMenu {
-                        Button {
-                            if fasted { store.ramadanFastedDays.remove(day) } else { store.ramadanFastedDays.insert(day) }
-                        } label: {
-                            Label(
-                                L.m(lang, en: "Fasted", id: "Puasa", nl: "Gevast", fr: "Jeûné", de: "Gefastet", zh: "已斋戒", ja: "断食済み"),
-                                systemImage: "checkmark.circle"
-                            )
-                        }
-                        Button {
-                            if tarawih { store.ramadanTarawihDays.remove(day) } else { store.ramadanTarawihDays.insert(day) }
-                        } label: {
-                            Label(
-                                L.m(lang, en: "Tarawih", id: "Tarawih", nl: "Tarawih", fr: "Tarawih", de: "Tarawih", zh: "泰拉威", ja: "タラーウィーフ"),
-                                systemImage: "moon.stars"
-                            )
+                        if !isFutureDay {
+                            Button {
+                                if fasted { store.ramadanFastedDays.remove(day) } else { store.ramadanFastedDays.insert(day) }
+                            } label: {
+                                Label(
+                                    L.m(lang, en: "Fasted", id: "Puasa", nl: "Gevast", fr: "Jeûné", de: "Gefastet", zh: "已斋戒", ja: "断食済み"),
+                                    systemImage: "checkmark.circle"
+                                )
+                            }
+                            Button {
+                                if tarawih { store.ramadanTarawihDays.remove(day) } else { store.ramadanTarawihDays.insert(day) }
+                            } label: {
+                                Label(
+                                    L.m(lang, en: "Tarawih", id: "Tarawih", nl: "Tarawih", fr: "Tarawih", de: "Tarawih", zh: "泰拉威", ja: "タラーウィーフ"),
+                                    systemImage: "moon.stars"
+                                )
+                            }
                         }
                     }
                 }
@@ -2822,6 +2857,7 @@ struct PrayerTimesPageView: View {
         title: String,
         time: String,
         isLogged: Bool,
+        isEnabled: Bool = true,
         tokens t: QuranThemeTokens,
         action: @escaping () -> Void
     ) -> some View {
@@ -2835,11 +2871,15 @@ struct PrayerTimesPageView: View {
                     Spacer(minLength: 2)
                     Image(systemName: isLogged ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(isLogged ? t.accent : t.strongHairline)
+                        .foregroundStyle(
+                            isLogged
+                                ? t.accent
+                                : (isEnabled ? t.strongHairline : t.strongHairline.opacity(0.34))
+                        )
                 }
                 Text(time)
                     .font(.system(size: 15.5, weight: .bold).monospacedDigit())
-                    .foregroundStyle(t.primaryInk)
+                    .foregroundStyle(isEnabled || isLogged ? t.primaryInk : t.secondaryInk)
             }
             .padding(.horizontal, 13)
             .padding(.vertical, 12)
@@ -2847,6 +2887,7 @@ struct PrayerTimesPageView: View {
             .quranEditorialSurface(cornerRadius: 16)
         }
         .buttonStyle(.plain)
+        .disabled(!isEnabled)
     }
 }
 

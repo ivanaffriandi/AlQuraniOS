@@ -256,6 +256,10 @@ struct SettingsView: View {
         let t = theme.tokens
         let lang = store.language
         let trimmedName = store.userDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let firstName: String = {
+            guard !trimmedName.isEmpty else { return "" }
+            return trimmedName.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? trimmedName
+        }()
         let lastReadSurahObj = store.lastRead.flatMap { repository.surah($0.surahNumber) }
         let lastReadPrimary: String = {
             guard let s = lastReadSurahObj else {
@@ -282,140 +286,19 @@ struct SettingsView: View {
                                 .id("settings-root-top")
 
                             VStack(alignment: .leading, spacing: 16) {
-                                // 1. Clean Minimalist Native iOS Typographic Profile Card + Adaptive Optical Silk-Glass Surface & Animated Manazil Lunar Streak
+                                // 1. Clean Minimalist Native iOS Overview Card + Elongated Realistic Glowing Lunar Streak Pillbar
                                 VStack(alignment: .leading, spacing: 14) {
-                                    HStack(alignment: .center, spacing: 12) {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            Text(greetingSalutation(for: lang))
-                                                .font(.system(size: 12, weight: .medium))
-                                                .foregroundStyle(t.secondaryInk)
-                                                .lineLimit(1)
-                                                .minimumScaleFactor(0.82)
-
-                                            settingsRootGlassContainer {
-                                                ZStack(alignment: .leading) {
-                                                    if isEditingProfileName {
-                                                        HStack(spacing: 8) {
-                                                            HStack(spacing: 6) {
-                                                                TextField(
-                                                                    L.m(
-                                                                        lang,
-                                                                        en: "Your name",
-                                                                        id: "Nama panggilanmu",
-                                                                        nl: "Jouw naam",
-                                                                        fr: "Votre prénom",
-                                                                        de: "Dein Name",
-                                                                        zh: "你的称呼",
-                                                                        ja: "お名前"
-                                                                    ),
-                                                                    text: $profileNameDraft
-                                                                )
-                                                                .font(.system(size: 16.5, weight: .semibold))
-                                                                .foregroundStyle(t.primaryInk)
-                                                                .tint(t.accent)
-                                                                .focused($isProfileNameFocused)
-                                                                .submitLabel(.done)
-                                                                .autocorrectionDisabled()
-                                                                .onSubmit {
-                                                                    commitProfileNameEdit()
-                                                                }
-
-                                                                if !profileNameDraft.isEmpty {
-                                                                    Button {
-                                                                        QuranHaptics.light()
-                                                                        profileNameDraft = ""
-                                                                    } label: {
-                                                                        Image(systemName: "xmark.circle.fill")
-                                                                            .font(.system(size: 15))
-                                                                            .foregroundStyle(t.secondaryInk.opacity(0.55))
-                                                                    }
-                                                                    .buttonStyle(.plain)
-                                                                }
-                                                            }
-                                                            .padding(.horizontal, 16)
-                                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                                            .frame(height: 44)
-                                                            .quranGlassCapsule(interactive: true)
-                                                            .matchedGeometryEffect(id: "meProfileNameLiquidBody", in: profileNameLiquidNS)
-
-                                                            Button {
-                                                                commitProfileNameEdit()
-                                                            } label: {
-                                                                Image(systemName: "checkmark")
-                                                                    .font(.system(size: 14.5, weight: .bold))
-                                                                    .foregroundStyle(t.primaryInk)
-                                                                    .frame(width: 44, height: 44)
-                                                                    .contentShape(Circle())
-                                                                    .quranGlassOrb(interactive: true)
-                                                                    .matchedGeometryEffect(id: "meProfileNameLiquidAction", in: profileNameLiquidNS)
-                                                            }
-                                                            .buttonStyle(.plain)
-                                                            .accessibilityLabel(L.continueButton(lang))
-                                                        }
-                                                    } else {
-                                                        Button {
-                                                            beginProfileNameEdit()
-                                                        } label: {
-                                                            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                                                Text(
-                                                                    trimmedName.isEmpty
-                                                                        ? L.m(
-                                                                            lang,
-                                                                            en: "Set Your Name",
-                                                                            id: "Atur Nama",
-                                                                            nl: "Stel je naam in",
-                                                                            fr: "Définir votre nom",
-                                                                            de: "Namen festlegen",
-                                                                            zh: "设置称呼",
-                                                                            ja: "名前を設定"
-                                                                        )
-                                                                        : trimmedName
-                                                                )
-                                                                .font(.system(size: 22, weight: .semibold))
-                                                                .tracking(-0.35)
-                                                                .foregroundStyle(trimmedName.isEmpty ? t.secondaryInk : t.primaryInk)
-                                                                .lineLimit(1)
-                                                                .minimumScaleFactor(0.76)
-                                                                .matchedGeometryEffect(id: "meProfileNameLiquidBody", in: profileNameLiquidNS)
-
-                                                                Image(systemName: "pencil")
-                                                                    .font(.system(size: 12.5, weight: .medium))
-                                                                    .foregroundStyle(t.secondaryInk.opacity(0.62))
-                                                                    .matchedGeometryEffect(id: "meProfileNameLiquidAction", in: profileNameLiquidNS)
-
-                                                                Spacer(minLength: 0)
-                                                            }
-                                                            .padding(.vertical, 2)
-                                                            .contentShape(Rectangle())
-                                                        }
-                                                        .buttonStyle(.plain)
-                                                    }
-                                                }
-                                            }
-                                            .scaleEffect(x: profileNameJellyScale, y: 2.0 - profileNameJellyScale)
-                                        }
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                                        if !isEditingProfileName {
-                                            MeManazilLunarStreakWidget(
-                                                streakDays: store.streakDays,
-                                                displayedDays: streakDisplayedCount,
-                                                revealProgress: streakLunarReveal,
-                                                isTodayActive: store.isTodayHabitStreakActive,
-                                                tokens: t,
-                                                isDark: isDarkResolved,
-                                                lang: lang
-                                            ) {
-                                                QuranHaptics.selection()
-                                                replayManazilStreakAnimation()
-                                            }
-                                            .transition(
-                                                .asymmetric(
-                                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.88, anchor: .trailing)),
-                                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .trailing))
-                                                )
-                                            )
-                                        }
+                                    MeManazilLunarStreakWidget(
+                                        streakDays: store.streakDays,
+                                        displayedDays: streakDisplayedCount,
+                                        revealProgress: streakLunarReveal,
+                                        isTodayActive: store.isTodayHabitStreakActive,
+                                        tokens: t,
+                                        isDark: isDarkResolved,
+                                        lang: lang
+                                    ) {
+                                        QuranHaptics.selection()
+                                        replayManazilStreakAnimation()
                                     }
 
                                     Divider()
@@ -436,13 +319,13 @@ struct SettingsView: View {
                                                 Text(
                                                     L.m(
                                                         lang,
-                                                        en: "\(todayPillars)/5 active",
-                                                        id: "\(todayPillars)/5 aktif",
-                                                        nl: "\(todayPillars)/5 actief",
-                                                        fr: "\(todayPillars)/5 actifs",
-                                                        de: "\(todayPillars)/5 aktiv",
+                                                        en: "\(todayPillars)/5 done",
+                                                        id: "\(todayPillars)/5 selesai",
+                                                        nl: "\(todayPillars)/5 klaar",
+                                                        fr: "\(todayPillars)/5 faits",
+                                                        de: "\(todayPillars)/5 erledigt",
                                                         zh: "已完成 \(todayPillars)/5",
-                                                        ja: "\(todayPillars)/5 達成"
+                                                        ja: "\(todayPillars)/5 完了"
                                                     )
                                                 )
                                                 .font(.system(size: 14, weight: .semibold).monospacedDigit())
@@ -542,33 +425,127 @@ struct SettingsView: View {
                     .quranStatusBarScrollBlur(syncsRootTabBar: true)
                 }
 
-                // Floating Top-Corner Native iOS 26 / 27 Liquid Glass Title Bar + Settings Orb
+                // Floating Top-Corner Native iOS 26 / 27 Liquid Glass Greeting+FirstName Morphing Pillbar + Settings Orb
                 settingsRootGlassContainer {
                     HStack(spacing: 10) {
-                        Text(L.tabMe(lang))
-                            .font(.system(size: 15.5, weight: .semibold))
-                            .tracking(-0.2)
-                            .foregroundStyle(t.primaryInk)
-                            .lineLimit(1)
-                            .padding(.horizontal, 16)
-                            .frame(height: 40)
-                            .quranGlassCapsule(interactive: false)
-
-                        Spacer()
-
-                        Button {
-                            QuranHaptics.selection()
-                            openAllSettings()
-                        } label: {
-                            Image(systemName: "gearshape")
-                                .font(.system(size: 16.5, weight: .medium))
+                        if isEditingProfileName {
+                            HStack(spacing: 6) {
+                                TextField(
+                                    L.m(
+                                        lang,
+                                        en: "Your name",
+                                        id: "Nama panggilanmu",
+                                        nl: "Jouw naam",
+                                        fr: "Votre prénom",
+                                        de: "Dein Name",
+                                        zh: "你的称呼",
+                                        ja: "お名前"
+                                    ),
+                                    text: $profileNameDraft
+                                )
+                                .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(t.primaryInk)
-                                .frame(width: 40, height: 40)
-                                .contentShape(Circle())
-                                .quranGlassOrb(interactive: true)
+                                .tint(t.accent)
+                                .focused($isProfileNameFocused)
+                                .submitLabel(.done)
+                                .autocorrectionDisabled()
+                                .onSubmit {
+                                    commitProfileNameEdit()
+                                }
+
+                                if !profileNameDraft.isEmpty {
+                                    Button {
+                                        QuranHaptics.light()
+                                        profileNameDraft = ""
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.system(size: 14.5))
+                                            .foregroundStyle(t.secondaryInk.opacity(0.58))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(height: 40)
+                            .quranGlassCapsule(interactive: true)
+                            .matchedGeometryEffect(id: "meProfileNameLiquidBody", in: profileNameLiquidNS)
+                            .scaleEffect(x: profileNameJellyScale, y: 2.0 - profileNameJellyScale)
+
+                            Button {
+                                commitProfileNameEdit()
+                            } label: {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 14.5, weight: .bold))
+                                    .foregroundStyle(t.accent)
+                                    .frame(width: 40, height: 40)
+                                    .contentShape(Circle())
+                                    .quranGlassOrb(interactive: true)
+                                    .matchedGeometryEffect(id: "meProfileNameLiquidAction", in: profileNameLiquidNS)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L.continueButton(lang))
+                        } else {
+                            Button {
+                                beginProfileNameEdit()
+                            } label: {
+                                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                                    if firstName.isEmpty {
+                                        Text("\(greetingSalutation(for: lang)) · ")
+                                            .font(.system(size: 14.5, weight: .medium))
+                                            .foregroundStyle(t.secondaryInk)
+                                        Text(
+                                            L.m(
+                                                lang,
+                                                en: "Set Name",
+                                                id: "Isi Nama",
+                                                nl: "Naam",
+                                                fr: "Prénom",
+                                                de: "Name",
+                                                zh: "设置称呼",
+                                                ja: "名前を設定"
+                                            )
+                                        )
+                                        .font(.system(size: 14.8, weight: .bold))
+                                        .foregroundStyle(t.accent)
+                                    } else {
+                                        Text("\(greetingSalutation(for: lang)), ")
+                                            .font(.system(size: 14.5, weight: .medium))
+                                            .foregroundStyle(t.secondaryInk)
+                                        Text(firstName)
+                                            .font(.system(size: 15.2, weight: .bold))
+                                            .foregroundStyle(t.accent)
+                                    }
+                                }
+                                .tracking(-0.2)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.78)
+                                .padding(.horizontal, 16)
+                                .frame(height: 40)
+                                .contentShape(Capsule(style: .continuous))
+                                .quranGlassCapsule(interactive: true)
+                                .matchedGeometryEffect(id: "meProfileNameLiquidBody", in: profileNameLiquidNS)
+                            }
+                            .buttonStyle(.plain)
+                            .scaleEffect(x: profileNameJellyScale, y: 2.0 - profileNameJellyScale)
+
+                            Spacer(minLength: 8)
+
+                            Button {
+                                QuranHaptics.selection()
+                                openAllSettings()
+                            } label: {
+                                Image(systemName: "gearshape")
+                                    .font(.system(size: 16.5, weight: .medium))
+                                    .foregroundStyle(t.primaryInk)
+                                    .frame(width: 40, height: 40)
+                                    .contentShape(Circle())
+                                    .quranGlassOrb(interactive: true)
+                                    .matchedGeometryEffect(id: "meProfileNameLiquidAction", in: profileNameLiquidNS)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L.settingsTitle(lang))
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L.settingsTitle(lang))
                     }
                 }
                 .padding(.horizontal, 18)
@@ -4835,7 +4812,7 @@ private struct MeProfileOpticalSilkSurface: View {
     let isDark: Bool
     var cornerRadius: CGFloat = 20
 
-    private static func mixRGB(_ base: UIColor, with tint: UIColor, amount: CGFloat) -> Color {
+    fileprivate static func mixRGB(_ base: UIColor, with tint: UIColor, amount: CGFloat) -> Color {
         var br: CGFloat = 0, bg: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 1
         var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 1
         base.getRed(&br, green: &bg, blue: &bb, alpha: &ba)
@@ -4942,7 +4919,205 @@ private struct MeProfileOpticalSilkSurface: View {
     }
 }
 
-// MARK: - Animated Qur'anic Optical Lunar Phases Streak Widget ("Manazil al-Qamar", QS. Yasin 36:39)
+// MARK: - Elongated Photorealistic Selenographic Lunar Phases Streak Pillbar ("Manazil al-Qamar")
+
+private enum MeLunarSelenography {
+    @inline(__always)
+    private static func hash2D(_ ix: Int, _ iy: Int) -> Double {
+        var n = ix &* 374761393 &+ iy &* 668265263
+        n = (n ^ (n >> 13)) &* 1274126177
+        n = n ^ (n >> 16)
+        return Double(n & 0x7fffffff) / Double(0x7fffffff)
+    }
+
+    private static func valueNoise(_ x: Double, _ y: Double) -> Double {
+        let ix = Int(floor(x))
+        let iy = Int(floor(y))
+        let fx = x - floor(x)
+        let fy = y - floor(y)
+        let ux = fx * fx * (3.0 - 2.0 * fx)
+        let uy = fy * fy * (3.0 - 2.0 * fy)
+        let a = hash2D(ix, iy)
+        let b = hash2D(ix + 1, iy)
+        let c = hash2D(ix, iy + 1)
+        let d = hash2D(ix + 1, iy + 1)
+        return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy
+    }
+
+    private static func fbm(_ x: Double, _ y: Double, octaves: Int = 5) -> Double {
+        var sum = 0.0
+        var amp = 0.5
+        var freq = 1.0
+        var norm = 0.0
+        for _ in 0..<octaves {
+            sum += amp * valueNoise(x * freq, y * freq)
+            norm += amp
+            amp *= 0.5
+            freq *= 2.07
+        }
+        return sum / max(0.0001, norm)
+    }
+
+    /// Pre-baked 208×208 Earth-facing Lunar Disc Albedo & Micro-Crater Relief Texture (computed once on first access, 0% 120fps runtime cost!).
+    /// Projects authentic selenographic Maria (Imbrium, Serenitatis, Tranquillitatis, Crisium, Foecunditatis, Nectaris, Procellarum, Nubium, Humorum, Frigoris),
+    /// rugged Southern Highlands, directional crater bump relief, and Tycho / Copernicus / Kepler / Aristarchus ray systems onto the 3D sphere.
+    static let moonAlbedoImage: CGImage? = {
+        let dim = 208
+        var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
+
+        struct Mare {
+            let latDeg: Double
+            let lonDeg: Double
+            let radLat: Double
+            let radLon: Double
+            let depth: Double
+        }
+
+        let maria: [Mare] = [
+            Mare(latDeg: 33, lonDeg: -17, radLat: 19, radLon: 22, depth: 0.45), // Mare Imbrium
+            Mare(latDeg: 27, lonDeg:  18, radLat: 16, radLon: 18, depth: 0.47), // Mare Serenitatis
+            Mare(latDeg:  9, lonDeg:  30, radLat: 16, radLon: 20, depth: 0.46), // Mare Tranquillitatis
+            Mare(latDeg: 17, lonDeg:  58, radLat: 11, radLon: 13, depth: 0.49), // Mare Crisium
+            Mare(latDeg: -4, lonDeg:  50, radLat: 15, radLon: 14, depth: 0.39), // Mare Foecunditatis
+            Mare(latDeg: -15, lonDeg: 34, radLat: 10, radLon: 11, depth: 0.37), // Mare Nectaris
+            Mare(latDeg: 18, lonDeg: -44, radLat: 26, radLon: 22, depth: 0.40), // Oceanus Procellarum North
+            Mare(latDeg: -4, lonDeg: -42, radLat: 20, radLon: 18, depth: 0.38), // Oceanus Procellarum South
+            Mare(latDeg: -20, lonDeg: -15, radLat: 16, radLon: 17, depth: 0.39), // Mare Nubium
+            Mare(latDeg: -24, lonDeg: -39, radLat: 11, radLon: 12, depth: 0.42), // Mare Humorum
+            Mare(latDeg: 56, lonDeg:  -2, radLat:  8, radLon: 36, depth: 0.31), // Mare Frigoris
+            Mare(latDeg:  7, lonDeg:  12, radLat:  8, radLon:  9, depth: 0.35)  // Mare Vaporum
+        ]
+
+        struct RayCrater {
+            let latDeg: Double
+            let lonDeg: Double
+            let coreDeg: Double
+            let rayReachDeg: Double
+            let rayStrength: Double
+            let rayFreq: Double
+        }
+
+        let rayCraters: [RayCrater] = [
+            RayCrater(latDeg: -43.3, lonDeg: -11.2, coreDeg: 3.4, rayReachDeg: 58.0, rayStrength: 0.24, rayFreq: 17.0), // Tycho
+            RayCrater(latDeg:   9.6, lonDeg: -20.1, coreDeg: 3.8, rayReachDeg: 34.0, rayStrength: 0.21, rayFreq: 13.0), // Copernicus
+            RayCrater(latDeg:   8.1, lonDeg: -38.0, coreDeg: 2.4, rayReachDeg: 21.0, rayStrength: 0.17, rayFreq: 11.0), // Kepler
+            RayCrater(latDeg:  23.7, lonDeg: -47.4, coreDeg: 2.2, rayReachDeg: 16.0, rayStrength: 0.25, rayFreq: 9.0),  // Aristarchus
+            RayCrater(latDeg:  51.6, lonDeg:  -9.3, coreDeg: 3.1, rayReachDeg:  8.0, rayStrength: 0.08, rayFreq: 7.0)   // Plato
+        ]
+
+        let invR = 2.0 / Double(dim)
+        for py in 0..<dim {
+            let ny = (Double(py) + 0.5) * invR - 1.0
+            for px in 0..<dim {
+                let nx = (Double(px) + 0.5) * invR - 1.0
+                let r2 = nx * nx + ny * ny
+                let idx = (py * dim + px) * 4
+                if r2 > 1.0 {
+                    pixels[idx + 3] = 0
+                    continue
+                }
+
+                let nz = sqrt(max(0.0, 1.0 - r2))
+                let latRad = asin(max(-1.0, min(1.0, -ny)))
+                let cosLat = max(0.001, cos(latRad))
+                let lonRad = atan2(nx, nz)
+                let latDeg = latRad * 180.0 / .pi
+                let lonDeg = lonRad * 180.0 / .pi
+
+                let sx = nx * 3.2
+                let sy = ny * 3.2
+                let sz = nz * 3.2
+                let warpX = fbm(sx + 4.1, sy + sz * 0.7, octaves: 4) - 0.5
+                let warpY = fbm(sx * 0.7 - sz, sy + 9.3, octaves: 4) - 0.5
+
+                let wLat = latDeg + warpX * 15.0
+                let wLon = lonDeg + warpY * 18.0 / max(0.35, cosLat)
+
+                let fineRegolith = fbm(lonDeg * 0.14 + 11.0, latDeg * 0.14 + 5.0, octaves: 5)
+                let microH0 = fbm(lonDeg * 0.42 + 23.0, latDeg * 0.42 + 17.0, octaves: 4)
+                let microH1 = fbm((lonDeg + 0.9) * 0.42 + 23.0, latDeg * 0.42 + 17.0, octaves: 4)
+                let bumpSlope = (microH1 - microH0)
+                var albedo = 0.81 + 0.15 * fineRegolith + 0.22 * bumpSlope
+
+                var mareMask = 0.0
+                for m in maria {
+                    let dLat = (wLat - m.latDeg) / m.radLat
+                    let dLon = (wLon - m.lonDeg) / m.radLon
+                    let dist = sqrt(dLat * dLat + dLon * dLon)
+                    if dist < 1.35 {
+                        let falloff = max(0.0, min(1.0, (1.18 - dist) / 0.48))
+                        let smooth = falloff * falloff * (3.0 - 2.0 * falloff)
+                        mareMask = max(mareMask, smooth * m.depth)
+                    }
+                }
+                let mareDetail = fbm(lonDeg * 0.19 + 31.0, latDeg * 0.19 + 47.0, octaves: 4)
+                albedo -= mareMask * (0.85 + 0.28 * (0.5 - mareDetail))
+
+                for (cIdx, c) in rayCraters.enumerated() {
+                    let dLat = latDeg - c.latDeg
+                    let dLon = (lonDeg - c.lonDeg) * cos(c.latDeg * .pi / 180.0)
+                    let dist = hypot(dLat, dLon)
+                    if dist < c.coreDeg {
+                        let rimRing = exp(-pow((dist - c.coreDeg * 0.66) / (c.coreDeg * 0.22), 2.0))
+                        if cIdx == 4 {
+                            albedo += 0.16 * rimRing - (dist < c.coreDeg * 0.55 ? 0.22 : 0.0)
+                        } else {
+                            let coreT = 1.0 - (dist / c.coreDeg)
+                            albedo += (0.22 * rimRing + 0.13 * coreT * coreT)
+                        }
+                    }
+                    if dist < c.rayReachDeg && dist > c.coreDeg * 0.5 {
+                        let ang = atan2(dLat, dLon)
+                        let rayNoise = fbm(cos(ang) * c.rayFreq + c.latDeg, sin(ang) * c.rayFreq + c.lonDeg, octaves: 3)
+                        let streak = max(0.0, rayNoise - 0.47) * 2.1
+                        let radialFade = pow(max(0.0, 1.0 - dist / c.rayReachDeg), 1.55)
+                        albedo += c.rayStrength * streak * radialFade
+                    }
+                }
+
+                let highlandFactor = max(0.0, 1.0 - mareMask * 2.0)
+                let pock = abs(microH0 - 0.5) * 2.0
+                if pock < 0.17 {
+                    albedo -= (0.17 - pock) * 0.36 * highlandFactor
+                } else if pock > 0.72 {
+                    albedo += (pock - 0.72) * 0.25 * highlandFactor
+                }
+
+                let limbTone = 0.87 + 0.13 * pow(nz, 0.36)
+                let finalLum = max(0.23, min(1.0, albedo * limbTone))
+
+                let basaltness = min(1.0, mareMask * 1.9)
+                let r = finalLum * (1.00 - 0.042 * basaltness)
+                let g = finalLum * (0.985 - 0.022 * basaltness)
+                let b = finalLum * (0.942 + 0.028 * basaltness)
+
+                let edgeAA = max(0.0, min(1.0, (1.0 - sqrt(r2)) * Double(dim) * 0.55))
+                let aByte = UInt8(max(0, min(255, Int((edgeAA * 255.0).rounded()))))
+                let af = Double(aByte) / 255.0
+                pixels[idx + 0] = UInt8(max(0, min(255, Int((r * af * 255.0).rounded()))))
+                pixels[idx + 1] = UInt8(max(0, min(255, Int((g * af * 255.0).rounded()))))
+                pixels[idx + 2] = UInt8(max(0, min(255, Int((b * af * 255.0).rounded()))))
+                pixels[idx + 3] = aByte
+            }
+        }
+
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(
+            width: dim,
+            height: dim,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: dim * 4,
+            space: colorSpace,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: true,
+            intent: .defaultIntent
+        )
+    }()
+}
 
 private struct MeManazilLunarStreakWidget: View {
     let streakDays: Int
@@ -4956,59 +5131,93 @@ private struct MeManazilLunarStreakWidget: View {
 
     @State private var haloPulse: Bool = false
 
-    /// Maps streak length onto an authentic waxing Hijri lunar mansion illumination fraction (`0.0 ... 1.0`), waxing from slender newborn Hilal (Day 1) through First Quarter (Day 7) & Gibbous (Day 14) to Full Badr (30-day cycle).
+    /// Maps streak length onto an authentic waxing lunar illumination fraction (`0.0 ... 1.0`).
     private var targetLunarIllumination: CGFloat {
-        guard streakDays > 0 else { return 0.05 }
+        guard streakDays > 0 else { return 0.08 }
         if streakDays >= 30 {
             let cycleDay = ((streakDays - 1) % 30) + 1
             let cycleFrac = CGFloat(cycleDay) / 30.0
             return min(1.0, 0.28 + 0.72 * pow(cycleFrac, 0.78))
         }
         switch streakDays {
-        case 1:  return 0.17 // Crisp slender newborn Hilal
+        case 1:  return 0.17
         case 2:  return 0.24
         case 3:  return 0.31
         case 4...6: return 0.36 + CGFloat(streakDays - 4) * 0.055
-        case 7:  return 0.52 // Tarbi' (First Quarter Half Moon)
+        case 7:  return 0.52
         case 8...13: return 0.57 + CGFloat(streakDays - 8) * 0.042
-        case 14: return 0.84 // Waxing Gibbous (Ahdab)
+        case 14: return 0.85
         default:
             let rem = min(1.0, CGFloat(streakDays - 14) / 16.0)
-            return 0.86 + rem * 0.14 // Radiant Badr
+            return 0.86 + rem * 0.14
         }
     }
 
     private var targetOrbitalArc: CGFloat {
-        guard streakDays > 0 else { return 0.0 }
+        guard streakDays > 0 else { return 0.04 }
         if streakDays >= 30 && streakDays % 30 == 0 { return 1.0 }
         let cycleDay = ((streakDays - 1) % 30) + 1
-        return max(0.10, min(1.0, CGFloat(cycleDay) / 30.0))
+        return max(0.08, min(1.0, CGFloat(cycleDay) / 30.0))
     }
 
-    private var dayUnitShort: String {
+    private var dayUnitLabel: String {
         switch lang {
-        case .indonesian: return "hr"
-        case .english: return streakDays == 1 ? "day" : "days"
-        case .dutch: return "d"
-        case .french: return "j"
-        case .german: return "T"
+        case .indonesian: return "hari"
+        case .english: return displayedDays == 1 ? "day" : "days"
+        case .dutch: return displayedDays == 1 ? "dag" : "dagen"
+        case .french: return displayedDays == 1 ? "jour" : "jours"
+        case .german: return displayedDays == 1 ? "Tag" : "Tage"
         case .chinese: return "天"
         case .japanese: return "日"
         }
     }
 
+    private var lunarPhaseTitle: String {
+        let illum = targetLunarIllumination
+        if streakDays == 0 {
+            return L.m(lang, en: "New Moon", id: "Bulan Baru", nl: "Nieuwe maan", fr: "Nouvelle lune", de: "Neumond", zh: "新月", ja: "新月")
+        } else if illum < 0.44 {
+            return L.m(lang, en: "Waxing Crescent", id: "Hilal Sabit", nl: "Wassende sikkel", fr: "Premier croissant", de: "Zunehmende Sichel", zh: "蛾眉月", ja: "三日月")
+        } else if illum < 0.60 {
+            return L.m(lang, en: "First Quarter", id: "Paruh Awal", nl: "Eerste kwartier", fr: "Premier quartier", de: "Erstes Viertel", zh: "上弦月", ja: "上弦の月")
+        } else if illum < 0.96 {
+            return L.m(lang, en: "Waxing Gibbous", id: "Cembung Awal", nl: "Wassende maan", fr: "Gibbeuse croissante", de: "Zunehmender Mond", zh: "盈凸月", ja: "十三夜月")
+        } else {
+            return L.m(lang, en: "Full Moon", id: "Purnama", nl: "Volle maan", fr: "Pleine lune", de: "Vollmond", zh: "满月", ja: "満月")
+        }
+    }
+
+    private var capsuleSkyColors: (top: Color, bottom: Color) {
+        let trait = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+        let accentUI = UIColor(tokens.accent).resolvedColor(with: trait)
+        let duskTop = isDark
+            ? UIColor(red: 0.048, green: 0.075, blue: 0.140, alpha: 1.0)
+            : UIColor(red: 0.165, green: 0.245, blue: 0.388, alpha: 1.0)
+        let duskBot = isDark
+            ? UIColor(red: 0.088, green: 0.132, blue: 0.225, alpha: 1.0)
+            : UIColor(red: 0.228, green: 0.328, blue: 0.492, alpha: 1.0)
+        return (
+            MeProfileOpticalSilkSurface.mixRGB(duskTop, with: accentUI, amount: isDark ? 0.14 : 0.22),
+            MeProfileOpticalSilkSurface.mixRGB(duskBot, with: accentUI, amount: isDark ? 0.20 : 0.28)
+        )
+    }
+
     var body: some View {
+        let liveIllum = max(0.05, targetLunarIllumination * max(0.08, revealProgress))
+        let liveArc = max(0.0, min(1.0, targetOrbitalArc * revealProgress))
+        let sky = capsuleSkyColors
+
         Button(action: onTap) {
-            HStack(spacing: 9) {
+            HStack(spacing: 13) {
                 ManazilSphericalMoonOrbView(
-                    illumination: targetLunarIllumination * revealProgress,
-                    orbitalArc: targetOrbitalArc * revealProgress,
+                    illumination: liveIllum,
+                    orbitalArc: liveArc,
                     isTodayActive: isTodayActive,
                     haloPulse: haloPulse,
                     tokens: tokens,
                     isDark: isDark
                 )
-                .frame(width: 38, height: 38)
+                .frame(width: 54, height: 54)
 
                 VStack(alignment: .leading, spacing: 1.5) {
                     Text(
@@ -5023,42 +5232,127 @@ private struct MeManazilLunarStreakWidget: View {
                             ja: "連続"
                         )
                     )
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(tokens.secondaryInk)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.74))
                     .lineLimit(1)
 
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text("\(displayedDays)")
-                            .font(.system(size: 17, weight: .bold).monospacedDigit())
-                            .tracking(-0.3)
-                            .foregroundStyle(tokens.primaryInk)
+                            .font(.system(size: 23, weight: .bold, design: .rounded).monospacedDigit())
+                            .tracking(-0.35)
+                            .foregroundStyle(Color.white)
                             .contentTransition(.numericText(value: Double(displayedDays)))
 
-                        Text(dayUnitShort)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(tokens.secondaryInk)
+                        Text(dayUnitLabel)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.78))
                             .lineLimit(1)
                     }
                 }
+
+                Spacer(minLength: 10)
+
+                VStack(alignment: .trailing, spacing: 7) {
+                    Text(lunarPhaseTitle)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color(red: 1.0, green: 0.96, blue: 0.86))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+
+                    ZStack(alignment: .leading) {
+                        Capsule(style: .continuous)
+                            .fill(Color.white.opacity(0.18))
+                            .frame(width: 88, height: 4.5)
+
+                        Capsule(style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.76, green: 0.86, blue: 1.0),
+                                        Color(red: 1.0, green: 0.96, blue: 0.84)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(streakDays > 0 ? 7.5 : 4.5, 88 * liveArc), height: 4.5)
+                            .shadow(
+                                color: Color(red: 1.0, green: 0.95, blue: 0.80).opacity(0.45 * Double(liveIllum)),
+                                radius: 4,
+                                x: 0,
+                                y: 0
+                            )
+                    }
+                }
             }
-            .padding(.leading, 7)
-            .padding(.trailing, 12)
-            .padding(.vertical, 6)
-            .quranGlassCapsule(interactive: true)
+            .padding(.leading, 9)
+            .padding(.trailing, 18)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity)
+            .background {
+                ZStack {
+                    Capsule(style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [sky.top, sky.bottom],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+
+                    // Horizontal pearlescent moonbeam light wash radiating across the elongated pillbar
+                    Capsule(style: .continuous)
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    Color(red: 1.0, green: 0.97, blue: 0.86)
+                                        .opacity((haloPulse ? 0.27 : 0.19) * Double(0.42 + 0.58 * liveIllum)),
+                                    Color(red: 0.82, green: 0.90, blue: 1.0)
+                                        .opacity(0.08 * Double(liveIllum)),
+                                    Color.clear
+                                ],
+                                center: UnitPoint(x: 0.11, y: 0.50),
+                                startRadius: 4,
+                                endRadius: 185
+                            )
+                        )
+
+                    Capsule(style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color.white.opacity(isDark ? 0.32 : 0.48), location: 0.0),
+                                    .init(color: Color.white.opacity(isDark ? 0.10 : 0.16), location: 0.55),
+                                    .init(color: Color.white.opacity(isDark ? 0.16 : 0.24), location: 1.0)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.85
+                        )
+                }
+                .shadow(
+                    color: Color.black.opacity(isDark ? 0.32 : 0.10),
+                    radius: 8,
+                    x: 0,
+                    y: 3
+                )
+            }
+            .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
-        .quranLiquidPress(intensity: 1.12)
+        .quranLiquidPress(intensity: 1.08)
         .onAppear {
             withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
                 haloPulse = true
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Streak \(streakDays) \(dayUnitShort)")
+        .accessibilityLabel("Streak \(streakDays) \(dayUnitLabel), \(lunarPhaseTitle)")
     }
 }
 
-/// True 120fps `Animatable` 3D Orthographic Spherical Moon Phase & 12-Mansion *Manazil* Orbital Dial (Zero Cartoon / Zero AI).
+/// True 120fps `Animatable` Photorealistic Selenographic 3D Moon with Feathered Penumbral Terminator, Earthshine & Mie-Scattering Corona.
 private struct ManazilSphericalMoonOrbView: View, Animatable {
     var illumination: CGFloat
     var orbitalArc: CGFloat
@@ -5075,156 +5369,157 @@ private struct ManazilSphericalMoonOrbView: View, Animatable {
         }
     }
 
+    private static func terminatorShadowPath(cx: CGFloat, cy: CGFloat, r: CGFloat, k: CGFloat) -> Path {
+        var p = Path()
+        p.addArc(
+            center: CGPoint(x: cx, y: cy),
+            radius: r,
+            startAngle: .degrees(90),
+            endAngle: .degrees(270),
+            clockwise: false
+        )
+        let steps = 36
+        for s in 0...steps {
+            let theta = (-.pi * 0.5) + (CGFloat(s) / CGFloat(steps)) * .pi
+            p.addLine(to: CGPoint(x: cx + k * r * cos(theta), y: cy + r * sin(theta)))
+        }
+        p.closeSubpath()
+        return p
+    }
+
     var body: some View {
-        let clampedIllum = min(1.0, max(0.0, illumination))
-        let clampedArc = min(1.0, max(0.0, orbitalArc))
+        let f = min(1.0, max(0.03, illumination))
+        let pulseBoost: Double = haloPulse ? 1.12 : 0.90
 
-        ZStack {
-            if isTodayActive && clampedIllum > 0.04 {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                tokens.softGold.opacity((isDark ? 0.30 : 0.24) * (haloPulse ? 1.0 : 0.65)),
-                                Color.clear
-                            ],
-                            center: .center,
-                            startRadius: 2,
-                            endRadius: 21
-                        )
-                    )
-                    .frame(width: 42, height: 42)
-                    .allowsHitTesting(false)
-            }
+        Canvas { ctx, size in
+            let cx = size.width * 0.5
+            let cy = size.height * 0.5
+            let moonR = min(cx, cy) * 0.65
+            let moonRect = CGRect(x: cx - moonR, y: cy - moonR, width: moonR * 2, height: moonR * 2)
+            let moonCircle = Path(ellipseIn: moonRect)
 
-            Canvas { ctx, size in
-                let cx = size.width * 0.5
-                let cy = size.height * 0.5
-                let orbitR = min(cx, cy) - 1.8
-                let moonR = orbitR - 4.4
-
-                // 1. Subtle 12-Station Manazil Orbital Dial Ring & Micro-Ticks
-                let trackCircle = Path(ellipseIn: CGRect(x: cx - orbitR, y: cy - orbitR, width: orbitR * 2, height: orbitR * 2))
-                ctx.stroke(
-                    trackCircle,
-                    with: .color(tokens.primaryInk.opacity(isDark ? 0.13 : 0.10)),
-                    lineWidth: 1.15
+            // 1. Multi-Layered Atmospheric Mie-Scattering Moonbeam Corona
+            let sunBiasX = cx + moonR * 0.20 * (1.0 - f * 0.45)
+            let outerGlowR = moonR * (1.82 + 0.30 * f)
+            let activityBoost = isTodayActive ? 1.10 : 0.88
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: sunBiasX - outerGlowR, y: cy - outerGlowR, width: outerGlowR * 2, height: outerGlowR * 2)),
+                with: .radialGradient(
+                    Gradient(stops: [
+                        .init(color: Color(red: 1.0, green: 0.97, blue: 0.87).opacity(0.46 * Double(0.48 + 0.52 * f) * pulseBoost * activityBoost), location: 0.0),
+                        .init(color: Color(red: 0.84, green: 0.90, blue: 1.0).opacity(0.23 * Double(0.48 + 0.52 * f) * pulseBoost), location: 0.46),
+                        .init(color: Color.clear, location: 1.0)
+                    ]),
+                    center: CGPoint(x: sunBiasX, y: cy),
+                    startRadius: moonR * 0.52,
+                    endRadius: outerGlowR
                 )
+            )
 
-                for i in 0..<12 {
-                    let ang = -.pi * 0.5 + (Double(i) / 12.0) * 2.0 * .pi
-                    let rIn = orbitR - 1.6
-                    let rOut = orbitR + 0.5
-                    var tick = Path()
-                    tick.move(to: CGPoint(x: cx + CGFloat(cos(ang)) * rIn, y: cy + CGFloat(sin(ang)) * rIn))
-                    tick.addLine(to: CGPoint(x: cx + CGFloat(cos(ang)) * rOut, y: cy + CGFloat(sin(ang)) * rOut))
-                    ctx.stroke(tick, with: .color(tokens.primaryInk.opacity(isDark ? 0.20 : 0.16)), lineWidth: 0.65)
+            let innerHaloR = moonR * 1.34
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: cx - innerHaloR, y: cy - innerHaloR, width: innerHaloR * 2, height: innerHaloR * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [
+                        Color(red: 1.0, green: 0.99, blue: 0.94).opacity(0.62 * pulseBoost),
+                        Color(red: 1.0, green: 0.95, blue: 0.82).opacity(0.22 * pulseBoost),
+                        Color.clear
+                    ]),
+                    center: CGPoint(x: cx + moonR * 0.14, y: cy - moonR * 0.04),
+                    startRadius: moonR * 0.72,
+                    endRadius: innerHaloR
+                )
+            )
+
+            // 2. Render Selenographic Lunar Disc Inside Crisp Sphere Clip
+            ctx.drawLayer { sphereCtx in
+                sphereCtx.clip(to: moonCircle)
+
+                if let cgImg = MeLunarSelenography.moonAlbedoImage {
+                    let resolved = sphereCtx.resolve(Image(decorative: cgImg, scale: 2.0))
+                    sphereCtx.draw(resolved, in: moonRect)
+                } else {
+                    sphereCtx.fill(moonCircle, with: .color(Color(white: 0.92)))
                 }
 
-                // 2. Sweeping Luminous Istiqamah Orbital Arc + Leading Star Bead
-                if clampedArc > 0.008 {
-                    let startDeg = -90.0
-                    let endDeg = startDeg + Double(clampedArc) * 360.0
-                    var arcPath = Path()
-                    arcPath.addArc(
-                        center: CGPoint(x: cx, y: cy),
-                        radius: orbitR,
-                        startAngle: .degrees(startDeg),
-                        endAngle: .degrees(endDeg),
-                        clockwise: false
-                    )
-                    ctx.stroke(
-                        arcPath,
-                        with: .linearGradient(
-                            Gradient(colors: [tokens.accent, tokens.softGold]),
-                            startPoint: CGPoint(x: cx, y: cy - orbitR),
-                            endPoint: CGPoint(x: cx + orbitR, y: cy + orbitR)
-                        ),
-                        style: StrokeStyle(lineWidth: 1.85, lineCap: .round)
-                    )
-
-                    let tipRad = endDeg * .pi / 180.0
-                    let tipX = cx + CGFloat(cos(tipRad)) * orbitR
-                    let tipY = cy + CGFloat(sin(tipRad)) * orbitR
-                    let beadR: CGFloat = 1.85
-                    ctx.fill(
-                        Path(ellipseIn: CGRect(x: tipX - beadR, y: tipY - beadR, width: beadR * 2, height: beadR * 2)),
-                        with: .color(isDark ? Color(red: 1.00, green: 0.94, blue: 0.72) : tokens.softGold)
-                    )
-                }
-
-                // 3. Dark Lunar Hemisphere ("Ashen Light / Earthshine" Sphere Backing — High Contrast in Both Light & Dark Mode!)
-                let moonRect = CGRect(x: cx - moonR, y: cy - moonR, width: moonR * 2, height: moonR * 2)
-                let moonCircle = Path(ellipseIn: moonRect)
-                let nightTop = isDark
-                    ? Color(red: 0.10, green: 0.14, blue: 0.24)
-                    : Color(red: 0.16, green: 0.22, blue: 0.34)
-                let nightBot = isDark
-                    ? Color(red: 0.05, green: 0.07, blue: 0.14)
-                    : Color(red: 0.10, green: 0.15, blue: 0.25)
-                ctx.fill(
+                let kBase = 1.0 - 2.0 * f
+                sphereCtx.blendMode = .softLight
+                let sunCenter = CGPoint(x: cx + moonR * 0.42, y: cy - moonR * 0.14)
+                sphereCtx.fill(
                     moonCircle,
-                    with: .linearGradient(
-                        Gradient(colors: [nightTop, nightBot]),
-                        startPoint: CGPoint(x: cx - moonR, y: cy - moonR),
-                        endPoint: CGPoint(x: cx + moonR, y: cy + moonR)
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            Color(red: 1.0, green: 0.985, blue: 0.92).opacity(0.58),
+                            Color(red: 0.96, green: 0.89, blue: 0.74).opacity(0.22),
+                            Color.clear
+                        ]),
+                        center: sunCenter,
+                        startRadius: 1,
+                        endRadius: moonR * 1.65
                     )
                 )
+                sphereCtx.blendMode = .normal
 
-                // 4. Exact 3D Orthographic Spherical Terminator Waxing Illumination Curve (`x = cx + (1 - 2f) * R * cos(θ)`)
-                if clampedIllum > 0.01 {
-                    let k = 1.0 - 2.0 * clampedIllum
-                    var litPath = Path()
-                    litPath.addArc(
-                        center: CGPoint(x: cx, y: cy),
-                        radius: moonR,
-                        startAngle: .degrees(-90),
-                        endAngle: .degrees(90),
-                        clockwise: false
-                    )
-                    let steps = 28
-                    for s in 1...steps {
-                        let theta = (.pi * 0.5) - (CGFloat(s) / CGFloat(steps)) * .pi
-                        let tx = cx + k * moonR * cos(theta)
-                        let ty = cy + moonR * sin(theta)
-                        litPath.addLine(to: CGPoint(x: tx, y: ty))
+                // 3. Feathered 10-Slice Penumbral 3D Orthographic Terminator + Delicate Blue-Silver Earthshine
+                if f < 0.995 {
+                    let slices = 10
+                    let penumbraHalfWidth: CGFloat = 0.165
+                    let maxNightAlpha: Double = 0.845
+                    let sliceAlpha = 1.0 - pow(1.0 - maxNightAlpha, 1.0 / Double(slices))
+
+                    for i in 0..<slices {
+                        let frac = (CGFloat(i) / CGFloat(slices - 1)) * 2.0 - 1.0
+                        let ki = max(-1.02, min(1.02, kBase + frac * penumbraHalfWidth))
+                        let shadowPath = Self.terminatorShadowPath(cx: cx, cy: cy, r: moonR * 1.02, k: ki)
+                        sphereCtx.fill(
+                            shadowPath,
+                            with: .linearGradient(
+                                Gradient(colors: [
+                                    Color(red: 0.06, green: 0.09, blue: 0.18).opacity(sliceAlpha),
+                                    Color(red: 0.03, green: 0.05, blue: 0.12).opacity(sliceAlpha * 1.04)
+                                ]),
+                                startPoint: CGPoint(x: cx - moonR, y: cy - moonR),
+                                endPoint: CGPoint(x: cx + moonR * 0.4, y: cy + moonR)
+                            )
+                        )
                     }
-                    litPath.closeSubpath()
-
-                    let litColors: [Color] = isDark
-                        ? [
-                            Color(red: 1.00, green: 0.985, blue: 0.91),
-                            Color(red: 0.98, green: 0.85, blue: 0.48),
-                            Color(red: 0.88, green: 0.64, blue: 0.22)
-                        ]
-                        : [
-                            Color(red: 1.00, green: 0.96, blue: 0.80),
-                            Color(red: 0.96, green: 0.77, blue: 0.30),
-                            Color(red: 0.80, green: 0.53, blue: 0.12)
-                        ]
-                    ctx.fill(
-                        litPath,
-                        with: .radialGradient(
-                            Gradient(colors: litColors),
-                            center: CGPoint(x: cx + moonR * 0.36, y: cy - moonR * 0.22),
-                            startRadius: 0.5,
-                            endRadius: moonR * 1.85
-                        )
-                    )
                 }
 
-                // 5. Subtle Physical Optical Glass Dome Rim Reflection over the Lunar Sphere
-                ctx.stroke(
-                    moonCircle,
+                // 4. Sunward Crescent Limb Specular Radiance + Night-Limb Earthshine Silhouette
+                var sunLimb = Path()
+                sunLimb.addArc(
+                    center: CGPoint(x: cx, y: cy),
+                    radius: moonR - 0.4,
+                    startAngle: .degrees(-84),
+                    endAngle: .degrees(84),
+                    clockwise: false
+                )
+                sphereCtx.stroke(
+                    sunLimb,
                     with: .linearGradient(
                         Gradient(colors: [
-                            Color.white.opacity(isDark ? 0.34 : 0.50),
-                            Color.white.opacity(0.05)
+                            Color.white.opacity(0.45),
+                            Color(red: 1.0, green: 0.995, blue: 0.95).opacity(0.95),
+                            Color.white.opacity(0.45)
                         ]),
-                        startPoint: CGPoint(x: cx - moonR, y: cy - moonR),
-                        endPoint: CGPoint(x: cx + moonR, y: cy + moonR)
+                        startPoint: CGPoint(x: cx, y: cy - moonR),
+                        endPoint: CGPoint(x: cx, y: cy + moonR)
                     ),
-                    lineWidth: 0.65
+                    style: StrokeStyle(lineWidth: 1.15, lineCap: .round)
+                )
+
+                var nightLimb = Path()
+                nightLimb.addArc(
+                    center: CGPoint(x: cx, y: cy),
+                    radius: moonR - 0.35,
+                    startAngle: .degrees(98),
+                    endAngle: .degrees(262),
+                    clockwise: false
+                )
+                sphereCtx.stroke(
+                    nightLimb,
+                    with: .color(Color(red: 0.64, green: 0.74, blue: 0.94).opacity(0.22)),
+                    style: StrokeStyle(lineWidth: 0.75, lineCap: .round)
                 )
             }
         }

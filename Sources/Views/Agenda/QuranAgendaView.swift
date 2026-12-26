@@ -1096,11 +1096,12 @@ struct QuranAgendaView: View {
                 }
                 .padding(.horizontal, 2)
 
-                // Single-row Islamic Day Context Banner with Direct Fast Check-In Toggle!
+                // Single-row Islamic Day Context Banner with Direct Fast Check-In Toggle (Strictly Lived / Today Only!)
                 if let ctx {
+                    let isLivedOrToday = store.isDateLivedOrToday(selectedDate)
                     let isFastingContext = !ctx.isMajorEvent || store.isHijriRamadan(date: selectedDate)
-                    let canLogFastHere = (ctx.isSunnahFast || store.isHijriRamadan(date: selectedDate)) && !ctx.isFastingForbidden
-                    let isFasted = store.isDateFasted(selectedDate)
+                    let canLogFastHere = isLivedOrToday && (ctx.isSunnahFast || store.isHijriRamadan(date: selectedDate)) && !ctx.isFastingForbidden
+                    let isFasted = isLivedOrToday && store.isDateFasted(selectedDate)
 
                     HStack(spacing: 10) {
                         Button {
@@ -1219,9 +1220,11 @@ struct QuranAgendaView: View {
     private func agendaTaskCardRow(item: AgendaTaskItem, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let cleanNotes = item.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         let timeLabel = item.formattedTimeBadge
+        let canToggleDone = store.isDateLivedOrToday(selectedDate) || item.isCompleted
 
         return HStack(alignment: cleanNotes.isEmpty ? .center : .top, spacing: 12) {
             Button {
+                guard canToggleDone else { return }
                 QuranHaptics.selection()
                 withAnimation(QuranLiquidSpring.morph) {
                     store.toggleAgendaTask(id: item.id, for: selectedDate)
@@ -1232,11 +1235,14 @@ struct QuranAgendaView: View {
                     .foregroundStyle(
                         item.isCompleted
                             ? t.accent
-                            : (item.reminderEnabled ? t.accent.opacity(0.85) : t.secondaryInk.opacity(0.45))
+                            : (canToggleDone
+                                ? (item.reminderEnabled ? t.accent.opacity(0.85) : t.secondaryInk.opacity(0.45))
+                                : t.secondaryInk.opacity(0.22))
                     )
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.plain)
+            .disabled(!canToggleDone)
             .padding(.top, cleanNotes.isEmpty ? 0 : 1.5)
 
             VStack(alignment: .leading, spacing: 3.5) {

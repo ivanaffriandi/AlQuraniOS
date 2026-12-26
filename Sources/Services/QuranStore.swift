@@ -1024,7 +1024,28 @@ final class QuranStore: ObservableObject {
         }
     }
 
+    /// Returns `true` only when `date` is Today or an already-lived past calendar day (`startOfDay(date) <= startOfDay(now)`).
+    func isDateLivedOrToday(_ date: Date, now: Date = Date()) -> Bool {
+        let cal = Calendar.current
+        return cal.startOfDay(for: date) <= cal.startOfDay(for: now)
+    }
+
+    /// Maximum Hijri Ramadan day (`0...30`) that has already arrived as of `now`.
+    func maxLoggableRamadanDay(at now: Date = Date()) -> Int {
+        let comps = hijriComponents(for: now)
+        let month = comps.month ?? 1
+        let day = min(30, max(1, comps.day ?? 1))
+        if month == 9 {
+            return day
+        } else if month < 9 {
+            return 0
+        } else {
+            return 30
+        }
+    }
+
     func setDailyMoodValence(_ valence: Double, for date: Date = Date()) {
+        guard isDateLivedOrToday(date) else { return }
         let clamped = min(1.0, max(-1.0, valence))
         let snapped = abs(clamped) < 0.035 ? 0.0 : clamped
         let key = Self.dateKey(for: date)
@@ -1046,6 +1067,7 @@ final class QuranStore: ObservableObject {
             dailyMoodValenceByDate.removeValue(forKey: key)
             QuranHaptics.light()
         } else {
+            guard isDateLivedOrToday(date) else { return }
             dailyMoodByDate[key] = mood
             dailyMoodValenceByDate[key] = mood.defaultValence
             recordHabitActivity(for: date)
@@ -1467,6 +1489,7 @@ final class QuranStore: ObservableObject {
             recalculateUnifiedHabitStreak()
             QuranHaptics.light()
         } else {
+            guard isDateLivedOrToday(date) else { return }
             fastedDateKeys.insert(key)
             if inRamadan { ramadanFastedDays.insert(hDay) }
             recordHabitActivity(for: date)
@@ -2032,6 +2055,9 @@ final class QuranStore: ObservableObject {
         let key = Self.dateKey(for: date)
         guard var list = agendaTasksByDate[key],
               let idx = list.firstIndex(where: { $0.id == id }) else { return }
+        if !list[idx].isCompleted {
+            guard isDateLivedOrToday(date) else { return }
+        }
         list[idx].isCompleted.toggle()
         let updated = list[idx]
         agendaTasksByDate[key] = list
@@ -2081,6 +2107,7 @@ final class QuranStore: ObservableObject {
             }
             QuranHaptics.light()
         } else {
+            guard isDateLivedOrToday(date) else { return }
             entry.completedPrayers.insert(prayerID)
             if prayerID == "tarawih" && inRamadan {
                 ramadanTarawihDays.insert(hDay)
@@ -2098,6 +2125,9 @@ final class QuranStore: ObservableObject {
     func toggleDailyCharity(for date: Date) {
         let key = Self.dateKey(for: date)
         var entry = worshipEntry(for: date)
+        if !entry.charityDone {
+            guard isDateLivedOrToday(date) else { return }
+        }
         entry.charityDone.toggle()
         if entry.charityDone {
             recordHabitActivity(for: date)

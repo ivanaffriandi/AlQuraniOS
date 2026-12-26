@@ -1622,14 +1622,13 @@ struct BookmarksView: View {
             ZStack(alignment: .top) {
                 QuranLiquidCanvas()
 
-                if abs(currentMoodValence) > 0.015 {
-                    JournalContinuousMoodAtmosphereBackdrop(
-                        valence: currentMoodValence,
-                        isDark: isDarkResolved
-                    )
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                }
+                JournalContinuousMoodAtmosphereBackdrop(
+                    valence: currentMoodValence,
+                    isActivelyScrubbing: liveMoodValenceScrub != nil,
+                    isDark: isDarkResolved
+                )
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
 
                 if showSearchBar {
                     notesInlineSearchWorkspace(tokens: t, lang: lang)
@@ -4826,8 +4825,9 @@ private struct JournalTimestampPillBlockView: View {
                         "",
                         selection: Binding(
                             get: { date },
-                            set: { onUpdateDate($0) }
+                            set: { onUpdateDate(min($0, Date())) }
                         ),
+                        in: ...Date(),
                         displayedComponents: [.date, .hourAndMinute]
                     )
                     .labelsHidden()
@@ -5470,7 +5470,11 @@ private struct NativeJournalEditorView: View {
                     VStack(spacing: 8) {
                         DatePicker(
                             "",
-                            selection: $draft.createdAt,
+                            selection: Binding(
+                                get: { draft.createdAt },
+                                set: { draft.createdAt = min($0, Date()) }
+                            ),
+                            in: ...Date(),
                             displayedComponents: [.date, .hourAndMinute]
                         )
                         .datePickerStyle(.graphical)
@@ -9113,68 +9117,85 @@ private enum ContinuousMoodSpectrum {
     }
 }
 
-// MARK: - 3D Multi-Whorl (3 × 5 = 15 Overlapping Porcelain-Silk Petals) Botanical Blossom Sculpture
+// MARK: - Ultra-Detailed Macro 3D Rosebud-to-Peony Cascade Botanical Flower Sculpture
 
 private struct MoodBloomLayerPalette {
+    let throatShadow: Color
     let deepRoot: Color
     let midSilk: Color
     let tipLight: Color
-    let stamenCore: Color
-    let stamenPollen: Color
+    let backUnderside: Color
+    let filamentGold: Color
+    let antherPollen: Color
+    let pistilCrown: Color
 
     static func sample(valence: Double, isDark: Bool) -> MoodBloomLayerPalette {
         let v = min(1.0, max(-1.0, valence))
         struct Stop {
             let pos: Double
+            let throat: (Double, Double, Double)
             let root: (Double, Double, Double)
             let mid: (Double, Double, Double)
             let tip: (Double, Double, Double)
-            let core: (Double, Double, Double)
-            let pollen: (Double, Double, Double)
+            let back: (Double, Double, Double)
+            let fil: (Double, Double, Double)
+            let pol: (Double, Double, Double)
         }
         let stops: [Stop] = [
-            // -1.0: Moonlit Twilight Bluebell / Sleeping Lotus Bud (Deep Indigo -> Periwinkle Silk -> Ice Tip)
+            // -1.0: Moonlit Indigo-Violet Peony Rosebud
             Stop(pos: -1.0,
-                 root: (0.16, 0.20, 0.56),
-                 mid:  (0.32, 0.40, 0.84),
-                 tip:  (0.68, 0.76, 0.99),
-                 core: (0.44, 0.52, 0.92),
-                 pollen: (0.86, 0.90, 1.00)),
-            // -0.45: Misty Dawn Hydrangea (Sapphire -> Soft Cerulean -> Sky Pearl)
+                 throat: (0.08, 0.10, 0.36),
+                 root:   (0.18, 0.22, 0.60),
+                 mid:    (0.36, 0.44, 0.88),
+                 tip:    (0.76, 0.83, 1.00),
+                 back:   (0.26, 0.33, 0.74),
+                 fil:    (0.55, 0.64, 0.96),
+                 pol:    (0.88, 0.92, 1.00)),
+            // -0.45: Misty Morning Blue-Camellia
             Stop(pos: -0.45,
-                 root: (0.15, 0.36, 0.68),
-                 mid:  (0.28, 0.58, 0.88),
-                 tip:  (0.74, 0.88, 1.00),
-                 core: (0.52, 0.76, 0.96),
-                 pollen: (0.90, 0.96, 1.00)),
-            // 0.0: Serene White-Mist Camellia / Water-Lily (Slate Mist -> Silver-Sky Silk -> Pure Pearl)
+                 throat: (0.08, 0.22, 0.46),
+                 root:   (0.15, 0.37, 0.70),
+                 mid:    (0.30, 0.60, 0.90),
+                 tip:    (0.79, 0.91, 1.00),
+                 back:   (0.22, 0.48, 0.80),
+                 fil:    (0.66, 0.84, 0.98),
+                 pol:    (0.93, 0.97, 1.00)),
+            // 0.0: Serene Porcelain Water-Camellia (Dewy Silver-Mist -> Pure Pearl Ivory + Warm-Champagne Heart)
             Stop(pos: 0.0,
-                 root: isDark ? (0.30, 0.38, 0.50) : (0.38, 0.47, 0.60),
-                 mid:  isDark ? (0.52, 0.62, 0.75) : (0.58, 0.68, 0.80),
-                 tip:  (0.92, 0.96, 1.00),
-                 core: (0.78, 0.86, 0.94),
-                 pollen: (0.98, 0.99, 1.00)),
-            // +0.40: Fresh Dewy Seafoam-Jade Lotus (Deep Jade -> Mint Silk -> Pale Dew Tip + Warm Cream Heart)
-            Stop(pos: +0.40,
-                 root: (0.06, 0.46, 0.42),
-                 mid:  (0.18, 0.74, 0.64),
-                 tip:  (0.74, 0.96, 0.88),
-                 core: (0.94, 0.88, 0.58),
-                 pollen: (1.00, 0.97, 0.80)),
-            // +0.75: Sunlit Apricot-Marigold Blossom (Rich Amber -> Golden Peach -> Cream-Gold Tip)
-            Stop(pos: +0.75,
-                 root: (0.74, 0.32, 0.06),
-                 mid:  (0.98, 0.62, 0.16),
-                 tip:  (1.00, 0.89, 0.56),
-                 core: (1.00, 0.84, 0.32),
-                 pollen: (1.00, 0.98, 0.84)),
-            // +1.0: Radiant Blush-Coral & Golden Peony / Sakura-Lotus (Deep Rose -> Warm Coral-Blush -> Soft Peach-Ivory Tip + Golden Heart)
+                 throat: isDark ? (0.19, 0.26, 0.37) : (0.26, 0.34, 0.46),
+                 root:   isDark ? (0.32, 0.41, 0.54) : (0.40, 0.49, 0.62),
+                 mid:    isDark ? (0.56, 0.66, 0.79) : (0.63, 0.72, 0.83),
+                 tip:    (0.95, 0.98, 1.00),
+                 back:   (0.48, 0.58, 0.71),
+                 fil:    (0.88, 0.85, 0.70),
+                 pol:    (0.99, 0.96, 0.84)),
+            // +0.42: Dewy Jade-Celadon Lotus Blossom with Golden Silk Stamens
+            Stop(pos: +0.42,
+                 throat: (0.03, 0.28, 0.26),
+                 root:   (0.06, 0.47, 0.42),
+                 mid:    (0.19, 0.75, 0.65),
+                 tip:    (0.80, 0.97, 0.90),
+                 back:   (0.12, 0.60, 0.53),
+                 fil:    (0.95, 0.79, 0.28),
+                 pol:    (1.00, 0.95, 0.72)),
+            // +0.76: Sunlit Honey-Apricot Garden Rose / Peony
+            Stop(pos: +0.76,
+                 throat: (0.48, 0.16, 0.03),
+                 root:   (0.78, 0.33, 0.07),
+                 mid:    (0.99, 0.63, 0.20),
+                 tip:    (1.00, 0.91, 0.64),
+                 back:   (0.90, 0.48, 0.14),
+                 fil:    (0.98, 0.76, 0.18),
+                 pol:    (1.00, 0.96, 0.76)),
+            // +1.0: Lush Blush-Coral & Ivory Imperial Peony / Sakura-Camellia in Full Sunlit Bloom
             Stop(pos: +1.0,
-                 root: (0.72, 0.16, 0.28),
-                 mid:  (0.97, 0.43, 0.44),
-                 tip:  (1.00, 0.84, 0.78),
-                 core: (1.00, 0.80, 0.28),
-                 pollen: (1.00, 0.96, 0.78))
+                 throat: (0.46, 0.07, 0.17),
+                 root:   (0.76, 0.16, 0.29),
+                 mid:    (0.98, 0.45, 0.47),
+                 tip:    (1.00, 0.88, 0.83),
+                 back:   (0.88, 0.29, 0.38),
+                 fil:    (0.98, 0.74, 0.18),
+                 pol:    (1.00, 0.95, 0.74))
         ]
 
         var lo = stops[0]
@@ -9197,19 +9218,22 @@ private struct MoodBloomLayerPalette {
             )
         }
         return MoodBloomLayerPalette(
+            throatShadow: mix(lo.throat, hi.throat),
             deepRoot: mix(lo.root, hi.root),
             midSilk: mix(lo.mid, hi.mid),
             tipLight: mix(lo.tip, hi.tip),
-            stamenCore: mix(lo.core, hi.core),
-            stamenPollen: mix(lo.pollen, hi.pollen)
+            backUnderside: mix(lo.back, hi.back),
+            filamentGold: mix(lo.fil, hi.fil),
+            antherPollen: mix(lo.pol, hi.pol),
+            pistilCrown: mix(lo.pol, hi.tip)
         )
     }
 }
 
-/// True 3D Multi-Whorl (`3 × 5 = 15` Individually Shaded Overlapping Porcelain-Silk Petals) Botanical Blossom!
-/// - At `-1.0`: Cozy, cupped, gently spiraled 5-petal twilight sleeping bud (soft rounded overlapping petals, zero spikes!)
-/// - At ` 0.0`: Serene, misty-silver 2-whorl camellia / water-lily resting peacefully half-open
-/// - At `+1.0`: Lush 3-whorl 15-petal peony/sakura blossom in full bloom with root-to-tip 3D shading, ambient-occlusion depth, mid-vein sheen, and golden micro-stamen pearls!
+/// True 120Hz `Animatable` 3D Macro Botanical Blossom (`3 × 5 = 15` Sculpted Heart-Cleft Petals + `16` Curved Golden-Silk Stamen Filaments + `3`-Carpel Pistil):
+/// - At `-1.0`: Plump, tightly-cupped 3D spiral rosebud (rolled petal lips wrapped across the dome, concealing the inner stamens)
+/// - At ` 0.0`: Serene, dewy porcelain water-camellia resting gracefully half-unfurled with fanned gossamer silk veins
+/// - At `+1.0`: Lush 4-stage wave-unfurled imperial peony/sakura blossom with true cyclic pinwheel shingling, inter-petal contact shadows, velvet nectar throat, and curved golden-silk stamens tipped with bilobed pollen pearls
 private struct MoodLayeredStateOfMindBloom: View, Animatable {
     var valence: Double
     var size: CGFloat
@@ -9221,40 +9245,133 @@ private struct MoodLayeredStateOfMindBloom: View, Animatable {
         set { valence = newValue }
     }
 
-    private static func lushBotanicalPetal(
+    private struct SculptedPetalGeometry {
+        let path: Path
+        let curledLipPath: Path?
+        let rightCastShadowPath: Path
+        let basePt: CGPoint
+        let tipPt: CGPoint
+        let veinPaths: [Path]
+    }
+
+    private static func buildSculptedPetal(
         center: CGPoint,
         angle: CGFloat,
-        rBase: CGFloat,
-        rTip: CGFloat,
-        halfWidth: CGFloat,
-        roundCrown: CGFloat,
-        cupCurl: CGFloat
-    ) -> (path: Path, basePt: CGPoint, tipPt: CGPoint) {
+        rOpenBase: CGFloat,
+        rFullTip: CGFloat,
+        fullHalfWidth: CGFloat,
+        openness: CGFloat,
+        cleftDepth: CGFloat,
+        spiralCurl: CGFloat,
+        includeVeins: Bool
+    ) -> SculptedPetalGeometry {
+        let op = min(1.0, max(0.0, openness))
+        // When closed in a rosebud (op=0), rBase overlaps across the center dome (-0.13 * rFullTip) so cupped petals wrap snugly with zero pinhole
+        let rBase = (-0.13 * rFullTip) * (1.0 - op) + rOpenBase * op
+        let radialProj = 0.70 + 0.30 * sin(op * .pi * 0.5)
+        let rTip = rFullTip * radialProj
+        let halfW = fullHalfWidth * (1.06 - 0.06 * op)
         let len = max(0.5, rTip - rBase)
-        func toWorld(lx: CGFloat, ly: CGFloat) -> CGPoint {
-            let frac = max(0, min(1, (ly - rBase) / len))
-            let a = angle + cupCurl * (frac * frac)
+        let curl = spiralCurl * pow(1.0 - op, 1.32)
+
+        func pt(_ u: CGFloat, _ vFrac: CGFloat) -> CGPoint {
+            let ly = rBase + len * vFrac
+            let lx = u * halfW
+            let a = angle + curl * (vFrac * vFrac)
             let ca = cos(a)
             let sa = sin(a)
-            let wx = center.x + ly * ca - lx * sa
-            let wy = center.y + ly * sa + lx * ca
-            return CGPoint(x: wx, y: wy)
+            return CGPoint(
+                x: center.x + ly * ca - lx * sa,
+                y: center.y + ly * sa + lx * ca
+            )
         }
 
-        let pBase = toWorld(lx: 0, ly: rBase)
-        let pTip = toWorld(lx: 0, ly: rTip)
+        let pBase = pt(0.0, 0.0)
+        let lBellyC1 = pt(-0.60, 0.22)
+        let lBellyC2 = pt(-1.04, 0.58)
+        let lCrest   = pt(-0.56, 0.94)
 
-        let leftC1 = toWorld(lx: -halfWidth * 0.95, ly: rBase + len * 0.30)
-        let leftC2 = toWorld(lx: -halfWidth * roundCrown, ly: rBase + len * 0.92)
-        let rightC2 = toWorld(lx: halfWidth * roundCrown, ly: rBase + len * 0.92)
-        let rightC1 = toWorld(lx: halfWidth * 0.95, ly: rBase + len * 0.30)
+        let effectiveCleft = cleftDepth * (0.18 + 0.82 * op)
+        let pCrownNotch = pt(0.0, 1.0 - effectiveCleft)
+        let lCrownC1 = pt(-0.36, 1.032)
+        let lCrownC2 = pt(-0.14, 1.008 - effectiveCleft * 0.4)
+
+        let rCrownC1 = pt(0.14, 1.008 - effectiveCleft * 0.4)
+        let rCrownC2 = pt(0.36, 1.032)
+        let rCrest   = pt(0.56, 0.94)
+
+        let rBellyC1 = pt(1.04, 0.58)
+        let rBellyC2 = pt(0.60, 0.22)
 
         var path = Path()
         path.move(to: pBase)
-        path.addCurve(to: pTip, control1: leftC1, control2: leftC2)
-        path.addCurve(to: pBase, control1: rightC2, control2: rightC1)
+        path.addCurve(to: lCrest, control1: lBellyC1, control2: lBellyC2)
+        path.addCurve(to: pCrownNotch, control1: lCrownC1, control2: lCrownC2)
+        path.addCurve(to: rCrest, control1: rCrownC1, control2: rCrownC2)
+        path.addCurve(to: pBase, control1: rBellyC1, control2: rBellyC2)
         path.closeSubpath()
-        return (path, pBase, pTip)
+
+        var shadowPath = Path()
+        let sShift: CGFloat = 0.125
+        shadowPath.move(to: pt(0.05, 0.05))
+        shadowPath.addCurve(
+            to: pt(0.55 + sShift, 0.89),
+            control1: pt(0.65 + sShift, 0.24),
+            control2: pt(1.06 + sShift, 0.58)
+        )
+        shadowPath.addCurve(
+            to: pt(0.05, 0.05),
+            control1: pt(0.90, 0.54),
+            control2: pt(0.50, 0.20)
+        )
+        shadowPath.closeSubpath()
+
+        var lipPath: Path? = nil
+        let cupAmount = max(0.0, 1.0 - op * 1.25)
+        if cupAmount > 0.05 {
+            let lipThickness = 0.11 + 0.13 * cupAmount
+            var lp = Path()
+            lp.move(to: lCrest)
+            lp.addCurve(to: pCrownNotch, control1: lCrownC1, control2: lCrownC2)
+            lp.addCurve(to: rCrest, control1: rCrownC1, control2: rCrownC2)
+            lp.addCurve(
+                to: pt(0.0, 1.0 - effectiveCleft - lipThickness),
+                control1: pt(0.32, 0.99 - lipThickness * 0.8),
+                control2: pt(0.12, 0.98 - effectiveCleft - lipThickness)
+            )
+            lp.addCurve(
+                to: lCrest,
+                control1: pt(-0.12, 0.98 - effectiveCleft - lipThickness),
+                control2: pt(-0.32, 0.99 - lipThickness * 0.8)
+            )
+            lp.closeSubpath()
+            lipPath = lp
+        }
+
+        var veins: [Path] = []
+        if includeVeins {
+            let lanes: [CGFloat] = [-0.56, -0.28, 0.0, 0.28, 0.56]
+            for lane in lanes {
+                let reach: CGFloat = (1.0 - abs(lane) * 0.22) * 0.86
+                var vp = Path()
+                vp.move(to: pt(lane * 0.10, 0.14))
+                vp.addCurve(
+                    to: pt(lane * 0.82, reach),
+                    control1: pt(lane * 0.34, 0.38),
+                    control2: pt(lane * 0.72, 0.65)
+                )
+                veins.append(vp)
+            }
+        }
+
+        return SculptedPetalGeometry(
+            path: path,
+            curledLipPath: lipPath,
+            rightCastShadowPath: shadowPath,
+            basePt: pBase,
+            tipPt: pCrownNotch,
+            veinPaths: veins
+        )
     }
 
     var body: some View {
@@ -9267,53 +9384,82 @@ private struct MoodLayeredStateOfMindBloom: View, Animatable {
             let h = canvasSize.height
             let center = CGPoint(x: w * 0.5, y: h * 0.5)
             let stickerPad: CGFloat = withDieCutStickerRim ? max(1.95, size * 0.072) : 0
-            let maxR = (min(w, h) * 0.485) - stickerPad
+            let maxR = (min(w, h) * 0.488) - stickerPad
+            let showMacroDetail = size >= 24
 
             let nPetals = 5
             let stepA = (.pi * 2.0) / CGFloat(nPetals)
-            let baseSpin = (-0.28 + 0.56 * t) - (.pi * 0.5)
-            let cupCurl: CGFloat = 0.52 * pow(1.0 - t, 1.48)
 
-            // Whorl 1 (Outermost 5 Lush Rounded Petals — unfurls from compact cupped sleeping bud 0.66 -> full 1.00)
-            let w1Tip = maxR * (0.66 + 0.34 * pow(t, 0.78))
-            let w1Base = maxR * (0.02 + 0.06 * t)
-            let w1Width = w1Tip * (0.57 - 0.06 * t)
-            let w1Crown: CGFloat = 0.85 - 0.08 * t
+            let angleJitters: [CGFloat]   = [-0.026, 0.022, -0.018, 0.025, -0.012]
+            let tipJitters: [CGFloat]     = [1.00, 0.976, 1.014, 0.984, 1.008]
+            let staggerOffsets: [CGFloat] = [0.00, 0.042, 0.020, 0.052, 0.028]
 
-            // Whorl 2 (Middle Interleaved 5 Petals — unfurls smoothly into the 36° gaps between outer petals)
-            let w2Open = pow(t, 0.88)
-            let w2Tip = w1Tip * (0.52 + 0.38 * w2Open)
-            let w2Base = maxR * 0.03
-            let w2Width = w2Tip * 0.53
-            let w2Phase = stepA * (0.16 + 0.34 * w2Open)
+            // 4-Stage Wave-Cascade Unfurling Choreography (-1.0 -> 0.0 -> +1.0)
+            let w1GlobalOpen = min(1.0, max(0.0, pow(t, 0.74)))
+            let w2GlobalOpen = min(1.0, max(0.0, (t - 0.06) / 0.84))
+            let w3GlobalOpen = min(1.0, max(0.0, (t - 0.24) / 0.76))
+            let stamenOpen   = min(1.0, max(0.0, (t - 0.34) / 0.66))
 
-            // Whorl 3 (Inner Heart 5 Petals — emerges smoothly across t = 0.16 .. 1.00 for lush peony fullness)
-            let w3Open = max(0.0, min(1.0, (t - 0.16) / 0.84))
-            let w3Tip = w1Tip * (0.34 + 0.30 * w3Open)
-            let w3Width = w3Tip * 0.54
-            let w3Phase = stepA * (0.06 - 0.06 * w3Open)
+            let baseSpin = (-0.36 + 0.68 * t) - (.pi * 0.5)
+
+            let w1Petals: [SculptedPetalGeometry] = (0..<nPetals).map { k in
+                let localOpen = min(1.0, max(0.0, (w1GlobalOpen * 1.05) - staggerOffsets[k] * (1.0 - w1GlobalOpen)))
+                let a = baseSpin + CGFloat(k) * stepA + angleJitters[k] * (0.35 + 0.65 * localOpen)
+                return Self.buildSculptedPetal(
+                    center: center,
+                    angle: a,
+                    rOpenBase: maxR * 0.055,
+                    rFullTip: maxR * 0.99 * tipJitters[k],
+                    fullHalfWidth: maxR * 0.53,
+                    openness: localOpen,
+                    cleftDepth: 0.052,
+                    spiralCurl: 0.62,
+                    includeVeins: showMacroDetail
+                )
+            }
+
+            let w2Phase = stepA * (0.22 + 0.28 * w2GlobalOpen)
+            let w2Petals: [SculptedPetalGeometry] = (0..<nPetals).map { k in
+                let localOpen = min(1.0, max(0.0, (w2GlobalOpen * 1.05) - staggerOffsets[(k + 2) % nPetals] * 0.8))
+                let a = baseSpin + w2Phase + CGFloat(k) * stepA - angleJitters[(k + 1) % nPetals] * 0.7
+                return Self.buildSculptedPetal(
+                    center: center,
+                    angle: a,
+                    rOpenBase: maxR * 0.032,
+                    rFullTip: maxR * 0.84 * tipJitters[(k + 2) % nPetals],
+                    fullHalfWidth: maxR * 0.45,
+                    openness: localOpen,
+                    cleftDepth: 0.060,
+                    spiralCurl: 0.56,
+                    includeVeins: showMacroDetail
+                )
+            }
+
+            let w3Phase = stepA * (0.04 - 0.04 * w3GlobalOpen)
+            let w3Petals: [SculptedPetalGeometry] = (0..<nPetals).map { k in
+                let localOpen = min(1.0, max(0.0, (w3GlobalOpen * 1.05) - staggerOffsets[(k + 3) % nPetals] * 0.7))
+                let a = baseSpin + w3Phase + CGFloat(k) * stepA + angleJitters[(k + 3) % nPetals] * 0.6
+                return Self.buildSculptedPetal(
+                    center: center,
+                    angle: a,
+                    rOpenBase: maxR * 0.020,
+                    rFullTip: maxR * 0.62 * tipJitters[(k + 1) % nPetals],
+                    fullHalfWidth: maxR * 0.345,
+                    openness: localOpen,
+                    cleftDepth: 0.065,
+                    spiralCurl: 0.46,
+                    includeVeins: showMacroDetail && size >= 34
+                )
+            }
 
             if withDieCutStickerRim {
                 let rimStroke = stickerPad * 2.0
                 var unionPath = Path()
-                for k in 0..<nPetals {
-                    let a1 = baseSpin + CGFloat(k) * stepA
-                    let p1 = Self.lushBotanicalPetal(
-                        center: center, angle: a1, rBase: w1Base, rTip: w1Tip,
-                        halfWidth: w1Width, roundCrown: w1Crown, cupCurl: cupCurl
-                    ).path
-                    unionPath.addPath(p1)
-
-                    if w2Open > 0.14 {
-                        let a2 = baseSpin + w2Phase + CGFloat(k) * stepA
-                        let p2 = Self.lushBotanicalPetal(
-                            center: center, angle: a2, rBase: w2Base, rTip: w2Tip,
-                            halfWidth: w2Width, roundCrown: 0.82, cupCurl: cupCurl * 0.70
-                        ).path
-                        unionPath.addPath(p2)
-                    }
+                for p in w1Petals { unionPath.addPath(p.path) }
+                if w2GlobalOpen > 0.06 {
+                    for p in w2Petals { unionPath.addPath(p.path) }
                 }
-                let rimColor = isDark ? Color.white.opacity(0.94) : Color.white
+                let rimColor = isDark ? Color.white.opacity(0.95) : Color.white
                 ctx.stroke(
                     unionPath,
                     with: .color(rimColor),
@@ -9322,155 +9468,340 @@ private struct MoodLayeredStateOfMindBloom: View, Animatable {
                 ctx.fill(unionPath, with: .color(rimColor))
             }
 
-            func drawWhorl(
-                tipR: CGFloat,
-                baseR: CGFloat,
-                halfW: CGFloat,
-                crown: CGFloat,
-                phase: CGFloat,
-                curl: CGFloat,
-                rootAlpha: Double,
-                midAlpha: Double,
-                tipAlpha: Double,
+            func renderSinglePetal(
+                in targetCtx: inout GraphicsContext,
+                petal: SculptedPetalGeometry,
+                neighborReceivingShadowPath: Path,
+                openness: CGFloat,
+                alphaScale: Double,
+                castShadowAlpha: Double,
+                veinAlpha: Double,
                 rimAlpha: Double
             ) {
-                for k in 0..<nPetals {
-                    let a = baseSpin + phase + CGFloat(k) * stepA
-                    let built = Self.lushBotanicalPetal(
-                        center: center,
-                        angle: a,
-                        rBase: baseR,
-                        rTip: tipR,
-                        halfWidth: halfW,
-                        roundCrown: crown,
-                        cupCurl: curl
-                    )
-
-                    ctx.fill(
-                        built.path,
-                        with: .linearGradient(
-                            Gradient(stops: [
-                                .init(color: pal.deepRoot.opacity(rootAlpha), location: 0.0),
-                                .init(color: pal.midSilk.opacity(midAlpha), location: 0.52),
-                                .init(color: pal.tipLight.opacity(tipAlpha), location: 1.0)
-                            ]),
-                            startPoint: built.basePt,
-                            endPoint: built.tipPt
-                        )
-                    )
-
-                    if size >= 22 {
-                        var midRib = Path()
-                        let ribStart = CGPoint(
-                            x: built.basePt.x + (built.tipPt.x - built.basePt.x) * 0.18,
-                            y: built.basePt.y + (built.tipPt.y - built.basePt.y) * 0.18
-                        )
-                        let ribEnd = CGPoint(
-                            x: built.basePt.x + (built.tipPt.x - built.basePt.x) * 0.82,
-                            y: built.basePt.y + (built.tipPt.y - built.basePt.y) * 0.82
-                        )
-                        midRib.move(to: ribStart)
-                        midRib.addLine(to: ribEnd)
-                        ctx.stroke(
-                            midRib,
-                            with: .linearGradient(
-                                Gradient(colors: [Color.white.opacity(0.0), Color.white.opacity(0.24), Color.white.opacity(0.0)]),
-                                startPoint: ribStart,
-                                endPoint: ribEnd
-                            ),
-                            style: StrokeStyle(lineWidth: max(0.45, size * 0.018), lineCap: .round)
+                // Physical contact cast shadow clipped strictly onto the receiving neighbor petal beneath (zero shadow in empty air!)
+                if castShadowAlpha > 0.01 {
+                    targetCtx.drawLayer { shCtx in
+                        shCtx.clip(to: neighborReceivingShadowPath)
+                        shCtx.fill(
+                            petal.rightCastShadowPath,
+                            with: .color(pal.throatShadow.opacity(castShadowAlpha * alphaScale))
                         )
                     }
+                }
 
-                    ctx.stroke(
-                        built.path,
-                        with: .linearGradient(
-                            Gradient(colors: [
-                                pal.deepRoot.opacity(0.18),
-                                Color.white.opacity(rimAlpha)
-                            ]),
-                            startPoint: built.basePt,
-                            endPoint: built.tipPt
-                        ),
-                        lineWidth: max(0.42, size * 0.019)
+                let budVelvet = Double(1.0 - openness)
+                targetCtx.fill(
+                    petal.path,
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: pal.throatShadow.opacity(0.96 * alphaScale), location: 0.00),
+                            .init(color: pal.deepRoot.opacity(0.95 * alphaScale), location: 0.22 + 0.08 * budVelvet),
+                            .init(color: pal.midSilk.opacity((0.92 + 0.05 * budVelvet) * alphaScale), location: 0.58),
+                            .init(color: pal.tipLight.opacity((0.96 - 0.06 * budVelvet) * alphaScale), location: 1.00)
+                        ]),
+                        startPoint: petal.basePt,
+                        endPoint: petal.tipPt
+                    )
+                )
+
+                // Clip fanned gossamer veins & 3D rolled outer petal lip strictly inside petal contour
+                if (!petal.veinPaths.isEmpty && veinAlpha > 0.01) || petal.curledLipPath != nil {
+                    targetCtx.drawLayer { innerCtx in
+                        innerCtx.clip(to: petal.path)
+
+                        if !petal.veinPaths.isEmpty && veinAlpha > 0.01 {
+                            let veinLW = max(0.38, size * 0.0135)
+                            for (vIdx, vp) in petal.veinPaths.enumerated() {
+                                let centerBoost = (vIdx == 2) ? 1.25 : 0.85
+                                innerCtx.stroke(
+                                    vp,
+                                    with: .linearGradient(
+                                        Gradient(stops: [
+                                            .init(color: pal.deepRoot.opacity(0.18 * veinAlpha * alphaScale), location: 0.0),
+                                            .init(color: Color.white.opacity(0.30 * centerBoost * veinAlpha * alphaScale), location: 0.52),
+                                            .init(color: Color.white.opacity(0.0), location: 1.0)
+                                        ]),
+                                        startPoint: petal.basePt,
+                                        endPoint: petal.tipPt
+                                    ),
+                                    style: StrokeStyle(lineWidth: veinLW, lineCap: .round)
+                                )
+                            }
+                        }
+
+                        if let lip = petal.curledLipPath {
+                            let cupStrength = Double(max(0.0, 1.0 - openness * 1.25))
+                            innerCtx.fill(
+                                lip,
+                                with: .linearGradient(
+                                    Gradient(colors: [
+                                        pal.backUnderside.opacity(0.42 * cupStrength * alphaScale),
+                                        pal.tipLight.opacity(0.88 * cupStrength * alphaScale)
+                                    ]),
+                                    startPoint: petal.basePt,
+                                    endPoint: petal.tipPt
+                                )
+                            )
+                        }
+                    }
+                }
+
+                targetCtx.stroke(
+                    petal.path,
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: pal.throatShadow.opacity(0.22 * alphaScale), location: 0.0),
+                            .init(color: Color.white.opacity(rimAlpha * 0.55 * alphaScale), location: 0.45),
+                            .init(color: Color.white.opacity(rimAlpha * alphaScale), location: 1.0)
+                        ]),
+                        startPoint: petal.basePt,
+                        endPoint: petal.tipPt
+                    ),
+                    lineWidth: max(0.38, size * 0.0155)
+                )
+            }
+
+            func drawPinwheelWhorl(
+                petals: [SculptedPetalGeometry],
+                firstAngle: CGFloat,
+                openness: CGFloat,
+                alphaScale: Double,
+                castShadowAlpha: Double,
+                veinAlpha: Double,
+                rimAlpha: Double
+            ) {
+                guard alphaScale > 0.01 else { return }
+                var whorlSilhouette = Path()
+                for p in petals { whorlSilhouette.addPath(p.path) }
+
+                for k in 0..<nPetals {
+                    renderSinglePetal(
+                        in: &ctx,
+                        petal: petals[k],
+                        neighborReceivingShadowPath: whorlSilhouette,
+                        openness: openness,
+                        alphaScale: alphaScale,
+                        castShadowAlpha: castShadowAlpha,
+                        veinAlpha: veinAlpha,
+                        rimAlpha: rimAlpha
+                    )
+                }
+                // Cyclic Pinwheel Wrap-Around: tuck petal 0's left edge under petal 4 while overlapping petal 0's right edge over petal 1!
+                ctx.drawLayer { wrapCtx in
+                    let dirX = cos(firstAngle)
+                    let dirY = sin(firstAngle)
+                    let perpX = -dirY
+                    let perpY = dirX
+                    let big = maxR * 2.2
+                    var halfPlane = Path()
+                    halfPlane.move(to: center)
+                    halfPlane.addLine(to: CGPoint(x: center.x + dirX * big, y: center.y + dirY * big))
+                    halfPlane.addLine(to: CGPoint(x: center.x + dirX * big + perpX * big, y: center.y + dirY * big + perpY * big))
+                    halfPlane.addLine(to: CGPoint(x: center.x + perpX * big, y: center.y + perpY * big))
+                    halfPlane.closeSubpath()
+                    wrapCtx.clip(to: halfPlane)
+                    renderSinglePetal(
+                        in: &wrapCtx,
+                        petal: petals[0],
+                        neighborReceivingShadowPath: whorlSilhouette,
+                        openness: openness,
+                        alphaScale: alphaScale,
+                        castShadowAlpha: castShadowAlpha,
+                        veinAlpha: veinAlpha,
+                        rimAlpha: rimAlpha
                     )
                 }
             }
 
             // 1. Outermost Whorl 1
-            drawWhorl(
-                tipR: w1Tip, baseR: w1Base, halfW: w1Width, crown: w1Crown,
-                phase: 0, curl: cupCurl,
-                rootAlpha: 0.94, midAlpha: 0.88, tipAlpha: 0.92, rimAlpha: 0.48
+            drawPinwheelWhorl(
+                petals: w1Petals,
+                firstAngle: baseSpin + angleJitters[0],
+                openness: w1GlobalOpen,
+                alphaScale: 1.0,
+                castShadowAlpha: 0.23,
+                veinAlpha: 0.90,
+                rimAlpha: 0.54
             )
 
-            // Soft 3D ambient-occlusion shadow separating Whorl 1 & Whorl 2
-            let ao1R = w2Tip * 0.92
+            // Velvet Bowl Ambient-Occlusion Shadow Between Whorl 1 & Whorl 2
+            let ao1R = maxR * (0.36 + 0.40 * w2GlobalOpen)
             ctx.fill(
                 Path(ellipseIn: CGRect(x: center.x - ao1R, y: center.y - ao1R, width: ao1R * 2, height: ao1R * 2)),
                 with: .radialGradient(
-                    Gradient(colors: [pal.deepRoot.opacity(0.42), Color.clear]),
-                    center: center, startRadius: 0, endRadius: ao1R
-                )
-            )
-
-            // 2. Middle Interleaved Whorl 2
-            drawWhorl(
-                tipR: w2Tip, baseR: w2Base, halfW: w2Width, crown: 0.82,
-                phase: w2Phase, curl: cupCurl * 0.70,
-                rootAlpha: 0.92, midAlpha: 0.86, tipAlpha: 0.95, rimAlpha: 0.56
-            )
-
-            // 3. Inner Heart Whorl 3
-            if w3Open > 0.04 {
-                let ao2R = w3Tip * 0.95
-                ctx.fill(
-                    Path(ellipseIn: CGRect(x: center.x - ao2R, y: center.y - ao2R, width: ao2R * 2, height: ao2R * 2)),
-                    with: .radialGradient(
-                        Gradient(colors: [pal.deepRoot.opacity(0.36 * Double(w3Open)), Color.clear]),
-                        center: center, startRadius: 0, endRadius: ao2R
-                    )
-                )
-
-                drawWhorl(
-                    tipR: w3Tip, baseR: maxR * 0.02, halfW: w3Width, crown: 0.84,
-                    phase: w3Phase, curl: cupCurl * 0.40,
-                    rootAlpha: 0.88 * Double(w3Open),
-                    midAlpha: 0.84 * Double(w3Open),
-                    tipAlpha: 0.96 * Double(w3Open),
-                    rimAlpha: 0.62 * Double(w3Open)
-                )
-            }
-
-            // 4. Luminous Floral Heart & Golden-Pearl Micro-Stamen Crown (tucked inside bud at -1, blooms open smoothly!)
-            let heartReveal = Double(max(0.18, min(1.0, (t - 0.06) / 0.55)))
-            let heartGlowR = maxR * (0.13 + 0.16 * t)
-            ctx.fill(
-                Path(ellipseIn: CGRect(x: center.x - heartGlowR, y: center.y - heartGlowR, width: heartGlowR * 2, height: heartGlowR * 2)),
-                with: .radialGradient(
                     Gradient(colors: [
-                        pal.stamenPollen.opacity(0.95 * heartReveal),
-                        pal.stamenCore.opacity(0.75 * heartReveal),
+                        pal.throatShadow.opacity(0.46),
+                        pal.deepRoot.opacity(0.18),
                         Color.clear
                     ]),
                     center: center,
                     startRadius: 0,
-                    endRadius: heartGlowR
+                    endRadius: ao1R
                 )
             )
 
-            let stamenOpen = max(0.0, min(1.0, (t - 0.30) / 0.70))
-            if stamenOpen > 0.05 && size >= 20 {
-                let ringR = maxR * (0.11 + 0.10 * stamenOpen)
-                let dotR = max(0.65, maxR * 0.036)
-                for s in 0..<8 {
-                    let sa = baseSpin * 0.5 + (CGFloat(s) / 8.0) * (.pi * 2.0)
-                    let dx = center.x + ringR * cos(sa)
-                    let dy = center.y + ringR * sin(sa)
-                    let dRect = CGRect(x: dx - dotR, y: dy - dotR, width: dotR * 2, height: dotR * 2)
+            // 2. Middle Interleaved Whorl 2
+            let w2Alpha = Double(min(1.0, 0.55 + w2GlobalOpen * 0.45))
+            drawPinwheelWhorl(
+                petals: w2Petals,
+                firstAngle: baseSpin + w2Phase - angleJitters[1] * 0.7,
+                openness: w2GlobalOpen,
+                alphaScale: w2Alpha,
+                castShadowAlpha: 0.21,
+                veinAlpha: 0.95,
+                rimAlpha: 0.62
+            )
+
+            // 3. Inner Ruffled Heart Whorl 3
+            if w3GlobalOpen > 0.01 {
+                let ao2R = maxR * (0.20 + 0.30 * w3GlobalOpen)
+                let w3Alpha = Double(min(1.0, w3GlobalOpen * 1.18))
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: center.x - ao2R, y: center.y - ao2R, width: ao2R * 2, height: ao2R * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            pal.throatShadow.opacity(0.44 * w3Alpha),
+                            Color.clear
+                        ]),
+                        center: center,
+                        startRadius: 0,
+                        endRadius: ao2R
+                    )
+                )
+
+                drawPinwheelWhorl(
+                    petals: w3Petals,
+                    firstAngle: baseSpin + w3Phase + angleJitters[3] * 0.6,
+                    openness: w3GlobalOpen,
+                    alphaScale: w3Alpha,
+                    castShadowAlpha: 0.19,
+                    veinAlpha: 0.95,
+                    rimAlpha: 0.68
+                )
+            } else {
+                let budSwirlR = maxR * 0.26
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: center.x - budSwirlR, y: center.y - budSwirlR, width: budSwirlR * 2, height: budSwirlR * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            pal.throatShadow.opacity(0.52),
+                            pal.deepRoot.opacity(0.24),
+                            Color.clear
+                        ]),
+                        center: center,
+                        startRadius: 0,
+                        endRadius: budSwirlR
+                    )
+                )
+            }
+
+            // 4. Deep Velvet Nectar Cup + Radiant Crown of 16 Curved Golden-Silk Stamen Filaments & Sculpted 3-Carpel Pistil
+            let heartReveal = min(1.0, max(0.0, (t - 0.14) / 0.50))
+            if heartReveal > 0.01 {
+                let hAlpha = Double(heartReveal)
+                let cupR = maxR * (0.10 + 0.16 * stamenOpen)
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: center.x - cupR, y: center.y - cupR, width: cupR * 2, height: cupR * 2)),
+                    with: .radialGradient(
+                        Gradient(stops: [
+                            .init(color: pal.throatShadow.opacity(0.70 * hAlpha), location: 0.0),
+                            .init(color: pal.deepRoot.opacity(0.40 * hAlpha), location: 0.55),
+                            .init(color: Color.clear, location: 1.0)
+                        ]),
+                        center: center,
+                        startRadius: 0,
+                        endRadius: cupR
+                    )
+                )
+
+                let heartGlowR = maxR * (0.08 + 0.17 * stamenOpen)
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: center.x - heartGlowR, y: center.y - heartGlowR, width: heartGlowR * 2, height: heartGlowR * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            pal.antherPollen.opacity(0.86 * hAlpha),
+                            pal.filamentGold.opacity(0.48 * hAlpha),
+                            Color.clear
+                        ]),
+                        center: center,
+                        startRadius: 0,
+                        endRadius: heartGlowR
+                    )
+                )
+
+                if stamenOpen > 0.03 {
+                    let stAlpha = Double(min(1.0, stamenOpen * 1.18))
+                    let filamentCount = size >= 28 ? 16 : 10
+                    let filamentLW = max(0.42, size * 0.015)
+
+                    for i in 0..<filamentCount {
+                        let isOuterRing = (i % 2 == 0)
+                        let baseAng = baseSpin * 0.45 + (CGFloat(i) / CGFloat(filamentCount)) * (.pi * 2.0)
+                        let reachFrac: CGFloat = isOuterRing ? (0.10 + 0.175 * stamenOpen) : (0.07 + 0.125 * stamenOpen)
+                        let rEnd = maxR * reachFrac
+                        let rStart = maxR * 0.032
+                        let curveBend: CGFloat = (isOuterRing ? 0.16 : -0.14) * stamenOpen
+
+                        let p0 = CGPoint(x: center.x + rStart * cos(baseAng), y: center.y + rStart * sin(baseAng))
+                        let pCtrl = CGPoint(
+                            x: center.x + (rEnd * 0.58) * cos(baseAng + curveBend),
+                            y: center.y + (rEnd * 0.58) * sin(baseAng + curveBend)
+                        )
+                        let pTip = CGPoint(
+                            x: center.x + rEnd * cos(baseAng + curveBend * 0.65),
+                            y: center.y + rEnd * sin(baseAng + curveBend * 0.65)
+                        )
+
+                        if size >= 22 {
+                            var filPath = Path()
+                            filPath.move(to: p0)
+                            filPath.addQuadCurve(to: pTip, control: pCtrl)
+                            ctx.stroke(
+                                filPath,
+                                with: .linearGradient(
+                                    Gradient(colors: [
+                                        pal.throatShadow.opacity(0.45 * stAlpha),
+                                        pal.filamentGold.opacity(0.95 * stAlpha),
+                                        pal.antherPollen.opacity(stAlpha)
+                                    ]),
+                                    startPoint: p0,
+                                    endPoint: pTip
+                                ),
+                                style: StrokeStyle(lineWidth: filamentLW, lineCap: .round)
+                            )
+                        }
+
+                        let antherW = max(0.85, maxR * (isOuterRing ? 0.044 : 0.036))
+                        let antherH = antherW * 0.74
+                        ctx.drawLayer { aCtx in
+                            aCtx.translateBy(x: pTip.x, y: pTip.y)
+                            aCtx.rotate(by: .radians(Double(baseAng + .pi * 0.5)))
+                            let aRect = CGRect(x: -antherW, y: -antherH, width: antherW * 2, height: antherH * 2)
+                            aCtx.fill(Path(ellipseIn: aRect), with: .color(pal.filamentGold.opacity(0.92 * stAlpha)))
+                            let hiRect = CGRect(x: -antherW * 0.72, y: -antherH * 0.72, width: antherW * 1.44, height: antherH * 1.2)
+                            aCtx.fill(Path(ellipseIn: hiRect), with: .color(pal.antherPollen.opacity(stAlpha)))
+                        }
+                    }
+                }
+
+                let pistilR = max(0.8, maxR * (0.038 + 0.028 * stamenOpen))
+                for c in 0..<3 {
+                    let ca = baseSpin + CGFloat(c) * (.pi * 2.0 / 3.0)
+                    let cxOff = center.x + pistilR * 0.52 * cos(ca)
+                    let cyOff = center.y + pistilR * 0.52 * sin(ca)
+                    let lobeR = pistilR * 0.68
                     ctx.fill(
-                        Path(ellipseIn: dRect),
-                        with: .color(pal.stamenPollen.opacity(0.92 * Double(stamenOpen)))
+                        Path(ellipseIn: CGRect(x: cxOff - lobeR, y: cyOff - lobeR, width: lobeR * 2, height: lobeR * 2)),
+                        with: .radialGradient(
+                            Gradient(colors: [
+                                Color.white.opacity(0.95 * hAlpha),
+                                pal.pistilCrown.opacity(0.92 * hAlpha),
+                                pal.filamentGold.opacity(0.85 * hAlpha)
+                            ]),
+                            center: CGPoint(x: cxOff - lobeR * 0.2, y: cyOff - lobeR * 0.2),
+                            startRadius: 0,
+                            endRadius: lobeR * 1.3
+                        )
                     )
                 }
             }
@@ -10493,14 +10824,13 @@ private struct JournalMoodTrackerSubpageView: View {
         ZStack(alignment: .top) {
             QuranLiquidCanvas()
 
-            if abs(ambientValence) > 0.015 {
-                JournalContinuousMoodAtmosphereBackdrop(
-                    valence: ambientValence,
-                    isDark: isDark
-                )
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-            }
+            JournalContinuousMoodAtmosphereBackdrop(
+                valence: ambientValence,
+                isActivelyScrubbing: liveDayValenceScrub != nil,
+                isDark: isDark
+            )
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
@@ -12429,61 +12759,128 @@ struct JournalVaultPinManagerSheet: View {
     }
 }
 
-// MARK: - Rich ("Pekat") Full-Page Continuous Perceptual Mood Atmosphere (Gradual Across -1.0 ... +1.0, 0.0% Idle CPU!)
+// MARK: - Temporary Rich ("Pekat") Full-Page Continuous Perceptual Mood Atmosphere (Blooms While Sliding, Gradually Dissolves Back to Normal!)
 
 private struct JournalContinuousMoodAtmosphereBackdrop: View {
     let valence: Double
+    var isActivelyScrubbing: Bool = false
     let isDark: Bool
 
+    @State private var atmosphereVisibility: Double = 0.0
+    @State private var displayedValence: Double = 0.0
+    @State private var didFinishInitialMount: Bool = false
+    @State private var fadeOutTask: Task<Void, Never>? = nil
+
+    private func triggerTemporaryBloomOrFade(newValence: Double, scrubbing: Bool) {
+        fadeOutTask?.cancel()
+        if scrubbing {
+            if abs(newValence) > 0.018 {
+                displayedValence = newValence
+                if atmosphereVisibility < 0.99 {
+                    withAnimation(.easeOut(duration: 0.24)) {
+                        atmosphereVisibility = 1.0
+                    }
+                }
+            } else {
+                withAnimation(.easeOut(duration: 0.28)) {
+                    atmosphereVisibility = 0.0
+                }
+            }
+        } else {
+            if abs(newValence) > 0.018 {
+                displayedValence = newValence
+                if atmosphereVisibility < 0.98 {
+                    withAnimation(.easeOut(duration: 0.30)) {
+                        atmosphereVisibility = 1.0
+                    }
+                }
+                fadeOutTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_150_000_000)
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.easeInOut(duration: 3.2)) {
+                        atmosphereVisibility = 0.0
+                    }
+                }
+            } else {
+                withAnimation(.easeInOut(duration: 0.85)) {
+                    atmosphereVisibility = 0.0
+                }
+            }
+        }
+    }
+
     var body: some View {
-        let s = ContinuousMoodSpectrum.sample(valence: valence, isDark: isDark)
-        let depth = s.intensity
-        let clamped = min(1.0, max(-1.0, valence))
-        let glowX = Float(0.50 + clamped * 0.34)
-        let glowY = Float(0.18 - abs(clamped) * 0.05)
+        let activeVal = isActivelyScrubbing ? valence : displayedValence
 
         ZStack {
-            // 1. Perceptual 3x3 Metal MeshGradient Wash (Deep Pekat Saturation Proportional to Continuous Valence)
-            MeshGradient(
-                width: 3,
-                height: 3,
-                points: [
-                    SIMD2<Float>(0.0, 0.0), SIMD2<Float>(0.5, 0.0), SIMD2<Float>(1.0, 0.0),
-                    SIMD2<Float>(0.0, 0.45), SIMD2<Float>(glowX, glowY + 0.24), SIMD2<Float>(1.0, 0.45),
-                    SIMD2<Float>(0.0, 1.0), SIMD2<Float>(0.5, 1.0), SIMD2<Float>(1.0, 1.0)
-                ],
-                colors: [
-                    s.zenith.opacity((isDark ? 0.80 : 0.64) * depth),
-                    s.glow.opacity((isDark ? 0.72 : 0.58) * depth),
-                    s.zenith.opacity((isDark ? 0.76 : 0.60) * depth),
+            if atmosphereVisibility > 0.004 || (isActivelyScrubbing && abs(valence) > 0.018) {
+                let s = ContinuousMoodSpectrum.sample(valence: activeVal, isDark: isDark)
+                let depth = s.intensity
+                let clamped = min(1.0, max(-1.0, activeVal))
+                let glowX = Float(0.50 + clamped * 0.34)
+                let glowY = Float(0.18 - abs(clamped) * 0.05)
 
-                    s.mid.opacity((isDark ? 0.58 : 0.44) * depth),
-                    s.glow.opacity((isDark ? 0.54 : 0.42) * depth),
-                    s.mid.opacity((isDark ? 0.58 : 0.44) * depth),
+                ZStack {
+                    // 1. Perceptual 3x3 Metal MeshGradient Wash (Deep Pekat Saturation Proportional to Continuous Valence)
+                    MeshGradient(
+                        width: 3,
+                        height: 3,
+                        points: [
+                            SIMD2<Float>(0.0, 0.0), SIMD2<Float>(0.5, 0.0), SIMD2<Float>(1.0, 0.0),
+                            SIMD2<Float>(0.0, 0.45), SIMD2<Float>(glowX, glowY + 0.24), SIMD2<Float>(1.0, 0.45),
+                            SIMD2<Float>(0.0, 1.0), SIMD2<Float>(0.5, 1.0), SIMD2<Float>(1.0, 1.0)
+                        ],
+                        colors: [
+                            s.zenith.opacity((isDark ? 0.80 : 0.64) * depth),
+                            s.glow.opacity((isDark ? 0.72 : 0.58) * depth),
+                            s.zenith.opacity((isDark ? 0.76 : 0.60) * depth),
 
-                    s.zenith.opacity((isDark ? 0.28 : 0.18) * depth),
-                    Color.clear,
-                    s.mid.opacity((isDark ? 0.26 : 0.18) * depth)
-                ],
-                smoothsColors: true,
-                colorSpace: .perceptual
-            )
+                            s.mid.opacity((isDark ? 0.58 : 0.44) * depth),
+                            s.glow.opacity((isDark ? 0.54 : 0.42) * depth),
+                            s.mid.opacity((isDark ? 0.58 : 0.44) * depth),
 
-            // 2. Deep Upper-Horizon Optical Light Fall for Rich Pekat Presence
-            GeometryReader { geo in
-                let w = geo.size.width
-                let h = geo.size.height
-                RadialGradient(
-                    colors: [
-                        s.glow.opacity((isDark ? 0.48 : 0.40) * depth),
-                        s.mid.opacity((isDark ? 0.24 : 0.20) * depth),
-                        Color.clear
-                    ],
-                    center: UnitPoint(x: Double(glowX), y: 0.08),
-                    startRadius: 4,
-                    endRadius: max(w, h) * 0.76
-                )
+                            s.zenith.opacity((isDark ? 0.28 : 0.18) * depth),
+                            Color.clear,
+                            s.mid.opacity((isDark ? 0.26 : 0.18) * depth)
+                        ],
+                        smoothsColors: true,
+                        colorSpace: .perceptual
+                    )
+
+                    // 2. Deep Upper-Horizon Optical Light Fall for Rich Pekat Presence
+                    GeometryReader { geo in
+                        let w = geo.size.width
+                        let h = geo.size.height
+                        RadialGradient(
+                            colors: [
+                                s.glow.opacity((isDark ? 0.48 : 0.40) * depth),
+                                s.mid.opacity((isDark ? 0.24 : 0.20) * depth),
+                                Color.clear
+                            ],
+                            center: UnitPoint(x: Double(glowX), y: 0.08),
+                            startRadius: 4,
+                            endRadius: max(w, h) * 0.76
+                        )
+                    }
+                }
+                .opacity(atmosphereVisibility)
             }
+        }
+        .onAppear {
+            displayedValence = valence
+            didFinishInitialMount = true
+        }
+        .onChange(of: isActivelyScrubbing) { _, scrubbing in
+            guard didFinishInitialMount else { return }
+            triggerTemporaryBloomOrFade(newValence: valence, scrubbing: scrubbing)
+        }
+        .onChange(of: valence) { oldVal, nextVal in
+            guard didFinishInitialMount, abs(nextVal - oldVal) > 0.002 else { return }
+            triggerTemporaryBloomOrFade(newValence: nextVal, scrubbing: isActivelyScrubbing)
+        }
+        .onDisappear {
+            fadeOutTask?.cancel()
+            fadeOutTask = nil
         }
     }
 }
