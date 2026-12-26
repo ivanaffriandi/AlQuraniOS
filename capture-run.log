@@ -1,0 +1,1263 @@
+=== 1. Selecting Latest Xcode 26 / 27 SDK ===
+Xcode 26.6
+Build version 17F113
+=== 2. Generating AlQuran.xcodeproj ===
+[32m==>[0m [1mDownloading bottle manifests[0m
+✔︎ Bottle Manifest xcodegen (2.49.1)
+[32m==>[0m [1mFetching downloads for: [32mxcodegen[39m[0m
+✔︎ Bottle xcodegen (2.49.1)
+[34m==>[0m [1mPouring xcodegen--2.49.1.arm64_tahoe.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/xcodegen/2.49.1: 38 files, 10MB
+⚙️  Generating plists...
+⚙️  Generating project...
+⚙️  Writing project...
+Created project at /Users/runner/work/AlQuraniOS/AlQuraniOS/AlQuran.xcodeproj
+=== 3. Finding Latest iPhone Pro Simulator ===
+Using iPhone Pro Simulator:     iPhone 17 Pro (8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F) (Shutdown)  (UDID=8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F)
+=== 4. Building AlQuran (Fast Debug Simulator Build) ===
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild build -project AlQuran.xcodeproj -scheme AlQuran -configuration Debug -sdk iphonesimulator -destination id=8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F -derivedDataPath /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+
+Build settings from command line:
+    CODE_SIGN_IDENTITY = 
+    CODE_SIGNING_ALLOWED = NO
+    CODE_SIGNING_REQUIRED = NO
+    COMPILER_INDEX_STORE_ENABLE = NO
+    SDKROOT = iphonesimulator26.5
+
+2026-12-26 09:46:58.223 xcodebuild[1560:8337] [MT] IDERunDestination: Supported platforms for the buildables in the current scheme is empty.
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F, OS:26.5, name:iPhone 17 Pro }
+{ platform:iOS Simulator, arch:x86_64, id:8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F, OS:26.5, name:iPhone 17 Pro }
+note: Using codesigning identity override: 
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (2 targets)
+    Target 'AlQuran' in project 'AlQuran'
+        ➜ Explicit dependency on target 'AlQuranWidgets' in project 'AlQuran'
+    Target 'AlQuranWidgets' in project 'AlQuran' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool --print-asset-tag-combinations --output-format xml1 /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Assets.xcassets
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool --version --output-format xml1
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+
+ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+Build description signature: dda65ac4b86fc790900237a8d8b7b162
+Build description path: /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/XCBuildData/dda65ac4b86fc790900237a8d8b7b162.xcbuilddata
+CreateBuildDirectory /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS/AlQuran.xcodeproj
+    builtin-create-build-directory /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products
+
+CreateBuildDirectory /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS/AlQuran.xcodeproj
+    builtin-create-build-directory /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex
+
+ClangStatCache /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS/AlQuran.xcodeproj
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -o /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache
+
+CreateBuildDirectory /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS/AlQuran.xcodeproj
+    builtin-create-build-directory /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran-5a58207aadcb94d95fc485f0d63c835f-VFS-iphonesimulator/all-product-headers.yaml
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS/AlQuran.xcodeproj
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran-5a58207aadcb94d95fc485f0d63c835f-VFS-iphonesimulator/all-product-headers.yaml
+
+CreateBuildDirectory /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS/AlQuran.xcodeproj
+    builtin-create-build-directory /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+
+CreateBuildDirectory /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/ExplicitPrecompiledModules
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS/AlQuran.xcodeproj
+    builtin-create-build-directory /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/ExplicitPrecompiledModules
+
+CreateBuildDirectory /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS/AlQuran.xcodeproj
+    builtin-create-build-directory /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.SwiftFileList (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.SwiftFileList
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets_const_extract_protocols.json (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets_const_extract_protocols.json
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.SwiftConstValuesFileList (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.LinkFileList (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets-OutputFileMap.json (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets-OutputFileMap.json
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets.hmap (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets.hmap
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets.DependencyStaticMetadataFileList (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets.DependencyMetadataFileList (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-project-headers.hmap (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-project-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-own-target-headers.hmap (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-generated-files.hmap (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-generated-files.hmap
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-all-target-headers.hmap (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-all-non-framework-target-headers.hmap (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-DebugEntryPoint-normal-arm64.txt (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-DebugEntryPoint-normal-arm64.txt
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-DebugDylibPath-normal-arm64.txt (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-DebugDylibPath-normal-arm64.txt
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-DebugDylibInstallName-normal-arm64.txt (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-DebugDylibInstallName-normal-arm64.txt
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran_const_extract_protocols.json (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran_const_extract_protocols.json
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.SwiftFileList (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.SwiftFileList
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.SwiftConstValuesFileList (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.LinkFileList (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.LinkFileList
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran-OutputFileMap.json (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran-OutputFileMap.json
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran.hmap (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran.hmap
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran.DependencyStaticMetadataFileList (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran.DependencyStaticMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran.DependencyMetadataFileList (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran.DependencyMetadataFileList
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-project-headers.hmap (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-project-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-own-target-headers.hmap (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-own-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-generated-files.hmap (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-generated-files.hmap
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-all-target-headers.hmap (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-all-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-all-non-framework-target-headers.hmap (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-all-non-framework-target-headers.hmap
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-DebugDylibPath-normal-arm64.txt (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-DebugDylibPath-normal-arm64.txt
+
+WriteAuxiliaryFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-DebugDylibInstallName-normal-arm64.txt (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    write-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-DebugDylibInstallName-normal-arm64.txt
+
+MkDir /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /bin/mkdir -p /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex
+
+MkDir /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/PlugIns (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /bin/mkdir -p /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/PlugIns
+
+MkDir /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /bin/mkdir -p /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+Ld /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/__preview.dylib normal (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios18.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -F/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -install_name @rpath/AlQuranWidgets.debug.dylib -Xlinker -dead_strip -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets_dependency_info.dat -o /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/__preview.dylib
+
+MkDir /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_output/unthinned (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /bin/mkdir -p /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_output/unthinned
+
+MkDir /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_output/thinned (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /bin/mkdir -p /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_output/thinned
+
+GenerateAssetSymbols /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Assets.xcassets (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Assets.xcassets --compile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_dependencies --output-partial-info-plist /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_generated_info.plist --app-icon AppIcon --include-all-app-icons --accent-color AccentColor --compress-pngs --enable-on-demand-resources NO --standalone-icon-behavior all --development-region en --target-device iphone --target-device ipad --minimum-deployment-target 18.0 --platform iphonesimulator --bundle-identifier com.ivanaffriandi.alquran.widgets --generate-swift-asset-symbol-extensions NO --generate-swift-asset-symbols /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/GeneratedAssetSymbols.swift --generate-objc-asset-symbols /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/GeneratedAssetSymbols.h --generate-asset-symbol-index /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/* com.apple.actool.compilation-results */
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/GeneratedAssetSymbols.h
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/GeneratedAssetSymbols.swift
+
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/AmiriQuran-Regular.ttf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Fonts/AmiriQuran-Regular.ttf (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Fonts/AmiriQuran-Regular.ttf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex
+
+CompileAssetCatalogVariant thinned /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Assets.xcassets (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Assets.xcassets --compile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_output/thinned --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_dependencies_thinned --output-partial-info-plist /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_generated_info.plist_thinned --app-icon AppIcon --include-all-app-icons --accent-color AccentColor --compress-pngs --enable-on-demand-resources NO --standalone-icon-behavior all --filter-for-thinning-device-configuration iPhone18,1 --filter-for-device-os-version 26.5 --development-region en --target-device iphone --target-device ipad --minimum-deployment-target 18.0 --platform iphonesimulator
+/* com.apple.actool.compilation-results */
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_generated_info.plist_thinned
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_output/thinned/AppIcon1024x1024.png
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_output/thinned/AppIcon60x60@2x.png
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_output/thinned/AppIcon76x76@2x~ipad.png
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_output/thinned/Assets.car
+
+
+SwiftDriver AlQuranWidgets normal arm64 com.apple.xcode.tools.swift.compiler (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-SwiftDriver -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name AlQuranWidgets -Onone @/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -Xfrontend -serialize-debugging-options -application-extension -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -F /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-generated-files.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-own-target-headers.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-project-headers.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets-Swift.h -working-directory /Users/runner/work/AlQuraniOS/AlQuraniOS -experimental-emit-module-separately -disable-cmo
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/SwiftShims-2XY7BLT4ZN9TOJQMALEZZ3MQN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_float-9FQP6TRAGF5GC311RYX15HFDH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_AvailabilityInternal-6KLWZ4HJ308P0VB0JLDBIX3AX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/ptrauth-NE7Y83X933O6OK5COAEB0NN9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/DeveloperToolsSupport-7HOHM9EU8GO1Y5O1JDWU4ENMG.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/ptrcheck-2MS5O2P6B09P3DYSQH53X07ID.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_SwiftConcurrencyShims-1RL30S21OFFE0KODMT9JVSXB9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_stdbool-633S5GID75UJXDVWVAMUIOCB5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_DarwinFoundation1-RF5THIJPOBNZKUVV3B2BK5MD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_stddef-79P9PFUAMVNNP1C7S7ZIFPDZ0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_stdarg-6BY9FW1KTVIEU6KH9H63PLWEX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/ActivityKit-BVI7TNOFKJLJ9CRZKFVFMU37.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_limits-19DHM0BVDQLEYHDFLHGA3LPNQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_DarwinFoundation2-3VXZ0UMF50VH4RLCQM512Q8KV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/ExtensionFoundation-CHRK6OXR24V4YJ7FIOPQJBD9U.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_tgmath-ETJS7A3Q2CKQ69IM7US1ABQM6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/sys_types-AC5G7LBRGECA0JAP5M8GZJ1UA.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_stdint-4IAAZM4A6RYIBQUH18QN0H8C8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_stdatomic-DIRNOK084CB2UDMKDST8GK00G.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_DarwinFoundation3-BWJZUO18BTV8B05828OLCBEUI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_intrinsics-BXLQMK3M6SDV41JUFVD2LBX4E.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_inttypes-5U7BVJC2QQ8XQEN1GOE3Q2JSN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Darwin-1HGN0D7MQJCMBU2S0U49305IA.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/simd-EHUQ6ZLKQDLPH41UQER0D0PC2.pcm
+
+LinkAssetCatalog /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Assets.xcassets (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-linkAssetCatalog --thinned /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_output/thinned --thinned-dependencies /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_dependencies_thinned --thinned-info-plist-content /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_generated_info.plist_thinned --unthinned /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_output/unthinned --unthinned-dependencies /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_dependencies_unthinned --unthinned-info-plist-content /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_generated_info.plist_unthinned --output /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex --plist-output /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_generated_info.plist
+note: Emplaced /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/AppIcon60x60@2x.png (in target 'AlQuranWidgets' from project 'AlQuran')
+note: Emplaced /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/AppIcon1024x1024.png (in target 'AlQuranWidgets' from project 'AlQuran')
+note: Emplaced /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/Assets.car (in target 'AlQuranWidgets' from project 'AlQuran')
+note: Emplaced /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/AppIcon76x76@2x~ipad.png (in target 'AlQuranWidgets' from project 'AlQuran')
+
+ProcessInfoPlistFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/Info.plist /Users/runner/work/AlQuraniOS/AlQuraniOS/Widgets/Info.plist (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-infoPlistUtility /Users/runner/work/AlQuraniOS/AlQuraniOS/Widgets/Info.plist -producttype com.apple.product-type.app-extension -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/assetcatalog_generated_info.plist -o /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/Info.plist
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/ObjectiveC-CJMHL0QZ41RZ0AJ7EM1IISC8B.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/MachO-2SXYV3GCKYEGF6PEYM7KH8JF8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/os_object-C9HMJEYOVXRBM7R67FM665M1H.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/os_workgroup-B4TNN5NUNXEK9XVOEHYOS9S3N.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Dispatch-B5GSVTK4NH1V27D8IIQ32XXJ8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreFoundation-3V565K9QKJNM0ZMK65HJ03DF9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/XPC-BFHZFY2CCNA78H53C8AKWTA44.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/dnssd-6WQSGR76KJP8S5ANN903DY0VO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/os-2EZ47H4RV9666GI203XFPQW6H.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Security-1PS8V783T8NIBBXKLSPNGZHMP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CFNetwork-6KQQ5M9V3T0RSKNZUOW6DGKI4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreGraphics-ARK60VXQRAPK8TGR8YCZ0G1F9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Spatial-3QUTD6YEU4A7KYVLOMTOPVI8S.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Foundation-9DBUX4FU981TVO5PX7CUNNM9B.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/ImageIO-F4B0X9USRA08BWH8OTCPBB6I1.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreText-80G83OA49B01PWL13T89EVAU4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/OSLog-6ZUF4RJZMUWE5T83P4HWRM9YH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreData-6XQFFW19H4I6W3B7Z66CIQDQN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Accessibility-AECONZTR0WNR2J8WB7W5VLKUU.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/RelevanceKit-DT1NE3FAFJ9HEVZU7VYB3FH7I.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/UniformTypeIdentifiers-C6RGA3DAWKICPHFNF4SX8BDI5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreTransferable-ENXG9W6XD83TDTV6AQ1CSC4MV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Network-CIE01SJISNHFZVGDRBRRRS21L.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreSpotlight-99HZII3H97ALGWOADQ4HCQCS0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/WidgetKit-DNKNJPO5N1BLVM1OQJ4KECQMW.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/IOSurface-2D9WMGJYNH9EATIK0WOVWKVXD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/AppIntents-AHUSK4S1WRQ3Z8DG7G0TH1HN3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Symbols-CDEFY09IXSNH7V24A7YYD8AT5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/UserNotifications-90UXT3ZCSFGFTE6ZQGDWXVHPS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/OpenGLES-C18RMEB0J1DE36B0LBP0IJGP1.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Metal-DI76P1GVIM08F2ABWEPBXHDZP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/FileProvider-BA1KAQAD9609SYFZNCWDLMQ70.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/DataDetection-93N43JO6PPF8EOVXP4ZM3ODXI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_LocationEssentials-EM81M31CW8IMXZC9LUXFSUBFO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/UIUtilities-72CK94I0VZJFYGPEYVE9L70HW.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreLocation-1T09U3NX9HDO4N9ZKIKIIQEO0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreVideo-85KY6JCG2HLFW9XYZYI7M6MS3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Intents-3LE5MHLVUNZRPQ8B06CVCVBJ0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/QuartzCore-ELARMC1UUAT54CXCBE98ZYOUI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreImage-82202PT5MUI8WE77CI6YRCM4D.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/SwiftUICore-7LIA7X80ZWFXGDJ7JAOMLY1HB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/UIKit-9K8S3OBBMEGV6ZN09DJSGK5VD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/SwiftUI-8ZJ6PAPJW43R1H0I6C5DRN9L.pcm
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ AlQuranWidgets (in target 'AlQuranWidgets' from project 'AlQuran')
+
+EmitSwiftModule normal arm64 (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 Compiling\ AlQuranWidgets.swift,\ QuranLiveActivityAttributes.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Widgets/AlQuranWidgets.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Models/QuranLiveActivityAttributes.swift (in target 'AlQuranWidgets' from project 'AlQuran')
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Widgets/AlQuranWidgets.swift (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Models/QuranLiveActivityAttributes.swift (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 Compiling\ QuranPrayerTimes.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranPrayerTimes.swift (in target 'AlQuranWidgets' from project 'AlQuran')
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranPrayerTimes.swift (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 Compiling\ GeneratedAssetSymbols.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'AlQuranWidgets' from project 'AlQuran')
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for AlQuranWidgets (in target 'AlQuranWidgets' from project 'AlQuran')
+
+SwiftDriver\ Compilation\ Requirements AlQuranWidgets normal arm64 com.apple.xcode.tools.swift.compiler (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name AlQuranWidgets -Onone @/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -Xfrontend -serialize-debugging-options -application-extension -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -F /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-generated-files.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-own-target-headers.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-project-headers.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets-Swift.h -working-directory /Users/runner/work/AlQuraniOS/AlQuraniOS -experimental-emit-module-separately -disable-cmo
+
+SwiftDriverJobDiscovery normal arm64 Compiling GeneratedAssetSymbols.swift (in target 'AlQuranWidgets' from project 'AlQuran')
+
+SwiftMergeGeneratedHeaders /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/AlQuranWidgets-Swift.h /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets-Swift.h (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-swiftHeaderTool -arch arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets-Swift.h -o /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/AlQuranWidgets-Swift.h
+
+Copy /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.swiftmodule (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.swiftmodule /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
+Copy /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.swiftmodule/arm64-apple-ios-simulator.swiftdoc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.swiftdoc (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.swiftdoc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.swiftmodule/arm64-apple-ios-simulator.swiftdoc
+
+Copy /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.swiftmodule/arm64-apple-ios-simulator.abi.json /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.abi.json (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.abi.json /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+Copy /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.swiftsourceinfo (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.swiftsourceinfo /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
+
+MkDir /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_output/unthinned (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /bin/mkdir -p /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_output/unthinned
+
+MkDir /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_output/thinned (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /bin/mkdir -p /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_output/thinned
+
+GenerateAssetSymbols /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Assets.xcassets (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Assets.xcassets --compile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_dependencies --output-partial-info-plist /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_generated_info.plist --app-icon AppIcon --include-all-app-icons --accent-color AccentColor --compress-pngs --enable-on-demand-resources YES --standalone-icon-behavior all --development-region en --target-device iphone --target-device ipad --minimum-deployment-target 18.0 --platform iphonesimulator --bundle-identifier com.ivanaffriandi.alquran --generate-swift-asset-symbol-extensions NO --generate-swift-asset-symbols /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/GeneratedAssetSymbols.swift --generate-objc-asset-symbols /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/GeneratedAssetSymbols.h --generate-asset-symbol-index /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/* com.apple.actool.compilation-results */
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/GeneratedAssetSymbols-Index.plist
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/GeneratedAssetSymbols.h
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/GeneratedAssetSymbols.swift
+
+
+CompileAssetCatalogVariant thinned /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Assets.xcassets (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Assets.xcassets --compile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_output/thinned --output-format human-readable-text --notices --warnings --export-dependency-info /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_dependencies_thinned --output-partial-info-plist /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_generated_info.plist_thinned --app-icon AppIcon --include-all-app-icons --accent-color AccentColor --compress-pngs --enable-on-demand-resources YES --standalone-icon-behavior all --filter-for-thinning-device-configuration iPhone18,1 --filter-for-device-os-version 26.5 --development-region en --target-device iphone --target-device ipad --minimum-deployment-target 18.0 --platform iphonesimulator
+/* com.apple.actool.compilation-results */
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_generated_info.plist_thinned
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_output/thinned/AppIcon1024x1024.png
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_output/thinned/AppIcon60x60@2x.png
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_output/thinned/AppIcon76x76@2x~ipad.png
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_output/thinned/Assets.car
+
+
+SwiftDriverJobDiscovery normal arm64 Compiling QuranPrayerTimes.swift (in target 'AlQuranWidgets' from project 'AlQuran')
+
+SwiftDriver AlQuran normal arm64 com.apple.xcode.tools.swift.compiler (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-SwiftDriver -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name AlQuran -Onone @/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -F /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-generated-files.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-own-target-headers.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-project-headers.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran-Swift.h -working-directory /Users/runner/work/AlQuraniOS/AlQuraniOS -experimental-emit-module-separately -disable-cmo
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_float-AN3FZFNW6321UVTDPUN9TC7F2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/DeveloperToolsSupport-A7RLJA1YGCWTS9TOMK6TU2JBI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_AvailabilityInternal-DNH1OC7JOLFXB4LU4I1Y293P3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/SwiftShims-EUTI00YHD1JXLFB0ZET5ARJ39.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/ptrcheck-WKXS9QTP76OCXCOI2MNNLRZ6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_stddef-6457N9B777CFHBU0GNXULMGB9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_DarwinFoundation1-4A8HBA2HQGG5HOHWXV3J1VBWF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/ActivityKit-457VCW55XQFNH95ZFHSWX8H5R.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/ExtensionFoundation-3XJPWAE7S5M7O54KWRA2NA89P.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_limits-F4NBWWWFKPBT8W4WOWY3ITWDA.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_stdarg-8L7ZGYY6D62KWXI9ZVKOHH93Q.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/ptrauth-6D13S1XK6VFVYJCCBBIAXEJ63.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_DarwinFoundation2-DXY7G5J6ZHIHH2RPAMN6R2UNX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_stdbool-DZSGY4MJB3X078WY2MBAVJWOQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_tgmath-6RL9QYLKAE44UCHAKHLD5X0OT.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/sys_types-EWQWA47X6DRKVSOF7MFXIKC3J.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_stdint-9BQ3IPAN362O5GRK3PX50X8FX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_SwiftConcurrencyShims-1P2W77EGXEH5R5FLDNNNXG2OZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_DarwinFoundation3-IY2L7K9C1CLESNSQXSJLOFQH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_stdatomic-5TAU3ZEV0I0U95CWH9HTNIB48.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_inttypes-DL5US71LO2RRE4WIKJEBX3MJN.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_Builtin_intrinsics-8ZI2X9ERUZI0011CBDQE4EQSU.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Darwin-EBXOVSFJS8T48S7JPLG91VHK0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/simd-3M9CRK0TM0PVLH9133MPMD4J0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/ObjectiveC-6VF0QZ9G3G7ORVAMLG18E5ML4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Spatial-D9JJ3LT8BA5NYPH7RRBXRYXD5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/MachO-3L1CE8YMZRG5VWS873F4925U5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/os_object-C0161NAW7T4RKR4EG54AJIOPD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/os_workgroup-7GREB6LEEOALE33XTYAPG5Y8O.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Dispatch-32VVCRVODBO37YWGI7MKYCB9I.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/XPC-1MCXGHP6REGH5E7O2999J12W0.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/dnssd-BU6WF5OE6BJDQOFFW8O897WBY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/os-9HB753483CP9MJESCFG2S3H97.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreFoundation-OGHRI3X3W2QUHPQIFYGMAY5Y.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreAudioTypes-F2MAWZXM5T189MJ0CAQE2ZRKP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CFNetwork-169HL621ODR57A51CQVAQ2JAM.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreAudio-D1M8TRBXUNAWU0H5EYCL7AWRV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Security-1IR0DZYA8HMY4WB0HXQIWK99L.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreGraphics-E4WFPB6G3LGPBK2PR8K4U055C.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Foundation-A3BTW48NCFB151JNE34B1VNE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreText-2I1OZZTOJ3VPUBEJE5QR2H47C.pcm
+
+SwiftDriverJobDiscovery normal arm64 Compiling AlQuranWidgets.swift, QuranLiveActivityAttributes.swift (in target 'AlQuranWidgets' from project 'AlQuran')
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/ImageIO-B8CPMNJ7VTYZ9KP5M47747FV2.pcm
+
+SwiftDriver\ Compilation AlQuranWidgets normal arm64 com.apple.xcode.tools.swift.compiler (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name AlQuranWidgets -Onone @/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -Xfrontend -serialize-debugging-options -application-extension -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -F /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-generated-files.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-own-target-headers.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-project-headers.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets-Swift.h -working-directory /Users/runner/work/AlQuraniOS/AlQuraniOS -experimental-emit-module-separately -disable-cmo
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Symbols-C14MF91DDBDGU0AOH5246ELXW.pcm
+
+Ld /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/AlQuranWidgets.debug.dylib normal (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios18.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -F/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -filelist /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.LinkFileList -install_name @rpath/AlQuranWidgets.debug.dylib -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -rpath -Xlinker @executable_path/../../Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets_dependency_info.dat -fapplication-extension -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.swiftmodule @/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets-linker-args.resp -Xlinker -alias -Xlinker _NSExtensionMain -Xlinker ___debug_main_executable_dylib_entry_point -o /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/AlQuranWidgets.debug.dylib
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/UserNotifications-BXPMSSG68C21SRCR0H3UNDMO5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/FileProvider-1GXPG3YM2QV8ZKYUOFNWEBW9C.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreData-3IGMNHT57TFECSUQX9B362TH5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/RelevanceKit-DR1T5H4GA96M6AMX9TT28RAUC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/DataDetection-3T44F21V70CL8CD4EYW5M90ND.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreMIDI-319X3H2YVCZGVFTC4AH6Y8RL2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/UniformTypeIdentifiers-41AW2S9K4M24JSSXIW29SU9CJ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/WidgetKit-DMHOV1W3173FDK7G4AORQUVO5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/_LocationEssentials-4H8XY1PAMC8XHBHET9WW6EN1G.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/AudioToolbox-AE4GN87J1OXDS5MNJSU809J46.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreLocation-7C2SLVCCPVDD8TX36SL5FFFAM.pcm
+
+ConstructStubExecutorLinkFileList /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-ExecutorLinkFileList-normal-arm64.txt (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    construct-stub-executor-link-file-list /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/AlQuranWidgets.debug.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor_no_swift_entry_point.a /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor.a --output /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-ExecutorLinkFileList-normal-arm64.txt
+note: Using stub executor library with Swift entry point. (in target 'AlQuranWidgets' from project 'AlQuran')
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/OpenGLES-5M3EL2PJZTI8NF0O3C4BRKIZ3.pcm
+
+Ld /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/AlQuranWidgets normal (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios18.0-simulator -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -F/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -Xlinker -rpath -Xlinker @executable_path -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -rpath -Xlinker @executable_path/../../Frameworks -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -e ___debug_blank_executor_main -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_dylib -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-DebugDylibPath-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_entry -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-DebugEntryPoint-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_instlnm -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-DebugDylibInstallName-normal-arm64.txt -Xlinker -filelist -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets-ExecutorLinkFileList-normal-arm64.txt /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/AlQuranWidgets.debug.dylib -o /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/AlQuranWidgets
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/OSLog-2XFKVH6TJ0VVYGY1ZJYBHID6V.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Intents-86A1CF9GXZ3FMK5E9YT4N1VFJ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/IOSurface-CJABYV05XUEY3SO0TOV2UO7LE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Accessibility-5WUUMT61P6HKGMJZ3GEVOWE6S.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/UIUtilities-6DC5IL47DFTSG1GZGTXL3W49E.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Metal-7AXX3OL84YDCO6P8SYQTCRMRD.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/LocalAuthentication-2IFTHADS61F1CUSMQD1XT0R6G.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/AppIntents-A2T8B8E9LJS58DSJYD5991GEL.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Network-4QJ9X3EP8OJBX5JO808829EEE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreSpotlight-5121M3JNVPKXPKLDNN3ELC0N.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreTransferable-2FZARQS04DLQFPPJ0TE16SJGH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreVideo-55980MS7I4OPT71YK8RKDMV64.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/AVRouting-7OYI9WR106LCMSQE7DROQFXS8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreImage-DUBRMNF3Q37JVYT137P30HFSB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/CoreMedia-4K6CH9CL09UOXPHVX7IXLV3N.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/QuartzCore-5K4U23HA2MXPO1GI8SHCIICU4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/AVFAudio-B0QAOFSL01LD9YGJCIXSQPM0J.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/MediaToolbox-BB46FC331PMWNU96HG7A4EE8M.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/SwiftUICore-7H4BIDHETM25GZVEIGJA4LC7O.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/UIKit-CDA6AFOQGKBWI5182U28HMBS2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/AVFoundation-AZ1XRGO0RV9ADLYBF34EBKINA.pcm
+
+ExtractAppIntentsMetadata (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.9hMZRK/Metal.xctoolchain --module-name AlQuranWidgets --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk --xcode-version 17F113 --platform-family iOS --deployment-target 18.0 --bundle-identifier com.ivanaffriandi.alquran.widgets --output /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex --target-triple arm64-apple-ios18.0-simulator --binary-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/AlQuranWidgets --dependency-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets_dependency_info.dat --stringsdata-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.SwiftFileList --metadata-file-list /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/Objects-normal/arm64/AlQuranWidgets.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2026-12-26 09:48:30.773 appintentsmetadataprocessor[7988:27524] Starting appintentsmetadataprocessor export
+2026-12-26 09:48:30.885 appintentsmetadataprocessor[7988:27524] Writing Metadata.appintents
+2026-12-26 09:48:30.885 appintentsmetadataprocessor[7988:27524] Metadata root: /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/Metadata.appintents
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Photos-1FF82WHZLUSBRTXV4KGU2BXTE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/MediaPlayer-1NY5DZUF3DVJ5E41AZLGT1ATQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/SwiftUI-DZ7V4BWC78CX1Z4Z7XWM2U3TV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/PhotosUI-69HNP0W5G594V2KLJQBAVWYFO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/MessageUI-D2IRCW46RC79QTTT0GRPZ0O0S.pcm
+
+AppIntentsSSUTraining (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/Info.plist --temp-dir-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/ssu --bundle-id com.ivanaffriandi.alquran.widgets --product-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex --extracted-metadata-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/Metadata.appintents --metadata-file-list /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuranWidgets.build/AlQuranWidgets.DependencyMetadataFileList --source-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex/Info.plist --archive-ssu-assets
+2026-12-26 09:48:31.317 appintentsnltrainingprocessor[7994:27547] Parsing options for appintentsnltrainingprocessor
+2026-12-26 09:48:31.318 appintentsnltrainingprocessor[7994:27547] Starting AppIntents SSU YAML Generation
+2026-12-26 09:48:31.363 appintentsnltrainingprocessor[7994:27547] No AppShortcuts found - Skipping.
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ AlQuran (in target 'AlQuran' from project 'AlQuran')
+
+EmitSwiftModule normal arm64 (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+/Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranStore.swift:115:90: warning: main actor-isolated static property 'pinLength' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+    static func sanitizeDigits(_ raw: String, maxLength: Int = QuranJournalVaultSecurity.pinLength) -> String {
+                                                                                         ^
+/Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranStore.swift:88:16: note: static property declared here
+    static let pinLength: Int = 6
+               ^
+
+SwiftCompile normal arm64 Compiling\ QuranStartView.swift,\ QuranStore.swift,\ QuranStrings.swift,\ QuranSurahAtmosphereView.swift,\ QuranSurahInfoService.swift,\ QuranTafsirService.swift,\ QuranTajwidEngine.swift,\ QuranThemeEngine.swift,\ QuranWordByWordService.swift,\ QuranWordSyncEngine.swift,\ SettingsView.swift,\ SurahReaderView.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Start/QuranStartView.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranStore.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranStrings.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/DesignSystem/QuranSurahAtmosphereView.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranSurahInfoService.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranTafsirService.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranTajwidEngine.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/DesignSystem/QuranThemeEngine.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranWordByWordService.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranWordSyncEngine.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Settings/SettingsView.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Reader/SurahReaderView.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'AlQuran' from project 'AlQuran')
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Start/QuranStartView.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranStore.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+/Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranStore.swift:115:90: warning: main actor-isolated static property 'pinLength' can not be referenced from a nonisolated context; this is an error in the Swift 6 language mode
+    static func sanitizeDigits(_ raw: String, maxLength: Int = QuranJournalVaultSecurity.pinLength) -> String {
+                                                                                         ^
+/Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranStore.swift:88:16: note: static property declared here
+    static let pinLength: Int = 6
+               ^
+/Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranStore.swift:78:13: warning: capture of 'center' with non-Sendable type 'UNUserNotificationCenter' in a '@Sendable' closure
+            center.add(req)
+            ^
+/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/System/Library/Frameworks/UserNotifications.framework/Headers/UNUserNotificationCenter.h:39:12: note: class 'UNUserNotificationCenter' does not conform to the 'Sendable' protocol
+@interface UNUserNotificationCenter : NSObject
+           ^
+/Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranStore.swift:6:1: warning: add '@preconcurrency' to suppress 'Sendable'-related warnings from module 'UserNotifications'
+import UserNotifications
+^
+@preconcurrency 
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranStrings.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/DesignSystem/QuranSurahAtmosphereView.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranSurahInfoService.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranTafsirService.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranTajwidEngine.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/DesignSystem/QuranThemeEngine.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranWordByWordService.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranWordSyncEngine.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Settings/SettingsView.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+/Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Settings/SettingsView.swift:911:34: warning: main actor-isolated static method 'downscaleReportImage(_:maxDimension:)' cannot be called from outside of the actor; this is an error in the Swift 6 language mode
+                            Self.downscaleReportImage(rawImage, maxDimension: 1440)
+                            ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                            await 
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Reader/SurahReaderView.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 Compiling\ AdhkarDuaPageView.swift,\ AlQuranApp.swift,\ BookmarksView.swift,\ IslamicCalendarAndWidgetsViews.swift,\ MuslimDailySheets.swift,\ PrayerTimesPageView.swift,\ QuranAgendaView.swift,\ QuranAppShortcuts.swift,\ QuranAudioPlayer.swift,\ QuranCloudSyncService.swift,\ QuranDailyMuslimData.swift,\ QuranGlyphs.swift,\ QuranHomeView.swift,\ QuranLiquidGlass.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Prayer/AdhkarDuaPageView.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/App/AlQuranApp.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Bookmarks/BookmarksView.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Sheets/IslamicCalendarAndWidgetsViews.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Sheets/MuslimDailySheets.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Prayer/PrayerTimesPageView.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Agenda/QuranAgendaView.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranAppShortcuts.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranAudioPlayer.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranCloudSyncService.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranDailyMuslimData.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/DesignSystem/QuranGlyphs.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Home/QuranHomeView.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/DesignSystem/QuranLiquidGlass.swift (in target 'AlQuran' from project 'AlQuran')
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Prayer/AdhkarDuaPageView.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/App/AlQuranApp.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Bookmarks/BookmarksView.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Sheets/IslamicCalendarAndWidgetsViews.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Sheets/MuslimDailySheets.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Prayer/PrayerTimesPageView.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Agenda/QuranAgendaView.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranAppShortcuts.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranAudioPlayer.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranCloudSyncService.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranDailyMuslimData.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/DesignSystem/QuranGlyphs.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Home/QuranHomeView.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/DesignSystem/QuranLiquidGlass.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for AlQuran (in target 'AlQuran' from project 'AlQuran')
+
+SwiftDriver\ Compilation\ Requirements AlQuran normal arm64 com.apple.xcode.tools.swift.compiler (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name AlQuran -Onone @/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -F /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-generated-files.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-own-target-headers.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-project-headers.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran-Swift.h -working-directory /Users/runner/work/AlQuraniOS/AlQuraniOS -experimental-emit-module-separately -disable-cmo
+
+LinkAssetCatalog /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Assets.xcassets (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-linkAssetCatalog --thinned /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_output/thinned --thinned-dependencies /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_dependencies_thinned --thinned-info-plist-content /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_generated_info.plist_thinned --unthinned /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_output/unthinned --unthinned-dependencies /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_dependencies_unthinned --unthinned-info-plist-content /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_generated_info.plist_unthinned --output /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app --plist-output /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_generated_info.plist
+note: Emplaced /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/AppIcon1024x1024.png (in target 'AlQuran' from project 'AlQuran')
+note: Emplaced /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/AppIcon60x60@2x.png (in target 'AlQuran' from project 'AlQuran')
+note: Emplaced /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Assets.car (in target 'AlQuran' from project 'AlQuran')
+note: Emplaced /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/AppIcon76x76@2x~ipad.png (in target 'AlQuran' from project 'AlQuran')
+
+SwiftCompile normal arm64 Compiling\ QuranLiveActivityAttributes.swift,\ QuranLiveActivityManager.swift,\ QuranModels.swift,\ QuranOccasionCalligraphy.swift,\ QuranPrayerNotifier.swift,\ QuranPrayerTimes.swift,\ QuranQiblaService.swift,\ QuranRepository.swift,\ QuranSearchView.swift,\ QuranSelectableTextView.swift,\ QuranShareCardRenderer.swift,\ QuranSheets.swift,\ QuranSpotlightService.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Models/QuranLiveActivityAttributes.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranLiveActivityManager.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Models/QuranModels.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/DesignSystem/QuranOccasionCalligraphy.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranPrayerNotifier.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranPrayerTimes.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranQiblaService.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranRepository.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Search/QuranSearchView.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/DesignSystem/QuranSelectableTextView.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranShareCardRenderer.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Sheets/QuranSheets.swift /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranSpotlightService.swift (in target 'AlQuran' from project 'AlQuran')
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Models/QuranLiveActivityAttributes.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranLiveActivityManager.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Models/QuranModels.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/DesignSystem/QuranOccasionCalligraphy.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranPrayerNotifier.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranPrayerTimes.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranQiblaService.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranRepository.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Search/QuranSearchView.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/DesignSystem/QuranSelectableTextView.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranShareCardRenderer.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Views/Sheets/QuranSheets.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftCompile normal arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/Sources/Services/QuranSpotlightService.swift (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    
+
+SwiftMergeGeneratedHeaders /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/AlQuran-Swift.h /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran-Swift.h (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-swiftHeaderTool -arch arm64 /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran-Swift.h -o /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/AlQuran-Swift.h
+
+SwiftDriverJobDiscovery normal arm64 Compiling QuranStartView.swift, QuranStore.swift, QuranStrings.swift, QuranSurahAtmosphereView.swift, QuranSurahInfoService.swift, QuranTafsirService.swift, QuranTajwidEngine.swift, QuranThemeEngine.swift, QuranWordByWordService.swift, QuranWordSyncEngine.swift, SettingsView.swift, SurahReaderView.swift, GeneratedAssetSymbols.swift (in target 'AlQuran' from project 'AlQuran')
+
+Copy /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.swiftmodule (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.swiftmodule /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
+Copy /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.swiftmodule/arm64-apple-ios-simulator.swiftdoc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.swiftdoc (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.swiftdoc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.swiftmodule/arm64-apple-ios-simulator.swiftdoc
+
+Copy /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.swiftmodule/arm64-apple-ios-simulator.abi.json /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.abi.json (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.abi.json /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+Copy /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.swiftsourceinfo (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.swiftsourceinfo /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
+
+RegisterExecutionPolicyException /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-RegisterExecutionPolicyException /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex
+
+Touch /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex (in target 'AlQuranWidgets' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /usr/bin/touch -c /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/quran_i18n.zlib /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Data/quran_i18n.zlib (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Data/quran_i18n.zlib /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+Ld /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/__preview.dylib normal (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios18.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -F/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -install_name @rpath/AlQuran.debug.dylib -Xlinker -dead_strip -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran_dependency_info.dat -o /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/__preview.dylib
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/quran.json /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Data/quran.json (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Data/quran.json /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_tasbih_wood.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_tasbih_wood.wav (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_tasbih_wood.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_rawdah_nay.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_rawdah_nay.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_rawdah_nay.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_porcelain_bell.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_porcelain_bell.wav (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_porcelain_bell.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_morning_breeze.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_morning_breeze.wav (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_morning_breeze.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_maqam_sikah_nile.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_sikah_nile.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_sikah_nile.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_maqam_shadd_araban.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_shadd_araban.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_shadd_araban.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_maqam_saba.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_saba.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_saba.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_maqam_rast_azhar.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_rast_azhar.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_rast_azhar.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_maqam_nikriz_oasis.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_nikriz_oasis.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_nikriz_oasis.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_maqam_nahawand.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_nahawand.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_nahawand.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_maqam_jiharkah_misr.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_jiharkah_misr.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_jiharkah_misr.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_maqam_hijaz_kar.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_hijaz_kar.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_hijaz_kar.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_maqam_hijaz.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_hijaz.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_hijaz.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_maqam_bayati_cairo.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_bayati_cairo.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_bayati_cairo.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_maqam_athar_kurd.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_athar_kurd.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_maqam_athar_kurd.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_madinah_sanctuary.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_madinah_sanctuary.wav (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_madinah_sanctuary.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_hilal_qanun.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_hilal_qanun.wav (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_hilal_qanun.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_haramain_takbir.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_haramain_takbir.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_haramain_takbir.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_haramain_oud.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_haramain_oud.wav (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_haramain_oud.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_glass_dew.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_glass_dew.wav (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_glass_dew.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_fajr_nay.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_fajr_nay.wav (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_fajr_nay.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_atelier_chime.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_atelier_chime.wav (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_atelier_chime.wav /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/noon_andalus_qanun.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_andalus_qanun.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/noon_andalus_qanun.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/adhan_turkey_istanbul.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_turkey_istanbul.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_turkey_istanbul.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/adhan_oman_muscat.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_oman_muscat.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_oman_muscat.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/adhan_nasser_alqatami.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_nasser_alqatami.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_nasser_alqatami.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/adhan_mishary_alafasy.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_mishary_alafasy.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_mishary_alafasy.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/adhan_makkah_haram.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_makkah_haram.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_makkah_haram.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/adhan_madinah_nabawi.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_madinah_nabawi.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_madinah_nabawi.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/adhan_indonesia_nusantara.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_indonesia_nusantara.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_indonesia_nusantara.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/adhan_fajr_haramain.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_fajr_haramain.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_fajr_haramain.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/adhan_egypt_abdulbasit.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_egypt_abdulbasit.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_egypt_abdulbasit.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/adhan_alaqsa_quds.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_alaqsa_quds.caf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Sounds/adhan_alaqsa_quds.caf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/ScheherazadeNew-Regular.ttf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Fonts/ScheherazadeNew-Regular.ttf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Fonts/ScheherazadeNew-Regular.ttf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+CpResource /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/AmiriQuran-Regular.ttf /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Fonts/AmiriQuran-Regular.ttf (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Fonts/AmiriQuran-Regular.ttf /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+SwiftDriverJobDiscovery normal arm64 Compiling QuranLiveActivityAttributes.swift, QuranLiveActivityManager.swift, QuranModels.swift, QuranOccasionCalligraphy.swift, QuranPrayerNotifier.swift, QuranPrayerTimes.swift, QuranQiblaService.swift, QuranRepository.swift, QuranSearchView.swift, QuranSelectableTextView.swift, QuranShareCardRenderer.swift, QuranSheets.swift, QuranSpotlightService.swift (in target 'AlQuran' from project 'AlQuran')
+
+SwiftDriverJobDiscovery normal arm64 Compiling AdhkarDuaPageView.swift, AlQuranApp.swift, BookmarksView.swift, IslamicCalendarAndWidgetsViews.swift, MuslimDailySheets.swift, PrayerTimesPageView.swift, QuranAgendaView.swift, QuranAppShortcuts.swift, QuranAudioPlayer.swift, QuranCloudSyncService.swift, QuranDailyMuslimData.swift, QuranGlyphs.swift, QuranHomeView.swift, QuranLiquidGlass.swift (in target 'AlQuran' from project 'AlQuran')
+
+SwiftDriver\ Compilation AlQuran normal arm64 com.apple.xcode.tools.swift.compiler (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name AlQuran -Onone @/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios18.0-simulator -g -module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -F /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-generated-files.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-own-target-headers.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-project-headers.hmap -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran-Swift.h -working-directory /Users/runner/work/AlQuraniOS/AlQuraniOS -experimental-emit-module-separately -disable-cmo
+
+Ld /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/AlQuran.debug.dylib normal (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios18.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -F/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -filelist /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.LinkFileList -install_name @rpath/AlQuran.debug.dylib -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.swiftmodule @/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran-linker-args.resp -Xlinker -alias -Xlinker _main -Xlinker ___debug_main_executable_dylib_entry_point -o /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/AlQuran.debug.dylib
+
+ConstructStubExecutorLinkFileList /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-ExecutorLinkFileList-normal-arm64.txt (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    construct-stub-executor-link-file-list /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/AlQuran.debug.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor_no_swift_entry_point.a /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor.a --output /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-ExecutorLinkFileList-normal-arm64.txt
+note: Using stub executor library with Swift entry point. (in target 'AlQuran' from project 'AlQuran')
+
+Ld /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/AlQuran normal (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios18.0-simulator -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -F/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator -Xlinker -rpath -Xlinker @executable_path -Xlinker -rpath -Xlinker @executable_path/Frameworks -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -e ___debug_blank_executor_main -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_dylib -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-DebugDylibPath-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_instlnm -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-DebugDylibInstallName-normal-arm64.txt -Xlinker -filelist -Xlinker /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran-ExecutorLinkFileList-normal-arm64.txt /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/AlQuran.debug.dylib -o /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/AlQuran
+
+Copy /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/PlugIns/AlQuranWidgets.appex /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks -remove-static-executable /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuranWidgets.appex /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/PlugIns
+
+ProcessInfoPlistFile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Info.plist /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Info.plist (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-infoPlistUtility /Users/runner/work/AlQuraniOS/AlQuraniOS/Resources/Info.plist -producttype com.apple.product-type.application -genpkginfo /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/PkgInfo -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/assetcatalog_generated_info.plist -scanforprivacyfile /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/PlugIns/AlQuranWidgets.appex -o /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Info.plist
+
+CopySwiftLibs /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-swiftStdLibTool --copy --verbose --scan-executable /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/AlQuran.debug.dylib --scan-folder /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Frameworks --scan-folder /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/PlugIns --scan-folder /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/SystemExtensions --scan-folder /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Extensions --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.9hMZRK/Metal.xctoolchain --toolchain /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Frameworks --strip-bitcode --strip-bitcode-tool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+Ignoring --strip-bitcode because --sign was not passed
+
+ExtractAppIntentsMetadata (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.9hMZRK/Metal.xctoolchain --module-name AlQuran --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk --xcode-version 17F113 --platform-family iOS --deployment-target 18.0 --bundle-identifier com.ivanaffriandi.alquran --output /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app --target-triple arm64-apple-ios18.0-simulator --binary-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/AlQuran --dependency-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran_dependency_info.dat --stringsdata-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.SwiftFileList --metadata-file-list /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/Objects-normal/arm64/AlQuran.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2026-12-26 09:53:35.178 appintentsmetadataprocessor[18030:52666] Starting appintentsmetadataprocessor export
+2026-12-26 09:53:35.322 appintentsmetadataprocessor[18030:52666] Writing Metadata.appintents
+2026-12-26 09:53:35.322 appintentsmetadataprocessor[18030:52666] Metadata root: /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Metadata.appintents
+
+ValidateEmbeddedBinary /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/PlugIns/AlQuranWidgets.appex (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/embeddedBinaryValidationUtility /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/PlugIns/AlQuranWidgets.appex -info-plist-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Info.plist
+
+AppIntentsSSUTraining (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Info.plist --temp-dir-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/ssu --bundle-id com.ivanaffriandi.alquran --product-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app --extracted-metadata-path /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Metadata.appintents --metadata-file-list /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/AlQuran.DependencyMetadataFileList --source-file /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Info.plist --archive-ssu-assets
+2026-12-26 09:53:35.419 appintentsnltrainingprocessor[18033:52675] Parsing options for appintentsnltrainingprocessor
+2026-12-26 09:53:35.420 appintentsnltrainingprocessor[18033:52675] Starting AppIntents SSU YAML Generation
+2026-12-26 09:53:35.461 appintentsnltrainingprocessor[18033:52675] Training 'Search in ${+applicationName}|Find verse in ${+applicationName}' for en
+2026-12-26 09:53:35.462 appintentsnltrainingprocessor[18033:52675] Training 'Continue reading in ${+applicationName}|Open last read in ${+applicationName}' for en
+2026-12-26 09:53:35.462 appintentsnltrainingprocessor[18033:52675] Training 'Play recitation in ${+applicationName}|Play Murattal in ${+applicationName}' for en
+2026-12-26 09:53:35.462 appintentsnltrainingprocessor[18033:52675] Training 'Next prayer time in ${+applicationName}|Check prayer schedule in ${+applicationName}' for en
+2026-12-26 09:53:35.462 appintentsnltrainingprocessor[18033:52675] Training 'Daily verse in ${+applicationName}|Today's verse in ${+applicationName}' for en
+2026-12-26 09:53:35.462 appintentsnltrainingprocessor[18033:52675] Training 'Find Qibla in ${+applicationName}|Qibla compass in ${+applicationName}' for en
+2026-12-26 09:53:35.463 appintentsnltrainingprocessor[18033:52675] Training 'Start Hifz mode in ${+applicationName}|Murajaah mode in ${+applicationName}' for en
+2026-12-26 09:53:35.463 appintentsnltrainingprocessor[18033:52675] Training 'New journal note in ${+applicationName}|Write reflection in ${+applicationName}' for en
+2026-12-26 09:53:35.463 appintentsnltrainingprocessor[18033:52675] Training Negative Phrases '' for en
+2026-12-26 09:53:35.463 appintentsnltrainingprocessor[18033:52675] Application name 'Al-Qur'an' for en
+2026-12-26 09:53:35.489 appintentsnltrainingprocessor[18033:52675] Generated AppIntents SSU YAML files in file:///Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Intermediates.noindex/AlQuran.build/Debug-iphonesimulator/AlQuran.build/ssu/
+2026-12-26 09:53:35.489 appintentsnltrainingprocessor[18033:52675] Copied AppIntents SSU YAML files to file:///Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Metadata.appintents/
+Archiving all locales.
+[------------------------------------------------------------] 0% archiving en[🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢] 100% archived en[🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢🁢] 100% archived 1 locales/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Metadata.appintents/nlu
+/Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app/Metadata.appintents/nlu/3276f95f5615b7fef752d25e67e33082.version
+
+
+RegisterExecutionPolicyException /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-RegisterExecutionPolicyException /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+Validate /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    builtin-validationUtility /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app -shallow-bundle -infoplist-subpath Info.plist
+
+Touch /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app (in target 'AlQuran' from project 'AlQuran')
+    cd /Users/runner/work/AlQuraniOS/AlQuraniOS
+    /usr/bin/touch -c /Users/runner/work/AlQuraniOS/AlQuraniOS/build/DerivedDataSim/Build/Products/Debug-iphonesimulator/AlQuran.app
+
+** BUILD SUCCEEDED **
+
+=== 5. Ensuring Simulator Ready, Installing App & Pre-Granting Permissions ===
+Monitoring boot status for iPhone 17 Pro (8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F).
+Device already booted, nothing to do.
+
+=== Switching Simulator Appearance to: light ===
+--- Capturing wwdc_home_mist_light.png (light) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_home_mist_light.png
+-rw-r--r--@ 1 runner  staff   1.5M Dec 26 09:54 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_home_mist_light.png
+--- Capturing wwdc_reader_droplet_light.png (light) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_reader_droplet_light.png
+-rw-r--r--@ 1 runner  staff   782K Dec 26 09:55 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_reader_droplet_light.png
+--- Capturing wwdc_mushaf_madinah_light.png (light) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_mushaf_madinah_light.png
+-rw-r--r--@ 1 runner  staff   934K Dec 26 09:55 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_mushaf_madinah_light.png
+--- Capturing wwdc_me_mist_light.png (light) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_me_mist_light.png
+-rw-r--r--@ 1 runner  staff   724K Dec 26 09:56 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_me_mist_light.png
+--- Capturing wwdc_journal_mist_light.png (light) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_journal_mist_light.png
+-rw-r--r--@ 1 runner  staff   713K Dec 26 09:56 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_journal_mist_light.png
+--- Capturing wwdc_moods_mist_light.png (light) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_moods_mist_light.png
+-rw-r--r--@ 1 runner  staff   1.1M Dec 26 09:56 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_moods_mist_light.png
+--- Capturing wwdc_fasting_mist_light.png (light) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_fasting_mist_light.png
+-rw-r--r--@ 1 runner  staff    75K Dec 26 09:56 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_fasting_mist_light.png
+--- Capturing wwdc_special_jumuah_light.png (light) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_special_jumuah_light.png
+-rw-r--r--@ 1 runner  staff    75K Dec 26 09:57 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_special_jumuah_light.png
+--- Capturing wwdc_share_mist_light.png (light) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_share_mist_light.png
+-rw-r--r--@ 1 runner  staff   713K Dec 26 09:57 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_share_mist_light.png
+--- Capturing wwdc_themes_light.png (light) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_themes_light.png
+-rw-r--r--@ 1 runner  staff   1.4M Dec 26 09:57 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_themes_light.png
+=== Switching Simulator Appearance to: dark ===
+--- Capturing wwdc_home_dusk_dark.png (dark) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_home_dusk_dark.png
+-rw-r--r--@ 1 runner  staff   1.5M Dec 26 09:57 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_home_dusk_dark.png
+--- Capturing wwdc_reader_droplet_dark.png (dark) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_reader_droplet_dark.png
+-rw-r--r--@ 1 runner  staff   595K Dec 26 09:57 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_reader_droplet_dark.png
+--- Capturing wwdc_mushaf_mist_dark.png (dark) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_mushaf_mist_dark.png
+-rw-r--r--@ 1 runner  staff    71K Dec 26 09:57 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_mushaf_mist_dark.png
+--- Capturing wwdc_me_dusk_dark.png (dark) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_me_dusk_dark.png
+-rw-r--r--@ 1 runner  staff   638K Dec 26 09:58 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_me_dusk_dark.png
+--- Capturing wwdc_journal_dusk_dark.png (dark) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_journal_dusk_dark.png
+-rw-r--r--@ 1 runner  staff   2.1M Dec 26 09:58 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_journal_dusk_dark.png
+--- Capturing wwdc_moods_dusk_dark.png (dark) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_moods_dusk_dark.png
+-rw-r--r--@ 1 runner  staff   1.1M Dec 26 09:58 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_moods_dusk_dark.png
+--- Capturing wwdc_qadha_dusk_dark.png (dark) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_qadha_dusk_dark.png
+-rw-r--r--@ 1 runner  staff   836K Dec 26 09:58 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_qadha_dusk_dark.png
+--- Capturing wwdc_special_ramadan_dark.png (dark) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_special_ramadan_dark.png
+-rw-r--r--@ 1 runner  staff   1.4M Dec 26 09:58 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_special_ramadan_dark.png
+--- Capturing wwdc_special_nuzulul_dark.png (dark) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_special_nuzulul_dark.png
+-rw-r--r--@ 1 runner  staff   805K Dec 26 09:58 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_special_nuzulul_dark.png
+--- Capturing wwdc_themes_dark.png (dark) ---
+Note: No display specified. Defaulting to display: 24830181-4C5F-4197-A994-D2EDBF0A6908 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_themes_dark.png
+-rw-r--r--@ 1 runner  staff   1.3M Dec 26 09:58 /Users/runner/work/AlQuraniOS/AlQuraniOS/mockups/raw-screens/wwdc_themes_dark.png
+=== All 20 Fresh WWDC iPhone Pro Screenshots Captured! ===
