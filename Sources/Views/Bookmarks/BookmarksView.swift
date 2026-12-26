@@ -6275,7 +6275,7 @@ private struct NativeJournalEditorView: View {
         return GeometryReader { geo in
             // Strictly locked to parent container width — child text can NEVER inflate barW or push buttons off-screen!
             let barW = max(260, geo.size.width)
-            let expandedRightWidth: CGFloat = showTrash ? 128 : 80
+            let expandedRightWidth: CGFloat = showTrash ? 88 : 40
             let maxExpandedPillWidth = max(84, barW - 40 - 8 - expandedRightWidth - 8)
             let compactCenterPillWidth = max(110, barW - 40 - 8 - 8 - 40)
 
@@ -6332,41 +6332,19 @@ private struct NativeJournalEditorView: View {
                     if !shouldCompactRightActions {
                         Spacer(minLength: 0)
 
-                        QuranHeaderPillGroup(height: 40) {
-                            Button {
-                                toggleLockAction(lang: lang)
-                            } label: {
-                                QuranPadlockOutlineIcon(
-                                    size: 15.5,
-                                    isUnlocked: !draft.isLocked,
-                                    strokeWidth: 1.75
-                                )
-                                .foregroundStyle(draft.isLocked ? accent : t.primaryInk)
+                        Button {
+                            shareNoteAction(lang: lang)
+                        } label: {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(canShare ? t.primaryInk : t.secondaryInk.opacity(0.35))
                                 .frame(width: 40, height: 40)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(
-                                draft.isLocked
-                                    ? L.m(lang, en: "Unlock Note", id: "Buka Kunci", nl: "Ontgrendel", fr: "Déverrouiller", de: "Entsperren", zh: "解除锁定", ja: "ロック解除")
-                                    : L.m(lang, en: "Lock Note", id: "Kunci Catatan", nl: "Vergrendel", fr: "Verrouiller", de: "Sperren", zh: "锁定札记", ja: "ロック")
-                            )
-
-                            Divider().frame(height: 16).overlay(t.hairline)
-
-                            Button {
-                                shareNoteAction(lang: lang)
-                            } label: {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(canShare ? t.primaryInk : t.secondaryInk.opacity(0.35))
-                                    .frame(width: 40, height: 40)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!canShare)
-                            .accessibilityLabel(L.shareCard(lang))
+                                .contentShape(Circle())
+                                .quranGlassOrb(interactive: true)
                         }
+                        .quranLiquidPress(intensity: 1.15)
+                        .disabled(!canShare)
+                        .accessibilityLabel(L.shareCard(lang))
                         .transition(
                             .asymmetric(
                                 insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86)),
@@ -6394,19 +6372,8 @@ private struct NativeJournalEditorView: View {
                             .accessibilityLabel(L.deleteLabel(lang))
                         }
                     } else {
-                        // Lock, Copy, Share & Delete collapse cleanly into ONE single circular Liquid Glass orb!
+                        // Copy, Share & Delete collapse cleanly into ONE single circular Liquid Glass orb!
                         Menu {
-                            Button {
-                                toggleLockAction(lang: lang)
-                            } label: {
-                                Label(
-                                    draft.isLocked
-                                        ? L.m(lang, en: "Unlock Note", id: "Buka Kunci", nl: "Ontgrendel", fr: "Déverrouiller", de: "Entsperren", zh: "解除锁定", ja: "ロック解除")
-                                        : L.m(lang, en: "Lock Note", id: "Kunci Catatan", nl: "Vergrendel", fr: "Verrouiller", de: "Sperren", zh: "锁定札记", ja: "ロック"),
-                                    systemImage: draft.isLocked ? "lock.open" : "lock"
-                                )
-                            }
-
                             Button {
                                 richCoordinator.flushActiveTextView { id, plain, rtf in
                                     updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
@@ -6447,23 +6414,12 @@ private struct NativeJournalEditorView: View {
                                 }
                             }
                         } label: {
-                            ZStack(alignment: .topTrailing) {
-                                Image(systemName: "ellipsis")
-                                    .font(.system(size: 15.5, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                                    .frame(width: 40, height: 40)
-
-                                if draft.isLocked {
-                                    Circle()
-                                        .fill(accent)
-                                        .frame(width: 5.5, height: 5.5)
-                                        .padding(.top, 9)
-                                        .padding(.trailing, 9)
-                                }
-                            }
-                            .frame(width: 40, height: 40)
-                            .contentShape(Circle())
-                            .quranGlassOrb(interactive: true)
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 15.5, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Circle())
+                                .quranGlassOrb(interactive: true)
                         }
                         .transition(
                             .asymmetric(
@@ -9157,6 +9113,138 @@ private enum ContinuousMoodSpectrum {
     }
 }
 
+/// Sculpted overlapping double-corolla botanical flower icon whose petals untwist and unfurl continuously at 120Hz
+/// across `-1.0` (compact spiral lotus/jasmine bud) -> `0.0` (serene camellia blossom) -> `+1.0` (radiant 12-petal royal bloom).
+private struct MoodFloralBloomIcon: View, Animatable {
+    var valence: Double
+    var size: CGFloat
+    var color: Color
+    var isOnSolidBadge: Bool = false
+
+    var animatableData: Double {
+        get { valence }
+        set { valence = newValue }
+    }
+
+    private static func singleBotanicalPetalPath(
+        center: CGPoint,
+        angleRad: CGFloat,
+        rInner: CGFloat,
+        rTip: CGFloat,
+        halfAngularWidth: CGFloat,
+        bellyFrac: CGFloat,
+        tipRoundness: CGFloat,
+        curlRad: CGFloat
+    ) -> Path {
+        func polar(_ r: CGFloat, _ a: CGFloat) -> CGPoint {
+            CGPoint(x: center.x + r * cos(a), y: center.y + r * sin(a))
+        }
+
+        let basePt = polar(rInner, angleRad - curlRad * 0.25)
+        let tipAngle = angleRad + curlRad
+        let tipPt = polar(rTip, tipAngle)
+
+        let rMid = rInner + (rTip - rInner) * bellyFrac
+        let rShoulder = rInner + (rTip - rInner) * 0.84
+
+        let leftCtrl1 = polar(rMid, angleRad - halfAngularWidth + curlRad * 0.30)
+        let leftCtrl2 = polar(rShoulder, tipAngle - halfAngularWidth * tipRoundness)
+
+        let rightCtrl2 = polar(rShoulder, tipAngle + halfAngularWidth * tipRoundness)
+        let rightCtrl1 = polar(rMid, angleRad + halfAngularWidth + curlRad * 0.30)
+
+        var p = Path()
+        p.move(to: basePt)
+        p.addCurve(to: tipPt, control1: leftCtrl1, control2: leftCtrl2)
+        p.addCurve(to: basePt, control1: rightCtrl2, control2: rightCtrl1)
+        p.closeSubpath()
+        return p
+    }
+
+    var body: some View {
+        let v = min(1.0, max(-1.0, valence))
+        let t = CGFloat((v + 1.0) * 0.5)
+        let heavy = CGFloat(max(0.0, -v))
+        let bright = CGFloat(max(0.0, v))
+
+        Canvas { ctx, canvasSize in
+            let w = canvasSize.width
+            let h = canvasSize.height
+            let center = CGPoint(x: w * 0.5, y: h * 0.5)
+            let maxR = min(w, h) * 0.475
+
+            let petalCount = 6
+            let stepAngle = (.pi * 2.0) / CGFloat(petalCount)
+
+            let globalRot = (-0.30 + 0.60 * t) - (.pi * 0.5)
+            let curlRad: CGFloat = 0.50 * pow(1.0 - t, 1.48)
+
+            let outerTipR = maxR * (0.64 + 0.35 * pow(t, 0.82))
+            let outerInnerR = maxR * (0.05 + 0.10 * t)
+            let outerHalfWidth: CGFloat = 0.65 - 0.13 * bright + 0.10 * heavy
+            let bellyFrac: CGFloat = 0.46 + 0.10 * t
+            let tipRound: CGFloat = 0.60 - 0.22 * bright
+
+            let secondEmergence = max(0.0, min(1.0, (t - 0.16) / 0.84))
+            let secondTipR = outerTipR * (0.54 + 0.36 * secondEmergence)
+            let secondPhase = stepAngle * (0.14 + 0.36 * secondEmergence)
+
+            let strokeW = max(0.74, size * 0.052)
+
+            // 1. Interleaved Secondary 6-Petal Translucent Corolla
+            if secondEmergence > 0.02 {
+                let backFillAlpha = (isOnSolidBadge ? 0.26 : 0.20) * Double(0.35 + 0.65 * secondEmergence)
+                let backStrokeAlpha = (isOnSolidBadge ? 0.58 : 0.48) * Double(0.35 + 0.65 * secondEmergence)
+                for k in 0..<petalCount {
+                    let a = globalRot + secondPhase + CGFloat(k) * stepAngle
+                    let path = Self.singleBotanicalPetalPath(
+                        center: center,
+                        angleRad: a,
+                        rInner: outerInnerR * 0.9,
+                        rTip: secondTipR,
+                        halfAngularWidth: outerHalfWidth * 0.86,
+                        bellyFrac: bellyFrac,
+                        tipRoundness: tipRound * 0.92,
+                        curlRad: curlRad * 0.65
+                    )
+                    ctx.fill(path, with: .color(color.opacity(backFillAlpha)))
+                    ctx.stroke(path, with: .color(color.opacity(backStrokeAlpha)), lineWidth: strokeW * 0.82)
+                }
+            }
+
+            // 2. Primary 6 Overlapping Translucent Botanical Petals
+            let frontFillAlpha: Double = isOnSolidBadge ? 0.26 : 0.21
+            let frontStrokeAlpha: Double = isOnSolidBadge ? 0.96 : 0.92
+            for k in 0..<petalCount {
+                let a = globalRot + CGFloat(k) * stepAngle
+                let path = Self.singleBotanicalPetalPath(
+                    center: center,
+                    angleRad: a,
+                    rInner: outerInnerR,
+                    rTip: outerTipR,
+                    halfAngularWidth: outerHalfWidth,
+                    bellyFrac: bellyFrac,
+                    tipRoundness: tipRound,
+                    curlRad: curlRad
+                )
+                ctx.fill(path, with: .color(color.opacity(frontFillAlpha)))
+                ctx.stroke(
+                    path,
+                    with: .color(color.opacity(frontStrokeAlpha)),
+                    style: StrokeStyle(lineWidth: strokeW, lineCap: .round, lineJoin: .round)
+                )
+            }
+
+            // 3. Center Botanical Pistil Pearl
+            let coreR = max(1.05, maxR * (0.10 + 0.08 * t))
+            let coreRect = CGRect(x: center.x - coreR, y: center.y - coreR, width: coreR * 2, height: coreR * 2)
+            ctx.fill(Path(ellipseIn: coreRect), with: .color(color.opacity(isOnSolidBadge ? 0.98 : 0.94)))
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+    }
+}
+
 /// High-precision 120Hz animatable progress driver so both Liquid Glass capsules in `DailyMoodLiquidGlassBar`
 /// morph continuously as persistent single-shell views (zero `if / else` subtree swaps, zero frame jumps, authentic kenyal overshoot).
 private struct DailyMoodMorphProgressDriver<Content: View>: View, Animatable {
@@ -9226,7 +9314,7 @@ private struct DailyMoodLiquidGlassBar: View {
         .interpolatingSpring(mass: 0.36, stiffness: 245, damping: 10.2)
     }
 
-    /// 9-stage continuous atmospheric mood progression across `-1.0 ... +1.0` so the thumb icon transforms smoothly while sliding and settles on the final mood icon.
+    /// 9-stage haptic detent progression across `-1.0 ... +1.0`.
     fileprivate static func moodStageIndex(for valence: Double) -> Int {
         let v = min(1.0, max(-1.0, valence))
         if v < -0.78 { return 0 }
@@ -9238,20 +9326,6 @@ private struct DailyMoodLiquidGlassBar: View {
         if v < 0.58  { return 6 }
         if v < 0.82  { return 7 }
         return 8
-    }
-
-    fileprivate static func moodSymbolName(for stage: Int) -> String {
-        switch stage {
-        case 0: return "cloud.heavyrain"
-        case 1: return "cloud.rain"
-        case 2: return "cloud.drizzle"
-        case 3: return "cloud"
-        case 4: return "sun.haze"
-        case 5: return "cloud.sun"
-        case 6: return "sun.min"
-        case 7: return "sun.max"
-        default: return "sun.max.fill"
-        }
     }
 
     private static func slideToMoodTrackerPrompt(for lang: AppLanguage) -> String {
@@ -9273,8 +9347,6 @@ private struct DailyMoodLiquidGlassBar: View {
         let activeValence = liveValenceScrub ?? persistedValence
         let spectrum = ContinuousMoodSpectrum.sample(valence: activeValence, isDark: isDark)
         let isNeutral = abs(activeValence) < 0.09
-        let moodStage = Self.moodStageIndex(for: activeValence)
-        let moodSymbol = Self.moodSymbolName(for: moodStage)
         let glassTint: Color? = spectrum.intensity > 0.04
             ? spectrum.mid.opacity((isDark ? 0.36 : 0.26) * spectrum.intensity)
             : nil
@@ -9381,25 +9453,25 @@ private struct DailyMoodLiquidGlassBar: View {
                                     .position(x: localMidCenter, y: barH * 0.5)
 
                                 HStack {
-                                    Image(systemName: "cloud")
-                                        .font(.system(size: 13.5, weight: .semibold))
-                                        .foregroundStyle(
-                                            clampedVal < -0.08
-                                                ? spectrum.accent
-                                                : tokens.primaryInk.opacity(isDark ? 0.78 : 0.68)
-                                        )
-                                        .opacity(clampedVal < -0.66 ? 0.0 : 1.0)
+                                    MoodFloralBloomIcon(
+                                        valence: -1.0,
+                                        size: 15,
+                                        color: clampedVal < -0.08
+                                            ? spectrum.accent
+                                            : tokens.primaryInk.opacity(isDark ? 0.78 : 0.68)
+                                    )
+                                    .opacity(clampedVal < -0.66 ? 0.0 : 1.0)
 
                                     Spacer(minLength: 0)
 
-                                    Image(systemName: "sun.max")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(
-                                            clampedVal > 0.08
-                                                ? spectrum.accent
-                                                : tokens.primaryInk.opacity(isDark ? 0.80 : 0.70)
-                                        )
-                                        .opacity(clampedVal > 0.66 ? 0.0 : 1.0)
+                                    MoodFloralBloomIcon(
+                                        valence: 1.0,
+                                        size: 15.5,
+                                        color: clampedVal > 0.08
+                                            ? spectrum.accent
+                                            : tokens.primaryInk.opacity(isDark ? 0.80 : 0.70)
+                                    )
+                                    .opacity(clampedVal > 0.66 ? 0.0 : 1.0)
                                 }
                                 .padding(.horizontal, 13.5)
                             }
@@ -9458,24 +9530,23 @@ private struct DailyMoodLiquidGlassBar: View {
                                 .opacity(leftKnobDiscOpacity)
                                 .scaleEffect(0.76 + 0.24 * leftKnobDiscOpacity)
 
-                            // Knob-contrast mood icon (visible while white satin disc is opaque)
-                            Image(systemName: moodSymbol)
-                                .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(
-                                    isNeutral
-                                        ? (isDark ? Color(white: 0.20) : tokens.primaryInk.opacity(0.76))
-                                        : (isDark ? spectrum.mid : spectrum.accent)
-                                )
-                                .opacity(leftKnobDiscOpacity)
-                                .contentTransition(.symbolEffect(.replace))
-                                .animation(.spring(response: 0.20, dampingFraction: 0.72), value: moodStage)
+                            // Knob-contrast continuous morphing floral bloom icon (visible while white satin disc is opaque)
+                            MoodFloralBloomIcon(
+                                valence: clampedVal,
+                                size: 17.5,
+                                color: isNeutral
+                                    ? (isDark ? Color(white: 0.20) : tokens.primaryInk.opacity(0.76))
+                                    : (isDark ? spectrum.mid : spectrum.accent)
+                            )
+                            .opacity(leftKnobDiscOpacity)
 
-                            // Glass-orb-contrast mood icon (visible when collapsed into 40×40 glass orb)
-                            Image(systemName: moodSymbol)
-                                .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(isNeutral ? tokens.primaryInk.opacity(0.82) : spectrum.accent)
-                                .opacity(1.0 - leftKnobDiscOpacity)
-                                .contentTransition(.symbolEffect(.replace))
+                            // Glass-orb-contrast floral bloom icon (visible when collapsed into 40×40 glass orb)
+                            MoodFloralBloomIcon(
+                                valence: clampedVal,
+                                size: 17.5,
+                                color: isNeutral ? tokens.primaryInk.opacity(0.84) : spectrum.accent
+                            )
+                            .opacity(1.0 - leftKnobDiscOpacity)
                         }
                         .frame(width: knobSize, height: knobSize)
                         .scaleEffect(
@@ -9999,8 +10070,6 @@ private struct CalendarDayMoodStickerView: View {
         let clamped = min(1.0, max(-1.0, valence))
         let isNeutral = abs(clamped) < 0.09
         let spectrum = ContinuousMoodSpectrum.sample(valence: clamped, isDark: isDark)
-        let stage = DailyMoodLiquidGlassBar.moodStageIndex(for: clamped)
-        let symbol = DailyMoodLiquidGlassBar.moodSymbolName(for: stage)
         // Subtle deterministic hand-placed sticker tilt (-3.2° ... +3.2°), straightening gently when selected
         let baseTilt = Double(((daySeed * 7 + 3) % 9) - 4) * 0.80
         let activeTilt = isSelected ? (baseTilt * 0.35) : baseTilt
@@ -10071,13 +10140,14 @@ private struct CalendarDayMoodStickerView: View {
                         .padding(2.1)
                 )
 
-            // 3. Exact 9-stage mood icon inside the sticker
-            Image(systemName: symbol)
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .shadow(color: Color.black.opacity(0.18), radius: 0.8, x: 0, y: 0.6)
-                .contentTransition(.symbolEffect(.replace))
-                .animation(.spring(response: 0.22, dampingFraction: 0.72), value: stage)
+            // 3. Continuous botanical flower bloom matching exact logged valence inside the sticker
+            MoodFloralBloomIcon(
+                valence: clamped,
+                size: 17.5,
+                color: Color.white,
+                isOnSolidBadge: true
+            )
+            .shadow(color: Color.black.opacity(0.16), radius: 0.8, x: 0, y: 0.5)
         }
         .frame(width: 31, height: 31)
         .rotationEffect(.degrees(activeTilt))
@@ -10468,11 +10538,11 @@ private struct JournalMoodTrackerSubpageView: View {
                             .contentTransition(.interpolate)
 
                         if let v = displayValence {
-                            let stage = DailyMoodLiquidGlassBar.moodStageIndex(for: v)
-                            Image(systemName: DailyMoodLiquidGlassBar.moodSymbolName(for: stage))
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(isNeutralDisplay ? t.secondaryInk : sample.accent)
-                                .contentTransition(.symbolEffect(.replace))
+                            MoodFloralBloomIcon(
+                                valence: v,
+                                size: 20,
+                                color: isNeutralDisplay ? t.secondaryInk : sample.accent
+                            )
                         }
                     }
 
@@ -10652,19 +10722,23 @@ private struct JournalMoodTrackerSubpageView: View {
                             }
                     )
 
-                    // Minimalist Right-Axis Horizon Icons (Sun, Equilibrium Dot, Cloud)
+                    // Minimalist Right-Axis Botanical Horizon Icons (Full Bloom, Equilibrium Dot, Folded Bud)
                     VStack {
-                        Image(systemName: "sun.max")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk.opacity(0.75))
+                        MoodFloralBloomIcon(
+                            valence: 1.0,
+                            size: 13,
+                            color: t.secondaryInk.opacity(0.78)
+                        )
                         Spacer()
                         Circle()
                             .fill(t.secondaryInk.opacity(0.55))
                             .frame(width: 4, height: 4)
                         Spacer()
-                        Image(systemName: "cloud")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk.opacity(0.75))
+                        MoodFloralBloomIcon(
+                            valence: -1.0,
+                            size: 12.5,
+                            color: t.secondaryInk.opacity(0.78)
+                        )
                     }
                     .frame(width: axisTrailW, height: usableH + 8)
                     .offset(x: plotW + 2, y: topPad - 4)
@@ -10734,8 +10808,6 @@ private struct JournalMoodTrackerSubpageView: View {
         let sliderVal = activeDayVal ?? 0.0
         let daySpectrum = ContinuousMoodSpectrum.sample(valence: sliderVal, isDark: isDark)
         let isDayNeutral = abs(sliderVal) < 0.09
-        let dayStage = DailyMoodLiquidGlassBar.moodStageIndex(for: sliderVal)
-        let daySymbol = DailyMoodLiquidGlassBar.moodSymbolName(for: dayStage)
         let matchingNotes = notesForCalendarDay(selectedCalendarDate)
 
         return VStack(alignment: .leading, spacing: 14) {
@@ -11013,15 +11085,19 @@ private struct JournalMoodTrackerSubpageView: View {
                             .allowsHitTesting(false)
 
                         HStack {
-                            Image(systemName: "cloud")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(clamped < -0.08 ? daySpectrum.accent : t.primaryInk.opacity(0.68))
-                                .opacity(clamped < -0.66 ? 0 : 1)
+                            MoodFloralBloomIcon(
+                                valence: -1.0,
+                                size: 15,
+                                color: clamped < -0.08 ? daySpectrum.accent : t.primaryInk.opacity(0.68)
+                            )
+                            .opacity(clamped < -0.66 ? 0 : 1)
                             Spacer()
-                            Image(systemName: "sun.max")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(clamped > 0.08 ? daySpectrum.accent : t.primaryInk.opacity(0.70))
-                                .opacity(clamped > 0.66 ? 0 : 1)
+                            MoodFloralBloomIcon(
+                                valence: 1.0,
+                                size: 15.5,
+                                color: clamped > 0.08 ? daySpectrum.accent : t.primaryInk.opacity(0.70)
+                            )
+                            .opacity(clamped > 0.66 ? 0 : 1)
                         }
                         .padding(.horizontal, 13.5)
                         .allowsHitTesting(false)
@@ -11044,15 +11120,13 @@ private struct JournalMoodTrackerSubpageView: View {
                                     y: 2
                                 )
 
-                            Image(systemName: daySymbol)
-                                .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(
-                                    isDayNeutral || activeDayVal == nil
-                                        ? (isDark ? Color(white: 0.20) : t.primaryInk.opacity(0.76))
-                                        : (isDark ? daySpectrum.mid : daySpectrum.accent)
-                                )
-                                .contentTransition(.symbolEffect(.replace))
-                                .animation(.spring(response: 0.20, dampingFraction: 0.72), value: dayStage)
+                            MoodFloralBloomIcon(
+                                valence: clamped,
+                                size: 17.5,
+                                color: isDayNeutral || activeDayVal == nil
+                                    ? (isDark ? Color(white: 0.20) : t.primaryInk.opacity(0.76))
+                                    : (isDark ? daySpectrum.mid : daySpectrum.accent)
+                            )
                         }
                         .frame(width: knobSize, height: knobSize)
                         .scaleEffect(
@@ -11208,7 +11282,6 @@ private struct JournalMoodTrackerSubpageView: View {
     private struct MoodBandSummary: Identifiable {
         let id: String
         let label: String
-        let icon: String
         let repValence: Double
         let count: Int
     }
@@ -11224,35 +11297,30 @@ private struct JournalMoodTrackerSubpageView: View {
             MoodBandSummary(
                 id: "grateful",
                 label: DailyJournalMood.gentleNuanceLabel(for: 0.88, lang: lang),
-                icon: "sun.max.fill",
                 repValence: 0.88,
                 count: loggedSlots.filter { $0.valence >= 0.74 }.count
             ),
             MoodBandSummary(
                 id: "bright",
                 label: DailyJournalMood.gentleNuanceLabel(for: 0.52, lang: lang),
-                icon: "sun.max",
                 repValence: 0.52,
                 count: loggedSlots.filter { $0.valence >= 0.38 && $0.valence < 0.74 }.count
             ),
             MoodBandSummary(
                 id: "calm",
                 label: DailyJournalMood.gentleNuanceLabel(for: 0.20, lang: lang),
-                icon: "cloud.sun",
                 repValence: 0.20,
                 count: loggedSlots.filter { $0.valence >= 0.06 && $0.valence < 0.38 }.count
             ),
             MoodBandSummary(
                 id: "neutral",
                 label: DailyJournalMood.gentleNuanceLabel(for: 0.0, lang: lang),
-                icon: "sun.haze",
                 repValence: 0.0,
                 count: loggedSlots.filter { abs($0.valence) < 0.06 }.count
             ),
             MoodBandSummary(
                 id: "quiet",
                 label: DailyJournalMood.gentleNuanceLabel(for: -0.52, lang: lang),
-                icon: "cloud",
                 repValence: -0.52,
                 count: loggedSlots.filter { $0.valence <= -0.06 }.count
             )
@@ -11289,10 +11357,12 @@ private struct JournalMoodTrackerSubpageView: View {
                     let frac = CGFloat(band.count) / CGFloat(total)
 
                     HStack(spacing: 10) {
-                        Image(systemName: band.icon)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(barColor)
-                            .frame(width: 18)
+                        MoodFloralBloomIcon(
+                            valence: band.repValence,
+                            size: 15.5,
+                            color: barColor
+                        )
+                        .frame(width: 18)
 
                         Text(band.label)
                             .font(.system(size: 13, weight: .medium))
@@ -11504,8 +11574,6 @@ private struct JournalTimelineDateDividerPill: View {
         if let v = moodValence {
             let sample = ContinuousMoodSpectrum.sample(valence: v, isDark: isDark)
             let isNeutral = abs(v) < 0.09
-            let stage = DailyMoodLiquidGlassBar.moodStageIndex(for: v)
-            let symbol = DailyMoodLiquidGlassBar.moodSymbolName(for: stage)
             let orbTint: Color = isNeutral
                 ? tokens.softGold.opacity(isDark ? 0.24 : 0.18)
                 : sample.mid.opacity(isDark ? 0.58 : 0.44)
@@ -11524,14 +11592,14 @@ private struct JournalTimelineDateDividerPill: View {
                         )
                     )
 
-                Image(systemName: symbol)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(
-                        isNeutral
-                            ? tokens.primaryInk.opacity(0.84)
-                            : (isDark ? Color.white.opacity(0.95) : sample.accent)
-                    )
-                    .contentTransition(.symbolEffect(.replace))
+                MoodFloralBloomIcon(
+                    valence: v,
+                    size: 13.5,
+                    color: isNeutral
+                        ? tokens.primaryInk.opacity(0.86)
+                        : (isDark ? Color.white.opacity(0.96) : sample.accent),
+                    isOnSolidBadge: isDark && !isNeutral
+                )
             }
             .frame(width: 22, height: 22)
             .modifier(MoodTimelineOrbLiquidGlassModifier(prominentTint: orbTint))

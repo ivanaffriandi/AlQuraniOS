@@ -779,10 +779,10 @@ struct SurahReaderView: View {
                     onOpenGuide: {
                         QuranHaptics.selection()
                         let targetRule = info.rule
-                        withAnimation(.spring(response: 0.22, dampingFraction: 0.90)) {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.90)) {
                             activeTajwidInfo = nil
                         }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
                             store.openTajwidGuidePage(focusedRule: targetRule)
                         }
                     },
@@ -790,7 +790,7 @@ struct SurahReaderView: View {
                         Date().timeIntervalSince(lastInlineTapDate) > 0.09
                     },
                     onDismiss: {
-                        withAnimation(.spring(response: 0.22, dampingFraction: 0.90)) {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.90)) {
                             activeTajwidInfo = nil
                         }
                     }
@@ -884,7 +884,7 @@ struct SurahReaderView: View {
                     }
                 }
                 if activeTajwidInfo != nil {
-                    withAnimation(.spring(response: 0.22, dampingFraction: 0.90)) {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.90)) {
                         activeTajwidInfo = nil
                     }
                 }
@@ -1125,21 +1125,21 @@ struct SurahReaderView: View {
             return touchPointBox.point
         }()
 
-        // Tapping the exact same active Tajwid spot toggles the droplet closed cleanly
+        // Tapping the exact same active Tajwid spot toggles the droplet closed cleanly with Genie suction
         if let existing = activeTajwidInfo,
            existing.rule == rule,
            existing.surahNumber == surah.number,
            existing.ayahNumber == ayah.number,
            hypot(existing.anchorGlobal.x - resolvedAnchor.x, existing.anchorGlobal.y - resolvedAnchor.y) < 22 {
             QuranHaptics.light()
-            withAnimation(.spring(response: 0.22, dampingFraction: 0.90)) {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.90)) {
                 activeTajwidInfo = nil
             }
             return
         }
 
         QuranHaptics.selection()
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.74)) {
+        withAnimation(.interpolatingSpring(mass: 0.38, stiffness: 235, damping: 18.2)) {
             activeTajwidInfo = TajwidTapInfo(
                 rule: rule,
                 snippet: snippet,
