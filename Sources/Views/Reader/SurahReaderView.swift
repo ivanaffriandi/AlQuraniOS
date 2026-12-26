@@ -772,34 +772,25 @@ struct SurahReaderView: View {
             .animation(QuranLiquidSpring.morph, value: isHighlightNoteFocused)
             .zIndex(16)
 
-            // Contextual Tajwid Callout Bubble anchored right beside the tapped colored word!
+            // Contextual Native iOS 26 Liquid Glass Tajwid Bubble Droplet anchored directly over the tapped colored glyph!
             if let info = activeTajwidInfo {
                 TajwidCalloutBubble(
                     info: info,
                     onOpenGuide: {
                         QuranHaptics.selection()
                         let targetRule = info.rule
-                        withAnimation(QuranLiquidSpring.islandMorph) {
+                        withAnimation(.spring(response: 0.22, dampingFraction: 0.90)) {
                             activeTajwidInfo = nil
                         }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                             store.openTajwidGuidePage(focusedRule: targetRule)
                         }
                     },
-                    onOpenVerse: {
-                        QuranHaptics.light()
-                        let sNum = info.surahNumber
-                        let aNum = info.ayahNumber
-                        withAnimation(QuranLiquidSpring.dropletPop) {
-                            activeTajwidInfo = nil
-                        }
-                        if let sObj = repository.surah(sNum),
-                           let aObj = repository.ayah(surah: sNum, ayah: aNum) {
-                            actionTarget = AyahActionTarget(surah: sObj, ayah: aObj)
-                        }
+                    shouldDismissOnOutsideTap: {
+                        Date().timeIntervalSince(lastInlineTapDate) > 0.09
                     },
                     onDismiss: {
-                        withAnimation(QuranLiquidSpring.dropletPop) {
+                        withAnimation(.spring(response: 0.22, dampingFraction: 0.90)) {
                             activeTajwidInfo = nil
                         }
                     }
@@ -890,6 +881,11 @@ struct SurahReaderView: View {
                 if condensed && showReaderStudioPopover {
                     withAnimation(QuranLiquidSpring.islandMorph) {
                         showReaderStudioPopover = false
+                    }
+                }
+                if activeTajwidInfo != nil {
+                    withAnimation(.spring(response: 0.22, dampingFraction: 0.90)) {
+                        activeTajwidInfo = nil
                     }
                 }
             }
@@ -1121,15 +1117,36 @@ struct SurahReaderView: View {
 
     private func handleTajwidTap(surah: Surah, ayah: Ayah, rule: TajwidRule, snippet: String) {
         lastInlineTapDate = Date()
+        let spanRect = textSelection.consumeTajwidSpanRect()
+        let resolvedAnchor: CGPoint = {
+            if let spanRect, spanRect.width > 0.5, spanRect.height > 0.5 {
+                return CGPoint(x: spanRect.midX, y: spanRect.midY)
+            }
+            return touchPointBox.point
+        }()
+
+        // Tapping the exact same active Tajwid spot toggles the droplet closed cleanly
+        if let existing = activeTajwidInfo,
+           existing.rule == rule,
+           existing.surahNumber == surah.number,
+           existing.ayahNumber == ayah.number,
+           hypot(existing.anchorGlobal.x - resolvedAnchor.x, existing.anchorGlobal.y - resolvedAnchor.y) < 22 {
+            QuranHaptics.light()
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.90)) {
+                activeTajwidInfo = nil
+            }
+            return
+        }
+
         QuranHaptics.selection()
-        let anchor = touchPointBox.point
-        withAnimation(QuranLiquidSpring.islandMorph) {
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.74)) {
             activeTajwidInfo = TajwidTapInfo(
                 rule: rule,
                 snippet: snippet,
                 surahNumber: surah.number,
                 ayahNumber: ayah.number,
-                anchorGlobal: anchor
+                anchorGlobal: resolvedAnchor,
+                anchorRectGlobal: spanRect
             )
         }
     }

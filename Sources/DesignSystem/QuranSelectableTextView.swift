@@ -46,9 +46,20 @@ final class ReaderTextSelectionController: ObservableObject {
     @Published var activeDraft: ActiveHighlightDraft? = nil
     @Published var clearToken: Int = 0
     private var pendingTapAnchorGlobal: CGPoint? = nil
+    private var lastTajwidSpanGlobalRect: CGRect? = nil
 
     func recordTapAnchor(_ globalPoint: CGPoint) {
         pendingTapAnchorGlobal = globalPoint
+    }
+
+    func recordTajwidSpanRect(_ rect: CGRect?) {
+        lastTajwidSpanGlobalRect = rect
+    }
+
+    func consumeTajwidSpanRect() -> CGRect? {
+        let rect = lastTajwidSpanGlobalRect
+        lastTajwidSpanGlobalRect = nil
+        return rect
     }
 
     func enterComposerMode() {
@@ -2728,7 +2739,8 @@ struct QuranSelectableTextView: UIViewRepresentable {
                 return
             }
 
-            let attrs = attrText.attributes(at: charIndex, effectiveRange: nil)
+            var effectiveAttrRange = NSRange(location: charIndex, length: 1)
+            let attrs = attrText.attributes(at: charIndex, effectiveRange: &effectiveAttrRange)
 
             // 0. If Hifz Invisible Ink veil is active on this ayah, a quick tap reveals the NEXT veiled word sequentially!
             if parent.hifzVeilActive, let onAdvance = parent.onAdvanceHifzWord {
@@ -2754,9 +2766,25 @@ struct QuranSelectableTextView: UIViewRepresentable {
                 return
             }
 
-            // 2. Tajwid rule span tapped -> show contextual Tajwid card
+            // 2. Tajwid rule span tapped -> compute exact single-line glyph box & sprout native Liquid Glass Bubble Droplet
             if let tajwid = attrs[.quranTajwidPayload] as? TajwidHitPayload,
                let onTapTajwid = parent.onTapTajwid {
+                if let win = tv.window {
+                    let spanGlyphs = lm.glyphRange(forCharacterRange: effectiveAttrRange, actualCharacterRange: nil)
+                    var lineGlyphRange = NSRange(location: glyphIndex, length: 1)
+                    _ = lm.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: &lineGlyphRange)
+                    let sameLineSpan = NSIntersectionRange(spanGlyphs, lineGlyphRange)
+                    let targetGlyphs = sameLineSpan.length > 0 ? sameLineSpan : NSRange(location: glyphIndex, length: 1)
+                    let spanRectInTC = lm.boundingRect(forGlyphRange: targetGlyphs, in: tc)
+                    let spanRectInTV = spanRectInTC.offsetBy(
+                        dx: tv.textContainerInset.left,
+                        dy: tv.textContainerInset.top
+                    )
+                    let spanGlobalRect = win.convert(spanRectInTV, from: tv)
+                    if spanGlobalRect.width > 0.5 && spanGlobalRect.height > 0.5 {
+                        parent.selectionController.recordTajwidSpanRect(spanGlobalRect)
+                    }
+                }
                 onTapTajwid(tajwid.ayahNumber, tajwid.rule, tajwid.snippet)
                 return
             }

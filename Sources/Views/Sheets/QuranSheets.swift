@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 // MARK: - 1A. Global iOS 26 / 27 Smart Liquid Glass Audio Text Dock & Apple Music Minimized-Navbar Trio
 
@@ -3402,7 +3403,183 @@ struct TajwidGuidePageView: View {
     }
 }
 
-// MARK: - 10. Floating Native Liquid Glass Tajwid Callout Card (Zero Dots, Zero Pulse, Fluid Morph!)
+// MARK: - 10. Floating Native iOS 26 Liquid Glass Tajwid Bubble Droplets (Pure Stadium Capsule + Dewdrop Pinch-Off, Zero Scrim, Zero Box Clutter!)
+
+private struct TajwidDropletFramePreferenceKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if next != .zero {
+            value = next
+        }
+    }
+}
+
+/// Passive non-blocking UIKit window touch & scroll monitor mounted ONLY while a Tajwid Bubble Droplet is visible.
+/// Never delays or cancels touches, so scrolling starts at 120fps on the first flick and tapping another Tajwid word hops in 1 tap.
+private final class TajwidPassiveWindowTouchRecognizer: UIGestureRecognizer {
+    var dropletGlobalFrame: CGRect = .zero
+    var onOutsideTap: (() -> Void)?
+    var onScrollDrag: (() -> Void)?
+
+    private var startPointGlobal: CGPoint = .zero
+    private var didFireDrag: Bool = false
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let touch = touches.first,
+              let win = (view as? UIWindow) ?? view?.window else {
+            state = .failed
+            return
+        }
+        let pt = touch.location(in: win)
+        if dropletGlobalFrame.insetBy(dx: -8, dy: -8).contains(pt) {
+            // Touch started inside the droplet — let the droplet button handle it exclusively!
+            state = .failed
+            return
+        }
+        startPointGlobal = pt
+        didFireDrag = false
+        state = .possible
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let touch = touches.first,
+              let win = (view as? UIWindow) ?? view?.window else { return }
+        let pt = touch.location(in: win)
+        if !didFireDrag && hypot(pt.x - startPointGlobal.x, pt.y - startPointGlobal.y) > 7.0 {
+            didFireDrag = true
+            state = .failed
+            let callback = onScrollDrag
+            DispatchQueue.main.async {
+                callback?()
+            }
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        let shouldFireTap = !didFireDrag
+        state = .failed
+        if shouldFireTap {
+            let callback = onOutsideTap
+            DispatchQueue.main.async {
+                callback?()
+            }
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        state = .failed
+    }
+}
+
+private struct TajwidDropletOutsideTouchMonitor: UIViewRepresentable {
+    var dropletGlobalFrame: CGRect
+    var onOutsideTap: () -> Void
+    var onScrollDrag: () -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        let recognizer = TajwidPassiveWindowTouchRecognizer()
+        weak var attachedWindow: UIWindow?
+
+        override init() {
+            super.init()
+            recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesBegan = false
+            recognizer.delaysTouchesEnded = false
+            recognizer.delegate = self
+        }
+
+        func attach(to window: UIWindow?) {
+            guard let window else { return }
+            if attachedWindow !== window {
+                detach()
+                window.addGestureRecognizer(recognizer)
+                attachedWindow = window
+            }
+        }
+
+        func detach() {
+            if let win = attachedWindow {
+                win.removeGestureRecognizer(recognizer)
+            } else {
+                recognizer.view?.removeGestureRecognizer(recognizer)
+            }
+            attachedWindow = nil
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+    }
+
+    final class HostPassthroughView: UIView {
+        weak var coordinator: Coordinator?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let window {
+                coordinator?.attach(to: window)
+            } else {
+                coordinator?.detach()
+            }
+        }
+
+        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+            nil
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIView(context: Context) -> HostPassthroughView {
+        let v = HostPassthroughView()
+        v.backgroundColor = .clear
+        v.isUserInteractionEnabled = false
+        v.coordinator = context.coordinator
+        context.coordinator.recognizer.dropletGlobalFrame = dropletGlobalFrame
+        context.coordinator.recognizer.onOutsideTap = onOutsideTap
+        context.coordinator.recognizer.onScrollDrag = onScrollDrag
+        return v
+    }
+
+    func updateUIView(_ uiView: HostPassthroughView, context: Context) {
+        uiView.coordinator = context.coordinator
+        context.coordinator.recognizer.dropletGlobalFrame = dropletGlobalFrame
+        context.coordinator.recognizer.onOutsideTap = onOutsideTap
+        context.coordinator.recognizer.onScrollDrag = onScrollDrag
+        if let win = uiView.window {
+            context.coordinator.attach(to: win)
+        }
+    }
+
+    static func dismantleUIView(_ uiView: HostPassthroughView, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+}
+
+/// Pure layer-transform droplet materialization anchored directly to the tapped Tajwid glyph (zero `.blur()` offscreen pass so `UIGlassEffect` refracts the live Mushaf at 120fps).
+private struct TajwidNativeDropletTransition: Transition {
+    let fromBelow: Bool
+    let anchorUnitX: CGFloat
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        let isIdentity = phase.isIdentity
+        let yOffset: CGFloat = fromBelow ? -14 : 14
+        content
+            .scaleEffect(
+                x: isIdentity ? 1.0 : 0.24,
+                y: isIdentity ? 1.0 : 0.28,
+                anchor: UnitPoint(x: anchorUnitX, y: fromBelow ? 0.0 : 1.0)
+            )
+            .offset(y: isIdentity ? 0 : yOffset)
+            .opacity(isIdentity ? 1.0 : 0.0)
+    }
+}
 
 struct TajwidCalloutBubble: View {
     @EnvironmentObject private var store: QuranStore
@@ -3412,196 +3589,328 @@ struct TajwidCalloutBubble: View {
 
     let info: TajwidTapInfo
     let onOpenGuide: () -> Void
-    let onOpenVerse: () -> Void
+    var shouldDismissOnOutsideTap: () -> Bool = { true }
     let onDismiss: () -> Void
+
+    @State private var liveDropletGlobalFrame: CGRect = .zero
+    @State private var dropletHopPulse: CGFloat = 0
+    @State private var isDropletPinchedOff: Bool = false
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    private var dropletGlideSpring: Animation {
+        .interpolatingSpring(mass: 0.36, stiffness: 285, damping: 19.0)
+    }
+
+    @ViewBuilder
+    private func dropletClusterGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 7.5) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
     }
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
         let isDark = isDarkResolved
-        let ruleColor = info.rule.color(isDark: isDark)
-        let bubbleW: CGFloat = 310
+        let rawRuleColor = info.rule.color(isDark: isDark)
+        let effectiveRuleColor: Color = (info.rule == .silentLetter)
+            ? t.primaryInk.opacity(isDark ? 0.80 : 0.72)
+            : rawRuleColor
 
         GeometryReader { geo in
-            let screenW = geo.size.width
-            let screenH = geo.size.height
-            let minTop = QuranDeviceMetrics.topSafeInset + 58
-            let showBelow = info.anchorGlobal.y < (minTop + 190)
-            let clampedX = min(max(bubbleW * 0.5 + 16, info.anchorGlobal.x), screenW - bubbleW * 0.5 - 16)
-            let targetY: CGFloat = showBelow
-                ? min(screenH - 148, info.anchorGlobal.y + 114)
-                : max(minTop + 100, info.anchorGlobal.y - 118)
-            let morphAnchor: UnitPoint = showBelow ? .top : .bottom
+            let globalOrigin = geo.frame(in: .global).origin
+            let screenW = max(280, geo.size.width)
+            let screenH = max(400, geo.size.height)
+            let dropletW: CGFloat = min(236, screenW - 36)
+            let minTop = QuranDeviceMetrics.topSafeInset + 56
 
-            ZStack {
-                Button(action: onDismiss) {
-                    Color.black
-                        .opacity(isDark ? 0.18 : 0.06)
-                        .ignoresSafeArea()
-                        .contentShape(Rectangle())
+            let localAnchorX = info.anchorGlobal.x - globalOrigin.x
+            let localWordTopY: CGFloat = {
+                if let rect = info.anchorRectGlobal {
+                    return rect.minY - globalOrigin.y
                 }
-                .buttonStyle(.plain)
+                return (info.anchorGlobal.y - globalOrigin.y) - 18
+            }()
+            let localWordBottomY: CGFloat = {
+                if let rect = info.anchorRectGlobal {
+                    return rect.maxY - globalOrigin.y
+                }
+                return (info.anchorGlobal.y - globalOrigin.y) + 18
+            }()
 
-                bubbleCard(ruleColor: ruleColor, tokens: t, lang: lang, isDark: isDark)
-                    .frame(width: bubbleW)
-                    .position(x: clampedX, y: targetY)
-                    .animation(QuranLiquidSpring.islandMorph, value: info)
-                    .transition(
-                        .asymmetric(
-                            insertion: AnyTransition(.blurReplace)
-                                .combined(with: .scale(scale: 0.80, anchor: morphAnchor)),
-                            removal: AnyTransition(.blurReplace)
-                                .combined(with: .scale(scale: 0.84, anchor: morphAnchor))
-                        )
+            // Flip smoothly below the tapped word only when too close to the floating top bar
+            let showBelow = localWordTopY < (minTop + 124)
+            let clampedCenterX = min(max(dropletW * 0.5 + 16, localAnchorX), screenW - dropletW * 0.5 - 16)
+            let leftX = clampedCenterX - dropletW * 0.5
+
+            // Satellite dewdrop aligns horizontally with the exact tapped Arabic glyph (within the capsule's straight body span)
+            let maxDewShift = max(12, dropletW * 0.5 - 38)
+            let dewOffsetX = min(maxDewShift, max(-maxDewShift, localAnchorX - clampedCenterX))
+            let anchorUnitX = min(0.86, max(0.14, 0.5 + dewOffsetX / dropletW))
+
+            let bottomAnchorY = min(screenH - 84, max(minTop + 116, localWordTopY - 5))
+            let topAnchorY = max(minTop + 8, min(screenH - 142, localWordBottomY + 6))
+
+            ZStack(alignment: .topLeading) {
+                TajwidDropletOutsideTouchMonitor(
+                    dropletGlobalFrame: liveDropletGlobalFrame,
+                    onOutsideTap: {
+                        if shouldDismissOnOutsideTap() {
+                            onDismiss()
+                        }
+                    },
+                    onScrollDrag: {
+                        onDismiss()
+                    }
+                )
+                .frame(width: 1, height: 1)
+                .allowsHitTesting(false)
+
+                if showBelow {
+                    dropletCluster(
+                        dropletW: dropletW,
+                        dewOffsetX: dewOffsetX,
+                        showBelow: true,
+                        ruleColor: effectiveRuleColor,
+                        tokens: t,
+                        lang: lang,
+                        isDark: isDark
                     )
+                    .transition(TajwidNativeDropletTransition(fromBelow: true, anchorUnitX: anchorUnitX))
+                    .offset(x: leftX, y: topAnchorY)
+                    .animation(dropletGlideSpring, value: clampedCenterX)
+                    .animation(dropletGlideSpring, value: topAnchorY)
+                    .animation(dropletGlideSpring, value: dewOffsetX)
+                } else {
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        dropletCluster(
+                            dropletW: dropletW,
+                            dewOffsetX: dewOffsetX,
+                            showBelow: false,
+                            ruleColor: effectiveRuleColor,
+                            tokens: t,
+                            lang: lang,
+                            isDark: isDark
+                        )
+                        .transition(TajwidNativeDropletTransition(fromBelow: false, anchorUnitX: anchorUnitX))
+                    }
+                    .frame(width: dropletW, height: bottomAnchorY, alignment: .bottom)
+                    .offset(x: leftX, y: 0)
+                    .animation(dropletGlideSpring, value: clampedCenterX)
+                    .animation(dropletGlideSpring, value: bottomAnchorY)
+                    .animation(dropletGlideSpring, value: dewOffsetX)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .ignoresSafeArea()
+        .onPreferenceChange(TajwidDropletFramePreferenceKey.self) { nextRect in
+            if nextRect != .zero {
+                liveDropletGlobalFrame = nextRect
+            }
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.72)) {
+                isDropletPinchedOff = true
+            }
+        }
+        .onChange(of: info.id) { _, _ in
+            withAnimation(.interpolatingSpring(mass: 0.28, stiffness: 360, damping: 12.0)) {
+                dropletHopPulse = 1.0
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
+                withAnimation(.interpolatingSpring(mass: 0.34, stiffness: 290, damping: 15.0)) {
+                    dropletHopPulse = 0.0
+                }
+            }
+        }
     }
 
-    private func bubbleCard(ruleColor: Color, tokens t: QuranThemeTokens, lang: AppLanguage, isDark: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+    @ViewBuilder
+    private func dropletCluster(
+        dropletW: CGFloat,
+        dewOffsetX: CGFloat,
+        showBelow: Bool,
+        ruleColor: Color,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage,
+        isDark: Bool
+    ) -> some View {
+        // Animates from -8pt (fused inside the dewdrop) -> 8.5pt (> 7.5pt container threshold) so Apple's UIGlassContainerEffect
+        // physically stretches a liquid glass neck and pinches off into two crisp crystal droplets!
+        let liveDropletGap: CGFloat = (isDropletPinchedOff ? 8.5 : -8.0) - dropletHopPulse * 3.2
+        let launchOffsetY: CGFloat = isDropletPinchedOff ? 0 : (showBelow ? -10 : 10)
+
+        dropletClusterGlassContainer {
+            VStack(spacing: liveDropletGap) {
+                if showBelow {
+                    satelliteDewdrop(offsetX: dewOffsetX)
+                    mainBubbleDroplet(
+                        dropletW: dropletW,
+                        ruleColor: ruleColor,
+                        tokens: t,
+                        lang: lang,
+                        isDark: isDark
+                    )
+                    .offset(y: launchOffsetY)
+                } else {
+                    mainBubbleDroplet(
+                        dropletW: dropletW,
+                        ruleColor: ruleColor,
+                        tokens: t,
+                        lang: lang,
+                        isDark: isDark
+                    )
+                    .offset(y: launchOffsetY)
+                    satelliteDewdrop(offsetX: dewOffsetX)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func satelliteDewdrop(offsetX: CGFloat) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            Circle()
+                .fill(Color.clear)
+                .frame(width: 8.5, height: 8.5)
+                .glassEffect(.regular, in: .circle)
+                .glassEffectTransition(.materialize)
+                .offset(x: offsetX)
+                .allowsHitTesting(false)
+        } else {
+            Circle()
+                .fill(.ultraThinMaterial)
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.6))
+                .shadow(color: Color.black.opacity(0.08), radius: 3, x: 0, y: 1.5)
+                .frame(width: 8.5, height: 8.5)
+                .offset(x: offsetX)
+                .allowsHitTesting(false)
+        }
+        #else
+        Circle()
+            .fill(.ultraThinMaterial)
+            .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.6))
+            .shadow(color: Color.black.opacity(0.08), radius: 3, x: 0, y: 1.5)
+            .frame(width: 8.5, height: 8.5)
+            .offset(x: offsetX)
+            .allowsHitTesting(false)
+        #endif
+    }
+
+    @ViewBuilder
+    private func mainBubbleDroplet(
+        dropletW: CGFloat,
+        ruleColor: Color,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage,
+        isDark: Bool
+    ) -> some View {
         let displaySnippet = info.snippet.isEmpty ? info.rule.sampleArabic : info.snippet
 
-        return VStack(alignment: .leading, spacing: 11) {
-            // 1. Clean Tinted Rule Pill + Duration Pill + Close Orb (Zero Dots!)
-            HStack(spacing: 7) {
-                Text(info.rule.title(for: lang))
-                    .id("tajwid-title-\(info.rule.rawValue)")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(ruleColor)
-                    .lineLimit(1)
-                    .padding(.horizontal, 10.5)
-                    .frame(height: 26)
-                    .background(ruleColor.opacity(isDark ? 0.20 : 0.13), in: Capsule(style: .continuous))
-                    .transition(.blurReplace)
+        let interior = Button(action: onOpenGuide) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 3.5) {
+                            Text(info.rule.title(for: lang))
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundStyle(ruleColor)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.84)
+                                .contentTransition(.interpolate)
 
-                Text(info.rule.harakat(for: lang))
-                    .id("tajwid-harakat-\(info.rule.rawValue)")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(t.primaryInk.opacity(0.82))
-                    .padding(.horizontal, 8.5)
-                    .frame(height: 24)
-                    .background(t.insetSurface.opacity(0.85), in: Capsule(style: .continuous))
-                    .transition(.blurReplace)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .foregroundStyle(ruleColor.opacity(0.65))
+                        }
 
-                Spacer(minLength: 4)
+                        Text(info.rule.harakat(for: lang))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(1)
+                            .contentTransition(.interpolate)
+                    }
 
-                Button(action: onDismiss) {
-                    QuranRoundedIcon(glyph: .closeCross, size: 10.5, strokeWidth: 2.0)
-                        .foregroundStyle(t.secondaryInk)
-                        .frame(width: 27, height: 27)
-                        .background(t.insetSurface.opacity(0.85), in: Circle())
-                }
-                .quranLiquidPress()
-            }
+                    Spacer(minLength: 6)
 
-            // 2. Spacious Calligraphic Arabic Snippet Showcase
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(info.rule.arabicName)
-                        .font(store.arabicFontChoice.swiftUIFont(size: 15.5))
-                        .foregroundStyle(t.secondaryInk)
-                        .environment(\.layoutDirection, .rightToLeft)
-                    Text(info.rule.practiceKeyLetters(for: lang))
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(t.secondaryInk.opacity(0.86))
+                    Text(displaySnippet)
+                        .font(store.arabicFontChoice.swiftUIFont(size: 24))
+                        .foregroundStyle(
+                            info.rule == .silentLetter
+                                ? t.primaryInk.opacity(isDark ? 0.56 : 0.48)
+                                : ruleColor
+                        )
                         .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                        .environment(\.layoutDirection, .rightToLeft)
+                        .contentTransition(.interpolate)
                 }
 
-                Spacer(minLength: 6)
-
-                Text(displaySnippet)
-                    .id("tajwid-snip-\(displaySnippet)-\(info.rule.rawValue)")
-                    .font(store.arabicFontChoice.swiftUIFont(size: 27))
-                    .foregroundStyle(ruleColor)
-                    .environment(\.layoutDirection, .rightToLeft)
-                    .transition(.blurReplace)
+                Text(info.rule.dropletExplanation(for: lang))
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundStyle(t.primaryInk.opacity(isDark ? 0.90 : 0.86))
+                    .lineSpacing(2.0)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.interpolate)
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 8)
-            .background(
-                ruleColor.opacity(isDark ? 0.13 : 0.08),
-                in: RoundedRectangle(cornerRadius: 15, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .strokeBorder(ruleColor.opacity(0.24), lineWidth: 0.75)
-            )
-
-            // 3. Comfortable Editorial Explanation Paragraph
-            Text(info.rule.explanation(for: lang))
-                .id("tajwid-desc-\(info.rule.rawValue)")
-                .font(.system(size: 13))
-                .foregroundStyle(t.primaryInk.opacity(0.92))
-                .lineSpacing(4.0)
-                .fixedSize(horizontal: false, vertical: true)
-                .transition(.blurReplace)
-
-            // 4. Native Liquid Glass Quick Action Capsules
-            HStack(spacing: 8) {
-                Button(action: onOpenGuide) {
-                    Text(L.allRulesLabel(lang))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(t.accent)
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .quranGlassCapsule(interactive: true)
-                }
-                .buttonStyle(.plain)
-
-                Button(action: onOpenVerse) {
-                    Text("\(L.verse(lang)) \(info.surahNumber):\(info.ayahNumber)")
-                        .font(.system(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.primaryInk)
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .quranGlassCapsule(interactive: true)
-                }
-                .buttonStyle(.plain)
-
-                Spacer(minLength: 0)
-            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14.5)
+            .frame(width: dropletW, alignment: .leading)
+            .contentShape(Capsule(style: .continuous))
         }
-        .padding(16)
-        .background {
-            ZStack {
-                shape.fill(t.elevatedSurface.opacity(isDark ? 0.42 : 0.54))
-                Color.clear.contentShape(shape).onTapGesture {}
+        .buttonStyle(.plain)
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: TajwidDropletFramePreferenceKey.self,
+                    value: proxy.frame(in: .global)
+                )
             }
-        }
-        .clipShape(shape)
-        .quranGlassCard(cornerRadius: 24)
-        .overlay(
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: [
-                        ruleColor.opacity(isDark ? 0.48 : 0.36),
-                        Color.white.opacity(isDark ? 0.16 : 0.55),
-                        t.hairline
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 1.0
-            )
         )
-        .shadow(color: Color.black.opacity(isDark ? 0.38 : 0.14), radius: 22, x: 0, y: 10)
-    }
-}
+        .scaleEffect(
+            x: 1.0 + dropletHopPulse * 0.036,
+            y: 1.0 - dropletHopPulse * 0.030
+        )
 
-private struct TrianglePointerShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
-        p.closeSubpath()
-        return p
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            interior
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectTransition(.materialize)
+        } else {
+            interior
+                .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
+                )
+                .shadow(color: Color.black.opacity(isDark ? 0.28 : 0.10), radius: 14, x: 0, y: 6)
+        }
+        #else
+        interior
+            .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(isDark ? 0.28 : 0.10), radius: 14, x: 0, y: 6)
+        #endif
     }
 }
 

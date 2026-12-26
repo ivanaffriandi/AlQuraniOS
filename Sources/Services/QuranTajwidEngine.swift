@@ -302,6 +302,177 @@ enum TajwidRule: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Concise 1–2 line reading cue calibrated specifically for the floating Liquid Glass Bubble Droplet.
+    func dropletExplanation(for lang: AppLanguage) -> String {
+        switch self {
+        case .ghunnah:
+            return L.m(
+                lang,
+                en: "Nun or Mim with shaddah — hold a soft nasal hum for 2 counts.",
+                id: "Nun atau Mim bertasydid, tahan dengung halus 2 harakat.",
+                nl: "Nun of Mim met shaddah — houd 2 tellen zachte neusklank aan.",
+                fr: "Noun ou Mim avec chadda — maintenez un doux nasillement 2 temps.",
+                de: "Nun oder Mim mit Schadda — 2 Zählzeiten sanft nasal halten.",
+                zh: "带叠音的努恩或米姆，保持柔和鼻音 2 拍。",
+                ja: "シャッダ付きのヌーン／ミーム。柔らかい鼻音を2拍保ちます。"
+            )
+        case .idghamBighunnah:
+            return L.m(
+                lang,
+                en: "Merge smoothly into ي ن م و with a 2-count nasal hum.",
+                id: "Leburkan bunyi ke huruf ي ن م و sambil berdengung 2 harakat.",
+                nl: "Smelt vloeiend samen met ي ن م و met 2 tellen neusklank.",
+                fr: "Fusionnez dans ي ن م و avec un nasillement de 2 temps.",
+                de: "Sanft mit 2 Zählzeiten Nasalton in ي ن م و verschmelzen.",
+                zh: "柔和并入字母 ي ن م و，保持 2 拍鼻音。",
+                ja: "2拍の鼻音を伴い ي ن م و へ滑らかに同化させます。"
+            )
+        case .idghamBilaghunnah:
+            return L.m(
+                lang,
+                en: "Merge completely into ل or ر without any nasal hum.",
+                id: "Leburkan penuh ke huruf ل atau ر tanpa suara dengung.",
+                nl: "Smelt volledig samen met ل of ر zonder neusklank.",
+                fr: "Fusionnez complètement dans ل ou ر sans nasillement.",
+                de: "Vollständig ohne Nasalton mit ل oder ر verbinden.",
+                zh: "完全并入 ل 或 ر，不带鼻音。",
+                ja: "鼻音なしで ل または ر へ完全に同化させます。"
+            )
+        case .idghamMimi:
+            return L.m(
+                lang,
+                en: "Mim sukun meeting م — merge with a 2-count nasal hum.",
+                id: "Mim sukun bertemu م, leburkan jadi satu dengung 2 harakat.",
+                nl: "Mim sukun vóór م — smelt samen met 2 tellen neusklank.",
+                fr: "Mim soukoun devant م — fusionnez avec nasillement 2 temps.",
+                de: "Mim Sukun vor م — mit 2 Zählzeiten Nasalton verschmelzen.",
+                zh: "静符米姆遇 م，合并并保持 2 拍鼻音。",
+                ja: "ミーム・スクーンが م に続く際、2拍の鼻音で同化させます。"
+            )
+        case .ikhfaHaqiqi:
+            return L.m(
+                lang,
+                en: "Softly conceal Nun sukun or tanwin with a 2-count nasal.",
+                id: "Samarkan bunyi Nun sukun atau tanwin berdengung 2 harakat.",
+                nl: "Verberg Nun sukun of tanwin zachtjes met 2 tellen neusklank.",
+                fr: "Voilez doucement Noun soukoun ou tanwin sur 2 temps.",
+                de: "Nun Sukun oder Tanwin sanft mit 2 Zählzeiten Nasalton verbergen.",
+                zh: "轻柔隐读静符努恩或双音符，保持 2 拍鼻音。",
+                ja: "ヌーン・スクーン／タンウィーンを2拍の鼻音で柔らかく隠します。"
+            )
+        case .ikhfaSyafawi:
+            return L.m(
+                lang,
+                en: "Mim sukun before ب — conceal gently at the lips for 2 counts.",
+                id: "Mim sukun bertemu ب, samarkan lembut di bibir 2 harakat.",
+                nl: "Mim sukun vóór ب — sluit lippen licht met 2 tellen neusklank.",
+                fr: "Mim soukoun devant ب — voilez légèrement aux lèvres 2 temps.",
+                de: "Mim Sukun vor ب — locker an den Lippen 2 Zählzeiten nasalieren.",
+                zh: "静符米姆遇 ب，双唇轻合保持柔和鼻音 2 拍。",
+                ja: "ミーム・スクーンが ب の前に来る際、唇を軽く合わせ2拍響かせます。"
+            )
+        case .iqlab:
+            return L.m(
+                lang,
+                en: "Convert Nun sukun or tanwin before ب into a soft M for 2 counts.",
+                id: "Ubah Nun sukun atau tanwin sebelum ب menjadi Mim ringan 2 harakat.",
+                nl: "Verander Nun sukun of tanwin vóór ب in een zachte M (2 tellen).",
+                fr: "Transformez Noun soukoun ou tanwin devant ب en M doux 2 temps.",
+                de: "Nun Sukun oder Tanwin vor ب in ein sanftes M (2 Zählzeiten) wandeln.",
+                zh: "静符努恩或双音符遇 ب 转为轻柔 M 音 2 拍。",
+                ja: "ب の前のヌーン／タンウィーンを軽いM音に換えて2拍保ちます。"
+            )
+        case .qalqalah:
+            return L.m(
+                lang,
+                en: "Release sukun on ق ط ب ج د with a crisp, light echo bounce.",
+                id: "Pantulkan huruf sukun ق ط ب ج د dengan ringan dan jelas.",
+                nl: "Laat sukun op ق ط ب ج د los met een heldere terugslag.",
+                fr: "Prononcez ق ط ب ج د soukoun avec un léger rebond net.",
+                de: "Sukun auf ق ط ب ج د mit klarem, leichtem Nachhall lösen.",
+                zh: "带静符的 ق ط ب ج د 发音清晰轻弹回响。",
+                ja: "スクーン付きの ق ط ب ج د を軽やかな反響音で発音します。"
+            )
+        case .madThabii:
+            return L.m(
+                lang,
+                en: "Lengthen the long vowel naturally for 2 counts.",
+                id: "Panjangkan bacaan huruf mad secara alami 2 harakat.",
+                nl: "Verleng de lange klinker natuurlijk gedurende 2 tellen.",
+                fr: "Allongez naturellement la voyelle longue de 2 temps.",
+                de: "Langvokal natürlich über 2 Zählzeiten dehnen.",
+                zh: "将长音自然延长 2 拍。",
+                ja: "長母音を自然に2拍伸ばします。"
+            )
+        case .madWajib:
+            return L.m(
+                lang,
+                en: "Mad before hamzah (ء) in the same word — hold 4–5 counts.",
+                id: "Mad bertemu hamzah (ء) dalam satu kata, panjangkan 4–5 harakat.",
+                nl: "Mad vóór hamzah (ء) in hetzelfde woord — verleng 4–5 tellen.",
+                fr: "Mad suivi de hamza (ء) dans le même mot — 4 à 5 temps.",
+                de: "Mad vor Hamza (ء) im selben Wort — 4–5 Zählzeiten dehnen.",
+                zh: "同词内长音后接海姆宰（ء），延长 4–5 拍。",
+                ja: "同一語内でハムザ（ء）が続く長音。4〜5拍伸ばします。"
+            )
+        case .madJaiz:
+            return L.m(
+                lang,
+                en: "Mad meeting hamzah at the next word — lengthen 4–5 counts.",
+                id: "Mad di akhir kata bertemu hamzah berikutnya, panjangkan 4–5 harakat.",
+                nl: "Mad gevolgd door hamzah in het volgende woord — 4–5 tellen.",
+                fr: "Mad suivi d’une hamza au mot suivant — allongez 4 à 5 temps.",
+                de: "Mad am Wortende vor Hamza — über 4–5 Zählzeiten dehnen.",
+                zh: "词尾长音接下一词词首海姆宰，延长 4–5 拍。",
+                ja: "次の語頭のハムザに続く長音。4〜5拍伸ばします。"
+            )
+        case .madLazim:
+            return L.m(
+                lang,
+                en: "Mad before shaddah or permanent sukun — hold a full 6 counts.",
+                id: "Mad bertemu tasydid atau sukun asli, tahan penuh 6 harakat.",
+                nl: "Mad vóór vaste shaddah of sukun — houd volle 6 tellen aan.",
+                fr: "Mad devant chadda ou soukoun fixe — maintenez 6 temps.",
+                de: "Mad vor fester Schadda oder Sukun — volle 6 Zählzeiten halten.",
+                zh: "长音后接叠音或原静符，饱满延长 6 拍。",
+                ja: "シャッダまたは本来のスクーンが続く長音。6拍伸ばします。"
+            )
+        case .madShilah:
+            return L.m(
+                lang,
+                en: "Lengthen pronoun Ha (ـهُۥ / ـهِۦ) for 2 counts when continuing.",
+                id: "Panjangkan Ha dhamir (ـهُۥ / ـهِۦ) 2 harakat saat dibaca sambung.",
+                nl: "Verleng voornaamwoord Ha (ـهُۥ / ـهِۦ) 2 tellen bij doorlezen.",
+                fr: "Allongez le pronom Ha (ـهُۥ / ـهِۦ) de 2 temps en liaison.",
+                de: "Pronomen Ha (ـهُۥ / ـهِۦ) beim Weiterlesen 2 Zählzeiten dehnen.",
+                zh: "代词哈（ـهُۥ / ـهِۦ）连读时平滑延长 2 拍。",
+                ja: "代名詞ハー（ـهُۥ / ـهِۦ）を続けて読む際に2拍伸ばします。"
+            )
+        case .tafkhim:
+            return L.m(
+                lang,
+                en: "Pronounce with a full, heavy elevated-tongue resonance.",
+                id: "Ucapkan dengan suara tebal memenuhi rongga mulut.",
+                nl: "Spreek uit met een volle, zware klank.",
+                fr: "Prononcez avec une résonance pleine et emphatique.",
+                de: "Mit vollem, kräftigem Klang aussprechen.",
+                zh: "以满口浑厚的重音读出。",
+                ja: "口全体に響く重厚な音で発音します。"
+            )
+        case .silentLetter:
+            return L.m(
+                lang,
+                en: "Silent letter or connecting wasl — skip when reading through.",
+                id: "Huruf diam atau hamzah washal, dilewati saat membaca sambung.",
+                nl: "Stille letter of wasl — sla over bij doorlezen.",
+                fr: "Lettre muette ou wasl — non prononcée en liaison.",
+                de: "Stummer Buchstabe oder Wasl — beim Weiterlesen überspringen.",
+                zh: "不发音字母或连读海姆宰，连读时略过。",
+                ja: "無音文字またはワスル。続けて読む際は発音しません。"
+            )
+        }
+    }
+
     var sampleArabic: String {
         switch self {
         case .ghunnah: return "إِنَّ"
@@ -433,6 +604,7 @@ struct TajwidTapInfo: Identifiable, Equatable, Sendable {
     let surahNumber: Int
     let ayahNumber: Int
     let anchorGlobal: CGPoint
+    var anchorRectGlobal: CGRect? = nil
 }
 
 // MARK: - Accurate Tanzil-Uthmani Tajwid Scanner (UnicodeScalar-Safe!)
