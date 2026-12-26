@@ -26,6 +26,17 @@ struct QuranOccasionCalligraphyView: View {
         cache[occasion]?.aspect ?? 2.2
     }
 
+    static func normalizedGlyph(for occasion: IslamicSpecialOccasion) -> (aspect: CGFloat, path: CGPath) {
+        guard let entry = cache[occasion] else {
+            return (2.2, CGMutablePath())
+        }
+        let combined = CGMutablePath()
+        for sub in entry.paths {
+            combined.addPath(sub)
+        }
+        return (entry.aspect, combined)
+    }
+
     var body: some View {
         let entry = Self.cache[occasion]
         Canvas { ctx, size in
@@ -112,6 +123,7 @@ enum QuranMushafOrnamentKind: String, CaseIterable, Sendable {
     case embracingBracketLeft
     case embracingBracketRight
     case bulaqChrysanthemum
+    case bulaqLotusCartouche
     case eidMubarakThuluth
 }
 
@@ -126,16 +138,16 @@ struct QuranSpecialTazhibPalette: Sendable {
         case .ramadan:
             return isDark
                 ? QuranSpecialTazhibPalette(
-                    goldHighlight: Color(red: 1.00, green: 0.95, blue: 0.76),
-                    goldMid: Color(red: 0.91, green: 0.68, blue: 0.26),
+                    goldHighlight: Color(red: 1.00, green: 0.96, blue: 0.80),
+                    goldMid: Color(red: 0.93, green: 0.70, blue: 0.28),
                     goldRich: Color(red: 0.99, green: 0.89, blue: 0.59),
-                    auraGlow: Color(red: 0.96, green: 0.74, blue: 0.29)
+                    auraGlow: Color(red: 0.98, green: 0.78, blue: 0.34)
                 )
                 : QuranSpecialTazhibPalette(
-                    goldHighlight: Color(red: 0.79, green: 0.55, blue: 0.13),
+                    goldHighlight: Color(red: 0.80, green: 0.55, blue: 0.13),
                     goldMid: Color(red: 0.61, green: 0.39, blue: 0.06),
                     goldRich: Color(red: 0.73, green: 0.49, blue: 0.10),
-                    auraGlow: Color(red: 0.86, green: 0.64, blue: 0.20)
+                    auraGlow: Color(red: 0.94, green: 0.72, blue: 0.24)
                 )
         case .jumuah:
             return isDark
@@ -143,27 +155,28 @@ struct QuranSpecialTazhibPalette: Sendable {
                     goldHighlight: Color(red: 0.98, green: 0.95, blue: 0.77),
                     goldMid: Color(red: 0.87, green: 0.68, blue: 0.28),
                     goldRich: Color(red: 0.92, green: 0.94, blue: 0.76),
-                    auraGlow: Color(red: 0.88, green: 0.73, blue: 0.32)
+                    auraGlow: Color(red: 0.88, green: 0.74, blue: 0.33)
                 )
                 : QuranSpecialTazhibPalette(
                     goldHighlight: Color(red: 0.76, green: 0.55, blue: 0.14),
                     goldMid: Color(red: 0.57, green: 0.40, blue: 0.07),
-                    goldRich: Color(red: 0.70, green: 0.50, blue: 0.12),
-                    auraGlow: Color(red: 0.82, green: 0.65, blue: 0.24)
+                    goldRich: Color(red: 0.10, green: 0.44, blue: 0.30),
+                    auraGlow: Color(red: 0.84, green: 0.67, blue: 0.24)
                 )
         case .eid:
+            // Imperial Alhambra Burgundy-Ruby & Champagne Rose-Gold
             return isDark
                 ? QuranSpecialTazhibPalette(
-                    goldHighlight: Color(red: 1.00, green: 0.96, blue: 0.82),
-                    goldMid: Color(red: 0.90, green: 0.72, blue: 0.33),
-                    goldRich: Color(red: 0.88, green: 0.95, blue: 0.90),
-                    auraGlow: Color(red: 0.93, green: 0.78, blue: 0.39)
+                    goldHighlight: Color(red: 1.00, green: 0.95, blue: 0.84),
+                    goldMid: Color(red: 0.93, green: 0.72, blue: 0.42),
+                    goldRich: Color(red: 0.96, green: 0.80, blue: 0.66),
+                    auraGlow: Color(red: 0.95, green: 0.72, blue: 0.44)
                 )
                 : QuranSpecialTazhibPalette(
-                    goldHighlight: Color(red: 0.78, green: 0.58, blue: 0.16),
-                    goldMid: Color(red: 0.60, green: 0.42, blue: 0.09),
-                    goldRich: Color(red: 0.72, green: 0.52, blue: 0.14),
-                    auraGlow: Color(red: 0.85, green: 0.68, blue: 0.27)
+                    goldHighlight: Color(red: 0.74, green: 0.46, blue: 0.14),
+                    goldMid: Color(red: 0.54, green: 0.13, blue: 0.26),
+                    goldRich: Color(red: 0.72, green: 0.44, blue: 0.15),
+                    auraGlow: Color(red: 0.84, green: 0.52, blue: 0.32)
                 )
         default:
             return QuranSpecialTazhibPalette(
@@ -202,6 +215,13 @@ struct QuranMushafIlluminationView: View {
 
     static func aspectRatio(for kind: QuranMushafOrnamentKind) -> CGFloat {
         cache[kind]?.aspect ?? 1.0
+    }
+
+    static func normalizedGlyph(for kind: QuranMushafOrnamentKind) -> (aspect: CGFloat, path: CGPath) {
+        guard let entry = cache[kind] else {
+            return (1.0, CGMutablePath())
+        }
+        return (entry.aspect, entry.combinedPath)
     }
 
     private static func rgbaHex(_ c: UIColor) -> UInt32 {
@@ -323,19 +343,642 @@ struct QuranMushafIlluminationView: View {
             return (0.4813, "M1.0000,0.4986 Q1.0000,0.5263,0.8913,0.5436 Q0.8935,0.5619,0.8815,0.5870 Q0.8674,0.6173,0.8424,0.6173 Q0.8076,0.6084,0.7391,0.5812 L0.7326,0.5786 Q0.6728,0.5546,0.6109,0.5546 Q0.6109,0.5802,0.6772,0.6173 Q0.7478,0.6571,0.7511,0.6602 Q0.7511,0.6738,0.6674,0.6812 Q0.5968,0.6874,0.5522,0.6848 Q0.3794,0.9087,0.0424,0.9956 Q0.0164,1.0024,0.0044,0.9987 Q0.0011,0.9971,0.0001,0.9951 Q-0.0010,0.9893,0.0185,0.9799 Q0.1272,0.9276,0.2272,0.8402 Q0.3337,0.7476,0.3500,0.6817 Q0.2500,0.6744,0.2500,0.6581 Q0.2500,0.6602,0.3250,0.6186 Q0.4000,0.5771,0.3924,0.5509 Q0.3359,0.5509,0.2500,0.5865 Q0.1761,0.6173,0.1696,0.6173 Q0.1457,0.6173,0.1316,0.5870 Q0.1207,0.5629,0.1229,0.5436 Q0.0142,0.5268,0.0142,0.4986 Q0.0142,0.4724,0.1229,0.4546 Q0.1229,0.4316,0.1370,0.4076 Q0.1533,0.3788,0.1783,0.3788 Q0.1957,0.3845,0.2631,0.4138 Q0.3370,0.4463,0.4011,0.4463 Q0.4066,0.4196,0.3392,0.3840 L0.2566,0.3401 Q0.2566,0.3223,0.3500,0.3176 Q0.3337,0.2496,0.2294,0.1596 Q0.1327,0.0764,0.0207,0.0230 Q-0.0065,0.0100,0.0044,0.0047 Q0.0120,-0.0042,0.0424,0.0037 Q0.3903,0.0937,0.5609,0.3155 Q0.7554,0.3223,0.7554,0.3443 Q0.7554,0.3484,0.6794,0.3861 Q0.6109,0.4201,0.6109,0.4463 Q0.6707,0.4463,0.7413,0.4159 Q0.8283,0.3788,0.8348,0.3788 Q0.8609,0.3788,0.8772,0.4076 Q0.8902,0.4311,0.8891,0.4546 Q1.0000,0.4740,1.0000,0.4986 Z|M0.7087,0.3453 Q0.6511,0.3322,0.5370,0.3338 Q0.3848,0.1303,0.1272,0.0497 Q0.3685,0.1931,0.4011,0.3359 Q0.3511,0.3359,0.3076,0.3453 Q0.3739,0.3741,0.4261,0.4117 Q0.4424,0.4232,0.4587,0.4034 Q0.4837,0.3730,0.5076,0.3730 Q0.5348,0.3730,0.5587,0.4034 Q0.5685,0.4164,0.5794,0.4164 Q0.5859,0.4164,0.5924,0.4117 Q0.6435,0.3746,0.7087,0.3453 Z|M0.9467,0.4996 Q0.9217,0.4803,0.8424,0.4677 Q0.8457,0.4327,0.8217,0.4034 Q0.7435,0.4410,0.6837,0.4588 Q0.6718,0.4625,0.6718,0.4656 Q0.6718,0.4709,0.6989,0.4750 Q0.7663,0.4860,0.7663,0.4996 Q0.7663,0.5138,0.6989,0.5232 Q0.6587,0.5321,0.6837,0.5394 Q0.7468,0.5582,0.8217,0.5959 Q0.8467,0.5666,0.8424,0.5321 Q0.9228,0.5169,0.9467,0.4996 Z|M0.6305,0.5007 Q0.6305,0.4750,0.5935,0.4567 Q0.5565,0.4384,0.5033,0.4384 Q0.4500,0.4384,0.4136,0.4567 Q0.3772,0.4750,0.3772,0.5007 Q0.3772,0.5258,0.4142,0.5433 Q0.4511,0.5608,0.5033,0.5608 Q0.5565,0.5608,0.5935,0.5436 Q0.6305,0.5263,0.6305,0.5007 Z|M0.3076,0.5232 Q0.2413,0.5138,0.2413,0.4996 Q0.2413,0.4860,0.3076,0.4750 Q0.3229,0.4724,0.3283,0.4672 Q0.3337,0.4620,0.3229,0.4588 Q0.2522,0.4369,0.1848,0.4034 Q0.1587,0.4311,0.1631,0.4677 Q0.0870,0.4797,0.0587,0.4996 Q0.0848,0.5174,0.1631,0.5321 Q0.1587,0.5682,0.1848,0.5959 Q0.2413,0.5666,0.3229,0.5394 Q0.3305,0.5378,0.3305,0.5347 Q0.3305,0.5279,0.3076,0.5232 Z|M0.7022,0.6529 Q0.6370,0.6236,0.5859,0.5865 Q0.5685,0.5734,0.5522,0.5948 Q0.5283,0.6262,0.5011,0.6262 Q0.4783,0.6262,0.4522,0.5948 Q0.4348,0.5744,0.4185,0.5865 Q0.3653,0.6252,0.3011,0.6529 Q0.3435,0.6623,0.3946,0.6623 Q0.3620,0.8046,0.1207,0.9485 Q0.3783,0.8679,0.5305,0.6644 Q0.6446,0.6660,0.7022,0.6529 Z")
         case .bulaqChrysanthemum:
             return (0.5087, "M0.5205,0.0139 Q0.5205,0.0645,0.5257,0.0775 Q0.5325,0.0958,0.5445,0.1098 Q0.5565,0.1237,0.5788,0.1341 Q0.5873,0.1289,0.5933,0.1263 Q0.5993,0.1237,0.5993,0.1237 Q0.6747,0.0854,0.7517,0.0854 Q0.7842,0.0854,0.8065,0.0923 Q0.8442,0.1054,0.8442,0.1272 Q0.8442,0.1385,0.8305,0.1498 Q0.8082,0.1690,0.7603,0.1690 Q0.7363,0.1690,0.7175,0.1629 Q0.6781,0.1507,0.6781,0.1272 Q0.6832,0.1167,0.6490,0.1289 Q0.5531,0.1699,0.5360,0.2491 Q0.5856,0.2613,0.5753,0.3066 Q0.6130,0.2439,0.7003,0.2674 Q0.7688,0.2848,0.7140,0.3362 Q0.7962,0.2857,0.8596,0.3240 Q0.9075,0.3537,0.8219,0.3902 Q0.9366,0.3589,0.9658,0.4085 Q0.9863,0.4451,0.8801,0.4617 Q1.0000,0.4556,1.0000,0.5000 Q1.0000,0.5453,0.8836,0.5383 Q1.0051,0.5566,0.9572,0.6019 Q0.9212,0.6359,0.8219,0.6089 Q0.9229,0.6507,0.8459,0.6838 Q0.7860,0.7091,0.7140,0.6638 Q0.7757,0.7221,0.6798,0.7369 Q0.6079,0.7474,0.5753,0.6934 Q0.5856,0.7387,0.5360,0.7509 Q0.5531,0.8301,0.6490,0.8711 Q0.6832,0.8833,0.6781,0.8728 Q0.6781,0.8493,0.7175,0.8371 Q0.7363,0.8310,0.7603,0.8310 Q0.8082,0.8310,0.8305,0.8502 Q0.8442,0.8615,0.8442,0.8728 Q0.8442,0.8946,0.8065,0.9077 Q0.7842,0.9146,0.7517,0.9146 Q0.6747,0.9146,0.5993,0.8763 Q0.5993,0.8763,0.5933,0.8737 Q0.5873,0.8711,0.5788,0.8659 Q0.5565,0.8763,0.5445,0.8902 Q0.5325,0.9042,0.5257,0.9225 Q0.5205,0.9355,0.5205,0.9861 Q0.5205,1.0000,0.5000,1.0000 Q0.4777,1.0000,0.4777,0.9861 Q0.4777,0.9608,0.4777,0.9447 Q0.4777,0.9286,0.4743,0.9225 Q0.4623,0.8859,0.4195,0.8659 Q0.4110,0.8711,0.4058,0.8737 Q0.4007,0.8763,0.4007,0.8763 Q0.3253,0.9146,0.2466,0.9146 Q0.2158,0.9146,0.1935,0.9077 Q0.1558,0.8946,0.1558,0.8728 Q0.1558,0.8598,0.1678,0.8502 Q0.1901,0.8310,0.2380,0.8310 Q0.2620,0.8310,0.2808,0.8371 Q0.3202,0.8493,0.3202,0.8728 Q0.3151,0.8841,0.3510,0.8711 Q0.4452,0.8310,0.4623,0.7509 Q0.4144,0.7404,0.4229,0.6960 Q0.4024,0.7317,0.3630,0.7378 Q0.3356,0.7422,0.2997,0.7326 Q0.2774,0.7265,0.2671,0.7169 Q0.2483,0.6977,0.2842,0.6646 Q0.2038,0.7152,0.1387,0.6768 Q0.0856,0.6463,0.1747,0.6106 Q0.0651,0.6402,0.0342,0.5923 Q0.0137,0.5549,0.1199,0.5383 Q0.0000,0.5444,0.0000,0.5000 Q0.0000,0.4556,0.1199,0.4617 Q-0.0034,0.4425,0.0428,0.3972 Q0.0805,0.3632,0.1781,0.3902 Q0.0788,0.3493,0.1541,0.3171 Q0.1729,0.3092,0.1935,0.3084 Q0.2363,0.3066,0.2825,0.3354 Q0.2226,0.2787,0.3185,0.2631 Q0.3921,0.2526,0.4247,0.3066 Q0.4144,0.2605,0.4623,0.2491 Q0.4452,0.1690,0.3510,0.1289 Q0.3151,0.1159,0.3202,0.1272 Q0.3202,0.1507,0.2808,0.1629 Q0.2620,0.1690,0.2380,0.1690 Q0.1901,0.1690,0.1678,0.1498 Q0.1558,0.1402,0.1558,0.1272 Q0.1558,0.1054,0.1935,0.0923 Q0.2158,0.0854,0.2466,0.0854 Q0.3253,0.0854,0.4007,0.1237 Q0.4007,0.1237,0.4058,0.1263 Q0.4110,0.1289,0.4195,0.1341 Q0.4623,0.1141,0.4743,0.0775 Q0.4777,0.0706,0.4777,0.0544 Q0.4777,0.0383,0.4777,0.0139 Q0.4777,0.0000,0.5000,0.0000 Q0.5205,0.0000,0.5205,0.0139 Z|M0.8305,0.6681 Q0.8699,0.6481,0.8065,0.6254 L0.6267,0.5592 Q0.6182,0.5566,0.6147,0.5584 Q0.6113,0.5601,0.6164,0.5645 L0.7449,0.6568 Q0.7911,0.6882,0.8305,0.6681 Z|M0.1216,0.5557 Q0.0479,0.5645,0.0685,0.5915 Q0.0890,0.6185,0.1558,0.5967 L0.3442,0.5366 Q0.3527,0.5331,0.3510,0.5314 Q0.3493,0.5296,0.3390,0.5305 Z|M0.6781,0.2805 Q0.6267,0.2700,0.6096,0.3075 L0.5599,0.4181 Q0.5582,0.4233,0.5616,0.4242 Q0.5668,0.4251,0.5719,0.4207 L0.6901,0.3249 Q0.7312,0.2909,0.6781,0.2805 Z|M0.9315,0.5906 Q0.9521,0.5645,0.8784,0.5557 L0.6610,0.5305 Q0.6507,0.5296,0.6490,0.5314 Q0.6473,0.5331,0.6558,0.5366 L0.8442,0.5967 Q0.9110,0.6176,0.9315,0.5906 Z|M0.1695,0.6681 Q0.2072,0.6873,0.2534,0.6568 L0.3836,0.5645 Q0.3887,0.5601,0.3853,0.5584 Q0.3818,0.5566,0.3733,0.5592 L0.1935,0.6254 Q0.1301,0.6481,0.1695,0.6681 Z|M0.8305,0.3319 Q0.7911,0.3118,0.7466,0.3441 L0.6164,0.4355 Q0.6113,0.4399,0.6147,0.4416 Q0.6182,0.4434,0.6267,0.4408 L0.8082,0.3746 Q0.8682,0.3510,0.8305,0.3319 Z|M0.1695,0.3319 Q0.1318,0.3510,0.1918,0.3746 L0.3733,0.4408 Q0.3818,0.4434,0.3853,0.4416 Q0.3887,0.4399,0.3836,0.4355 L0.2534,0.3441 Q0.2089,0.3118,0.1695,0.3319 Z|M0.1079,0.4782 Q0.0325,0.4713,0.0325,0.5000 Q0.0325,0.5287,0.1079,0.5218 L0.3288,0.5035 Q0.3390,0.5017,0.3390,0.5000 Q0.3390,0.4974,0.3288,0.4965 Z|M0.3887,0.3075 Q0.3716,0.2700,0.3202,0.2805 Q0.2671,0.2909,0.3099,0.3249 L0.4281,0.4207 Q0.4349,0.4251,0.4384,0.4242 Q0.4418,0.4233,0.4401,0.4181 Z|M0.8904,0.5218 Q0.9658,0.5287,0.9658,0.5000 Q0.9658,0.4713,0.8904,0.4782 L0.6712,0.4965 Q0.6610,0.4974,0.6610,0.5000 Q0.6610,0.5017,0.6712,0.5035 Z|M0.4572,0.6986 Q0.4435,0.7369,0.5000,0.7369 Q0.5565,0.7369,0.5428,0.6986 L0.5068,0.5871 Q0.5051,0.5819,0.5000,0.5819 Q0.4966,0.5819,0.4932,0.5871 Z|M0.5428,0.3005 Q0.5548,0.2631,0.5000,0.2631 Q0.4452,0.2631,0.4572,0.3005 L0.4932,0.4129 Q0.4966,0.4181,0.5000,0.4181 Q0.5051,0.4181,0.5068,0.4129 Z|M0.3219,0.7195 Q0.3733,0.7300,0.3904,0.6925 L0.4401,0.5819 Q0.4418,0.5767,0.4384,0.5758 Q0.4349,0.5749,0.4281,0.5793 L0.3116,0.6760 Q0.2705,0.7091,0.3219,0.7195 Z|M0.6096,0.6925 Q0.6267,0.7300,0.6781,0.7195 Q0.7295,0.7091,0.6884,0.6760 L0.5719,0.5793 Q0.5668,0.5749,0.5616,0.5758 Q0.5582,0.5767,0.5599,0.5819 Z|M0.0685,0.4094 Q0.0479,0.4355,0.1216,0.4443 L0.3390,0.4695 Q0.3493,0.4704,0.3510,0.4686 Q0.3527,0.4660,0.3442,0.4634 L0.1541,0.4042 Q0.0890,0.3833,0.0685,0.4094 Z|M0.8784,0.4443 Q0.9521,0.4355,0.9315,0.4094 Q0.9110,0.3833,0.8459,0.4042 L0.6558,0.4634 Q0.6473,0.4660,0.6490,0.4686 Q0.6507,0.4704,0.6610,0.4695 Z|M0.5000,0.7709 Q0.4932,0.7927,0.4795,0.8114 Q0.4658,0.8301,0.4452,0.8476 Q0.4829,0.8659,0.5000,0.8876 Q0.5171,0.8659,0.5548,0.8476 Q0.5154,0.8127,0.5000,0.7709 Z|M0.5000,0.2291 Q0.5154,0.1873,0.5548,0.1524 Q0.5171,0.1341,0.5000,0.1124 Q0.4829,0.1341,0.4452,0.1524 Q0.4658,0.1690,0.4795,0.1882 Q0.4932,0.2073,0.5000,0.2291 Z")
+        case .bulaqLotusCartouche:
+            return (1.1048, "M0.5004,1.0000 Q0.4945,0.9944,0.4450,0.9555 Q0.3955,0.9156,0.3854,0.8878 Q0.3753,0.8581,0.3862,0.8330 Q0.3703,0.8349,0.3556,0.8358 Q0.3409,0.8367,0.3266,0.8367 Q0.2032,0.8349,0.1125,0.7597 Q0.0000,0.6660,0.0000,0.5000 Q0.0000,0.3340,0.1125,0.2403 Q0.2065,0.1642,0.3266,0.1633 Q0.3409,0.1633,0.3556,0.1647 Q0.3703,0.1660,0.3862,0.1679 Q0.3753,0.1419,0.3854,0.1122 Q0.3955,0.0844,0.4450,0.0445 Q0.4945,0.0056,0.5004,0.0000 Q0.5071,0.0056,0.5558,0.0445 Q0.6045,0.0835,0.6146,0.1122 Q0.6247,0.1419,0.6138,0.1679 Q0.6297,0.1660,0.6448,0.1647 Q0.6599,0.1633,0.6742,0.1633 Q0.7943,0.1642,0.8883,0.2403 Q1.0000,0.3330,1.0000,0.5000 Q1.0000,0.6670,0.8883,0.7597 Q0.7976,0.8349,0.6742,0.8367 Q0.6599,0.8367,0.6448,0.8358 Q0.6297,0.8349,0.6138,0.8330 Q0.6247,0.8581,0.6146,0.8878 Q0.6045,0.9156,0.5550,0.9555 Q0.5306,0.9750,0.5172,0.9861 Q0.5038,0.9972,0.5004,1.0000 Z|M0.7851,0.2069 Q0.7884,0.2152,0.7851,0.2319 Q0.7809,0.2505,0.7632,0.2588 Q0.7372,0.2681,0.7128,0.2495 Q0.7061,0.2440,0.7070,0.2412 Q0.7078,0.2393,0.7103,0.2384 Q0.7263,0.2319,0.7280,0.2199 Q0.7271,0.2022,0.7053,0.1883 Q0.5877,0.1772,0.5290,0.2347 Q0.5441,0.2607,0.5239,0.2709 Q0.5113,0.2755,0.5063,0.2690 Q0.5013,0.2625,0.5004,0.2560 Q0.4996,0.2607,0.4937,0.2690 Q0.4887,0.2755,0.4761,0.2709 Q0.4559,0.2607,0.4710,0.2347 Q0.4123,0.1772,0.2947,0.1883 Q0.2729,0.2022,0.2720,0.2199 Q0.2737,0.2319,0.2897,0.2384 Q0.2922,0.2393,0.2930,0.2412 Q0.2939,0.2440,0.2872,0.2495 Q0.2628,0.2681,0.2368,0.2588 Q0.2183,0.2505,0.2141,0.2319 Q0.2107,0.2152,0.2141,0.2069 Q0.1679,0.2245,0.1251,0.2597 Q0.0227,0.3451,0.0227,0.5000 Q0.0227,0.6549,0.1251,0.7412 Q0.1469,0.7588,0.1688,0.7713 Q0.1906,0.7839,0.2141,0.7931 Q0.2107,0.7857,0.2141,0.7681 Q0.2183,0.7495,0.2368,0.7412 Q0.2636,0.7328,0.2872,0.7505 Q0.2955,0.7588,0.2855,0.7625 Q0.2737,0.7653,0.2720,0.7801 Q0.2729,0.7978,0.2947,0.8117 Q0.4139,0.8210,0.4710,0.7653 Q0.4559,0.7393,0.4761,0.7291 Q0.4887,0.7245,0.4937,0.7310 Q0.4996,0.7393,0.5004,0.7440 Q0.5013,0.7375,0.5063,0.7310 Q0.5113,0.7245,0.5239,0.7291 Q0.5441,0.7393,0.5290,0.7653 Q0.5861,0.8219,0.7061,0.8117 Q0.7263,0.7987,0.7280,0.7801 Q0.7263,0.7653,0.7154,0.7625 Q0.7053,0.7588,0.7137,0.7505 Q0.7372,0.7328,0.7632,0.7412 Q0.7817,0.7495,0.7859,0.7681 Q0.7901,0.7857,0.7859,0.7931 Q0.8094,0.7839,0.8317,0.7713 Q0.8539,0.7588,0.8749,0.7412 Q0.9773,0.6549,0.9773,0.5000 Q0.9773,0.3451,0.8749,0.2597 Q0.8321,0.2254,0.7851,0.2069 Z|M0.5004,0.2495 Q0.5013,0.2403,0.5122,0.2319 Q0.5726,0.1827,0.5726,0.1317 Q0.5718,0.0853,0.5004,0.0278 Q0.4291,0.0853,0.4282,0.1317 Q0.4282,0.1837,0.4878,0.2319 Q0.4996,0.2412,0.5004,0.2495 Z|M0.4878,0.7681 Q0.4274,0.8173,0.4282,0.8683 Q0.4291,0.9137,0.5004,0.9722 Q0.5718,0.9137,0.5726,0.8683 Q0.5735,0.8182,0.5122,0.7681 Q0.5013,0.7597,0.5004,0.7505 Q0.4996,0.7588,0.4878,0.7681 Z|M0.6633,0.8980 Q0.6625,0.8859,0.6717,0.8757 Q0.6818,0.8664,0.6919,0.8664 Q0.7028,0.8664,0.7120,0.8757 Q0.7204,0.8831,0.7204,0.8980 Q0.7204,0.9109,0.7120,0.9202 Q0.7036,0.9295,0.6919,0.9295 Q0.6801,0.9295,0.6717,0.9202 Q0.6650,0.9128,0.6633,0.8980 Z|M0.6633,0.1030 Q0.6625,0.0909,0.6717,0.0807 Q0.6818,0.0714,0.6919,0.0714 Q0.7028,0.0714,0.7120,0.0807 Q0.7204,0.0881,0.7204,0.1030 Q0.7204,0.1160,0.7120,0.1252 Q0.7045,0.1336,0.6919,0.1336 Q0.6793,0.1336,0.6717,0.1252 Q0.6650,0.1178,0.6633,0.1030 Z|M0.2796,0.8980 Q0.2788,0.8859,0.2880,0.8757 Q0.2981,0.8664,0.3081,0.8664 Q0.3191,0.8664,0.3283,0.8757 Q0.3359,0.8822,0.3359,0.8980 Q0.3359,0.9119,0.3283,0.9202 Q0.3199,0.9295,0.3081,0.9295 Q0.2964,0.9295,0.2880,0.9202 Q0.2813,0.9128,0.2796,0.8980 Z|M0.2796,0.1030 Q0.2788,0.0909,0.2880,0.0807 Q0.2981,0.0714,0.3081,0.0714 Q0.3191,0.0714,0.3283,0.0807 Q0.3359,0.0872,0.3359,0.1030 Q0.3359,0.1169,0.3283,0.1252 Q0.3207,0.1336,0.3081,0.1336 Q0.2955,0.1336,0.2880,0.1252 Q0.2813,0.1178,0.2796,0.1030 Z")
         case .eidMubarakThuluth:
             return (2.4113, "M0.2426,0.6010 Q0.2426,0.6776,0.2285,0.7233 Q0.2152,0.7665,0.1632,0.8178 Q0.1091,0.8709,0.0738,0.8709 Q0.0313,0.8709,0.0123,0.8091 Q0.0000,0.7690,0.0000,0.7146 Q0.0000,0.6584,0.0097,0.6059 Q0.0141,0.5831,0.0169,0.5862 Q0.0192,0.5886,0.0164,0.6090 Q0.0113,0.6455,0.0113,0.6695 Q0.0115,0.7338,0.0310,0.7702 Q0.0489,0.8042,0.0774,0.8042 Q0.1194,0.8042,0.1773,0.7443 Q0.2298,0.6893,0.2298,0.6677 Q0.2298,0.6177,0.2072,0.3045 Q0.2016,0.2285,0.1924,0.0772 Q0.1878,0.0673,0.1885,0.0624 Q0.1906,0.0488,0.1949,0.0222 Q0.1988,0.0000,0.1993,0.0000 Q0.2008,0.0000,0.2147,0.0716 Q0.2300,0.1513,0.2280,0.1550 Q0.2262,0.1581,0.2200,0.1427 Q0.2182,0.1377,0.2113,0.1204 Q0.2208,0.2520,0.2303,0.3836 Q0.2426,0.5540,0.2426,0.6010 Z|M0.1621,0.5547 Q0.1621,0.5781,0.1516,0.6133 Q0.1429,0.6430,0.1363,0.6535 Q0.1296,0.6640,0.0989,0.6671 Q0.0940,0.6677,0.0940,0.6634 Q0.0940,0.6603,0.0984,0.6560 Q0.1117,0.6430,0.1247,0.6300 Q0.1424,0.6109,0.1455,0.5960 Q0.1158,0.5948,0.1158,0.5627 Q0.1158,0.5293,0.1306,0.4805 Q0.1452,0.4336,0.1534,0.4336 Q0.1552,0.4336,0.1552,0.4373 Q0.1552,0.4447,0.1515,0.4673 Q0.1478,0.4898,0.1465,0.4904 Q0.1437,0.4923,0.1372,0.5043 Q0.1306,0.5164,0.1306,0.5219 Q0.1306,0.5306,0.1464,0.5306 Q0.1621,0.5306,0.1621,0.5547 Z|M0.3491,0.6362 Q0.3491,0.6992,0.3315,0.7492 Q0.3228,0.7739,0.2754,0.8413 Q0.2262,0.9111,0.2016,0.9302 Q0.2006,0.9308,0.1352,0.9568 Q0.1089,0.9673,0.1040,0.9673 Q0.1019,0.9673,0.1019,0.9660 Q0.1019,0.9617,0.1319,0.9345 Q0.1844,0.8876,0.2159,0.8530 Q0.2605,0.8042,0.3010,0.7431 Q0.3394,0.6856,0.3394,0.6708 Q0.3394,0.6677,0.3225,0.5862 Q0.3135,0.5423,0.3097,0.5071 Q0.3071,0.5040,0.3071,0.4985 Q0.3071,0.4917,0.3092,0.4651 Q0.3115,0.4355,0.3130,0.4355 Q0.3135,0.4355,0.3217,0.4571 Q0.3420,0.5102,0.3402,0.5139 Q0.3389,0.5170,0.3274,0.5046 Q0.3284,0.5145,0.3391,0.5639 Q0.3491,0.6078,0.3491,0.6362 Z|M0.4575,0.7239 Q0.4611,0.7239,0.4611,0.7412 Q0.4611,0.7857,0.4513,0.7857 Q0.4001,0.7857,0.3919,0.5880 Q0.3748,0.1668,0.3543,0.0667 Q0.3537,0.0636,0.3576,0.0327 Q0.3614,0.0019,0.3622,0.0019 Q0.3635,0.0019,0.3686,0.0327 Q0.3748,0.0692,0.3783,0.1044 Q0.3891,0.2119,0.3965,0.3626 Q0.4065,0.5713,0.4070,0.5788 Q0.4165,0.7239,0.4575,0.7239 Z|M0.5282,0.7054 Q0.5318,0.7054,0.5318,0.7227 Q0.5318,0.7671,0.5220,0.7671 Q0.5108,0.7659,0.5039,0.7468 Q0.4995,0.7350,0.4972,0.7041 Q0.4777,0.7857,0.4513,0.7857 Q0.4478,0.7857,0.4478,0.7684 Q0.4478,0.7239,0.4575,0.7239 Q0.4757,0.7214,0.4867,0.6955 Q0.4918,0.6757,0.5003,0.6455 Q0.5046,0.6306,0.5069,0.6337 Q0.5080,0.6350,0.5069,0.6411 Q0.5026,0.6652,0.5118,0.6893 Q0.5185,0.7054,0.5282,0.7054 Z|M0.5138,0.8894 L0.5010,0.9450 L0.4744,0.9074 L0.4872,0.8518 Z|M0.6337,0.6634 Q0.6337,0.6714,0.6278,0.6949 Q0.6217,0.7202,0.6176,0.7208 Q0.6127,0.7221,0.5976,0.7072 Q0.5807,0.6905,0.5694,0.6702 Q0.5510,0.7671,0.5220,0.7671 Q0.5185,0.7671,0.5185,0.7498 Q0.5185,0.7054,0.5282,0.7054 Q0.5420,0.7054,0.5520,0.6825 Q0.5597,0.6652,0.5702,0.6208 Q0.5728,0.6096,0.5763,0.5985 Q0.5771,0.5985,0.5792,0.6022 Q0.5899,0.5553,0.6038,0.5522 Q0.6145,0.5497,0.6227,0.5781 Q0.6337,0.6158,0.6337,0.6634 Z|M0.6140,0.6492 Q0.6130,0.6331,0.6055,0.6226 Q0.5994,0.6140,0.5950,0.6152 Q0.5886,0.6164,0.5879,0.6238 Q0.5876,0.6275,0.5977,0.6387 Q0.6079,0.6498,0.6140,0.6492 Z|M0.7805,0.7239 Q0.7841,0.7239,0.7841,0.7412 Q0.7841,0.7857,0.7744,0.7857 Q0.7344,0.7857,0.7221,0.6523 Q0.7211,0.6899,0.7172,0.7060 Q0.7039,0.7616,0.6642,0.8295 Q0.6225,0.9006,0.5984,0.9006 Q0.5804,0.9006,0.5712,0.8734 Q0.5638,0.8518,0.5638,0.8203 Q0.5638,0.7690,0.5702,0.7233 Q0.5758,0.6838,0.5799,0.6838 Q0.5812,0.6838,0.5812,0.6862 Q0.5812,0.6875,0.5766,0.7174 Q0.5720,0.7474,0.5720,0.7733 Q0.5720,0.8098,0.5787,0.8227 Q0.5845,0.8338,0.5997,0.8338 Q0.6289,0.8338,0.6770,0.7431 Q0.7206,0.6603,0.7206,0.6368 Q0.7206,0.6164,0.7095,0.5429 Q0.6973,0.4632,0.6819,0.3897 Q0.6770,0.3669,0.6770,0.3620 Q0.6770,0.2971,0.6793,0.2971 Q0.6803,0.2971,0.6844,0.3107 Q0.7175,0.4231,0.7282,0.5466 Q0.7303,0.5794,0.7357,0.6442 Q0.7446,0.7239,0.7805,0.7239 Z|M0.8512,0.7054 Q0.8548,0.7054,0.8548,0.7227 Q0.8548,0.7671,0.8451,0.7671 Q0.8338,0.7659,0.8269,0.7468 Q0.8225,0.7350,0.8202,0.7041 Q0.8007,0.7857,0.7744,0.7857 Q0.7708,0.7857,0.7708,0.7684 Q0.7708,0.7239,0.7805,0.7239 Q0.7987,0.7214,0.8097,0.6955 Q0.8148,0.6757,0.8233,0.6455 Q0.8276,0.6306,0.8299,0.6337 Q0.8310,0.6350,0.8299,0.6411 Q0.8256,0.6652,0.8348,0.6893 Q0.8415,0.7054,0.8512,0.7054 Z|M0.8527,0.9351 L0.8399,0.9907 L0.8138,0.9537 L0.8030,1.0000 L0.7764,0.9623 L0.7892,0.9067 L0.8153,0.9438 L0.8261,0.8975 Z|M0.9998,0.5750 Q1.0011,0.5781,0.9952,0.6044 Q0.9893,0.6306,0.9881,0.6322 Q0.9870,0.6337,0.9247,0.7017 Q0.8643,0.7671,0.8451,0.7671 Q0.8415,0.7671,0.8415,0.7498 Q0.8415,0.7054,0.8512,0.7054 Q0.8671,0.7054,0.8794,0.6912 Q0.8676,0.6720,0.8584,0.6368 Q0.8484,0.5985,0.8484,0.5645 Q0.8484,0.5170,0.8648,0.4744 Q0.8827,0.4274,0.9073,0.4274 Q0.9288,0.4274,0.9532,0.4670 Q0.9624,0.4812,0.9611,0.4867 Q0.9601,0.4904,0.9498,0.4805 Q0.9434,0.4750,0.9278,0.4750 Q0.9109,0.4750,0.8858,0.4941 Q0.8622,0.5120,0.8622,0.5207 Q0.8622,0.5528,0.8771,0.5979 Q0.8947,0.6523,0.9163,0.6523 Q0.9314,0.6523,0.9803,0.5930 Q0.9982,0.5713,0.9998,0.5750 Z")
         }
     }
 }
 
-// MARK: - Classical Mushaf Corner Tazhib Illumination Overlay (Distinct Royal Geometries for Ramadan, Jumu'ah & Eid — 0.0% CPU Cached Textures)
+// MARK: - Classical Optics & Mathematical Arab-Islamic Sacred Geometry Primitives (Zero AI — Astronomical Hilal, Ogee Mihrab & Hankin {8,8,4} Girih)
+
+private enum QuranSpecialArtGeometry {
+    static func c(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1.0) -> CGColor {
+        UIColor(red: r, green: g, blue: b, alpha: a).cgColor
+    }
+
+    static func drawNormalizedGlyph(
+        cg: CGContext,
+        item: (aspect: CGFloat, path: CGPath),
+        cx: CGFloat,
+        cy: CGFloat,
+        height: CGFloat,
+        topColor: CGColor,
+        midColor: CGColor,
+        botColor: CGColor
+    ) {
+        let w = height * item.aspect
+        var t = CGAffineTransform(scaleX: w, y: height)
+            .concatenating(CGAffineTransform(translationX: cx - w * 0.5, y: cy - height * 0.5))
+        guard let p = item.path.copy(using: &t) else { return }
+        cg.saveGState()
+        cg.addPath(p)
+        cg.clip()
+        let space = CGColorSpaceCreateDeviceRGB()
+        if let grad = CGGradient(
+            colorsSpace: space,
+            colors: [topColor, midColor, botColor] as CFArray,
+            locations: [0.0, 0.52, 1.0]
+        ) {
+            cg.drawLinearGradient(
+                grad,
+                start: CGPoint(x: cx - w * 0.5, y: cy - height * 0.5),
+                end: CGPoint(x: cx + w * 0.5, y: cy + height * 0.5),
+                options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+            )
+        }
+        cg.restoreGState()
+    }
+
+    /// Exact astronomical crescent lune intersection (outer lunar limb minus offset terminator sphere) with needle-sharp 0pt optical cusps.
+    static func makeAstronomicalHilalPath(
+        cx: CGFloat,
+        cy: CGFloat,
+        rOuter: CGFloat,
+        rInner: CGFloat,
+        offsetDist: CGFloat,
+        tiltRad: CGFloat
+    ) -> CGPath {
+        let d = max(0.5, offsetDist)
+        let u1 = (rOuter * rOuter - rInner * rInner + d * d) / (2.0 * d)
+        let h = sqrt(max(0, rOuter * rOuter - u1 * u1))
+        let alpha1 = atan2(h, u1)
+        let phi = tiltRad + .pi
+        let start1 = phi + alpha1
+        let end1 = phi - alpha1 + 2.0 * .pi
+        let c2x = cx + cos(phi) * d
+        let c2y = cy + sin(phi) * d
+        let u2 = u1 - d
+        let alpha2 = atan2(h, u2)
+
+        let path = CGMutablePath()
+        path.addArc(center: CGPoint(x: cx, y: cy), radius: rOuter, startAngle: start1, endAngle: end1, clockwise: false)
+        path.addArc(center: CGPoint(x: c2x, y: c2y), radius: rInner, startAngle: phi - alpha2 + 2.0 * .pi, endAngle: phi + alpha2, clockwise: true)
+        path.closeSubpath()
+        return path
+    }
+
+    /// Classical four-centered ogee-pointed Masjid an-Nabawi / Mamluk Mosque Mihrab arch (UIKit Y-down coordinates: yApex < springY < yBase).
+    static func makeClassicalOgeeMihrabPath(
+        cx: CGFloat,
+        yApex: CGFloat,
+        yBase: CGFloat,
+        halfWidth: CGFloat
+    ) -> (path: CGPath, springY: CGFloat) {
+        let totalH = yBase - yApex
+        let springY = yApex + totalH * 0.56
+        let archH = springY - yApex
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: cx - halfWidth, y: yBase))
+        path.addLine(to: CGPoint(x: cx - halfWidth, y: springY))
+        path.addCurve(
+            to: CGPoint(x: cx, y: yApex),
+            control1: CGPoint(x: cx - halfWidth, y: springY - archH * 0.56),
+            control2: CGPoint(x: cx - halfWidth * 0.22, y: yApex + archH * 0.22)
+        )
+        path.addCurve(
+            to: CGPoint(x: cx + halfWidth, y: springY),
+            control1: CGPoint(x: cx + halfWidth * 0.22, y: yApex + archH * 0.22),
+            control2: CGPoint(x: cx + halfWidth, y: springY - archH * 0.56)
+        )
+        path.addLine(to: CGPoint(x: cx + halfWidth, y: yBase))
+        return (path, springY)
+    }
+
+    /// True E.H. Hankin (1925) Polygons-in-Contact Islamic Geometric Tessellation on the classical {8, 8, 4} Khatam-wa-Zuhrah tiling.
+    static func buildHankinIslamicGirihPath(
+        cx: CGFloat,
+        cy: CGFloat,
+        pitch: CGFloat,
+        gridRadius: Int,
+        contactAngleDeg: Double = 67.5
+    ) -> CGPath {
+        let path = CGMutablePath()
+        let theta = contactAngleDeg * .pi / 180.0
+
+        func addPolygon(_ vertices: [CGPoint]) {
+            let n = vertices.count
+            var cent = CGPoint.zero
+            for v in vertices {
+                cent.x += v.x
+                cent.y += v.y
+            }
+            cent.x /= CGFloat(n)
+            cent.y /= CGFloat(n)
+
+            var rays: [(mid: CGPoint, dir: CGPoint)] = []
+            for i in 0..<n {
+                let p1 = vertices[i]
+                let p2 = vertices[(i + 1) % n]
+                let mid = CGPoint(x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5)
+                let dx = p2.x - p1.x
+                let dy = p2.y - p1.y
+                let len = max(1e-5, hypot(dx, dy))
+                let ux = dx / len
+                let uy = dy / len
+                var nx = -uy
+                var ny = ux
+                if (cent.x - mid.x) * nx + (cent.y - mid.y) * ny < 0 {
+                    nx = -nx
+                    ny = -ny
+                }
+                let cs = CGFloat(cos(theta))
+                let sn = CGFloat(sin(theta))
+                rays.append((mid, CGPoint(x: ux * cs + nx * sn, y: uy * cs + ny * sn)))
+                rays.append((mid, CGPoint(x: -ux * cs + nx * sn, y: -uy * cs + ny * sn)))
+            }
+
+            for i in 0..<rays.count {
+                let r1 = rays[i]
+                var bestT: CGFloat = .greatestFiniteMagnitude
+                var bestPt: CGPoint? = nil
+                for j in 0..<rays.count where j != i && (i / 2) != (j / 2) {
+                    let r2 = rays[j]
+                    let det = r1.dir.x * (-r2.dir.y) - r1.dir.y * (-r2.dir.x)
+                    if abs(det) < 1e-4 { continue }
+                    let rx = r2.mid.x - r1.mid.x
+                    let ry = r2.mid.y - r1.mid.y
+                    let t1 = (rx * (-r2.dir.y) - ry * (-r2.dir.x)) / det
+                    let t2 = (r1.dir.x * ry - r1.dir.y * rx) / det
+                    if t1 > 1e-3 && t2 > 1e-3 && t1 < bestT {
+                        bestT = t1
+                        bestPt = CGPoint(x: r1.mid.x + r1.dir.x * t1, y: r1.mid.y + r1.dir.y * t1)
+                    }
+                }
+                if let pt = bestPt {
+                    path.move(to: r1.mid)
+                    path.addLine(to: pt)
+                }
+            }
+        }
+
+        let L = pitch
+        let halfL = L * 0.5
+        let halfSide = L * (sqrt(2.0) - 1.0) * 0.5
+        let maxReach = L * CGFloat(gridRadius) + 12.0
+
+        for gx in -gridRadius...gridRadius {
+            for gy in -gridRadius...gridRadius {
+                let ox = cx + CGFloat(gx) * L
+                let oy = cy + CGFloat(gy) * L
+                if hypot(ox - cx, oy - cy) > maxReach { continue }
+                addPolygon([
+                    CGPoint(x: ox + halfL, y: oy - halfSide),
+                    CGPoint(x: ox + halfL, y: oy + halfSide),
+                    CGPoint(x: ox + halfSide, y: oy + halfL),
+                    CGPoint(x: ox - halfSide, y: oy + halfL),
+                    CGPoint(x: ox - halfL, y: oy + halfSide),
+                    CGPoint(x: ox - halfL, y: oy - halfSide),
+                    CGPoint(x: ox - halfSide, y: oy - halfL),
+                    CGPoint(x: ox + halfSide, y: oy - halfL)
+                ])
+            }
+        }
+
+        for gx in -gridRadius..<gridRadius {
+            for gy in -gridRadius..<gridRadius {
+                let sx = cx + (CGFloat(gx) + 0.5) * L
+                let sy = cy + (CGFloat(gy) + 0.5) * L
+                if hypot(sx - cx, sy - cy) > maxReach { continue }
+                let d = halfL - halfSide
+                addPolygon([
+                    CGPoint(x: sx, y: sy - d),
+                    CGPoint(x: sx + d, y: sy),
+                    CGPoint(x: sx, y: sy + d),
+                    CGPoint(x: sx - d, y: sy)
+                ])
+            }
+        }
+
+        return path
+    }
+}
+
+// MARK: - 3 Distinct Special-Occasion Start Page Centerpieces (@3x Cached Metal Texture — 0.0% Continuous CPU!)
+
+struct QuranSpecialStartCenterpieceView: View {
+    let edition: QuranAppTheme
+    let isDark: Bool
+    var activeEidHoliday: IslamicSpecialOccasion? = nil
+
+    private static let canvasSide: CGFloat = 320.0
+    @MainActor private static var centerpieceCache: [String: UIImage] = [:]
+
+    var body: some View {
+        let img = Self.cachedCenterpiece(
+            edition: edition,
+            isDark: isDark,
+            activeEidHoliday: activeEidHoliday
+        )
+        Image(uiImage: img)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: Self.canvasSide, height: Self.canvasSide)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityTitle)
+    }
+
+    private var accessibilityTitle: String {
+        switch edition {
+        case .ramadan: return "Ramadan Karim"
+        case .jumuah: return "Jumu'ah Mubarakah"
+        case .eid: return "Eid Mubarak"
+        default: return ""
+        }
+    }
+
+    @MainActor
+    private static func cachedCenterpiece(
+        edition: QuranAppTheme,
+        isDark: Bool,
+        activeEidHoliday: IslamicSpecialOccasion?
+    ) -> UIImage {
+        let holidayKey = activeEidHoliday?.rawValue ?? "default"
+        let key = "start-special-\(edition.rawValue)-\(isDark ? "D" : "L")-\(holidayKey)"
+        if let hit = centerpieceCache[key] {
+            return hit
+        }
+        if centerpieceCache.count >= 16 {
+            centerpieceCache.removeAll(keepingCapacity: true)
+        }
+
+        let fmt = UIGraphicsImageRendererFormat.default()
+        fmt.scale = 3.0
+        fmt.opaque = false
+        let size = CGSize(width: canvasSide, height: canvasSide)
+
+        let img = UIGraphicsImageRenderer(size: size, format: fmt).image { rctx in
+            let cg = rctx.cgContext
+            let space = CGColorSpaceCreateDeviceRGB()
+            let cx = canvasSide * 0.5
+            let cy = canvasSide * 0.5
+
+            switch edition {
+            case .ramadan:
+                // 1. Astronomical Luminous Hilal ("Bulan Cahaya") + Multi-Layer Lunar Dispersion + Master Thuluth رمضان كريم
+                let moonR: CGFloat = 104.0
+                let moonCY = cy - 6.0
+                let tilt: CGFloat = 0.94 // Y-down: luminous lower-right belly cradling upward-left
+                let limbX = cx + cos(tilt) * moonR * 0.80
+                let limbY = moonCY + sin(tilt) * moonR * 0.80
+
+                // Subtle twilight pinpoint starlight glints around upper lunar sky
+                let stars: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+                    (0.11, 0.22, 1.25, 0.44), (0.86, 0.16, 1.55, 0.54),
+                    (0.22, 0.36, 0.95, 0.30), (0.80, 0.30, 1.05, 0.35),
+                    (0.09, 0.56, 1.25, 0.36), (0.91, 0.54, 1.15, 0.36),
+                    (0.26, 0.82, 0.90, 0.28), (0.76, 0.86, 1.35, 0.42),
+                    (0.48, 0.18, 0.95, 0.28), (0.64, 0.22, 1.05, 0.32)
+                ]
+                for (sx, sy, sr, sa) in stars {
+                    let px = canvasSide * sx
+                    let py = canvasSide * sy
+                    cg.setFillColor(
+                        isDark
+                            ? QuranSpecialArtGeometry.c(1.00, 0.95, 0.82, sa)
+                            : QuranSpecialArtGeometry.c(0.76, 0.52, 0.14, sa * 0.52)
+                    )
+                    cg.fillEllipse(in: CGRect(x: px - sr, y: py - sr, width: sr * 2.0, height: sr * 2.0))
+                }
+
+                let glowColors: [CGColor] = isDark
+                    ? [
+                        QuranSpecialArtGeometry.c(1.00, 0.89, 0.58, 0.32),
+                        QuranSpecialArtGeometry.c(0.95, 0.70, 0.28, 0.10),
+                        QuranSpecialArtGeometry.c(0.95, 0.70, 0.28, 0.00)
+                    ]
+                    : [
+                        QuranSpecialArtGeometry.c(1.00, 0.88, 0.50, 0.44),
+                        QuranSpecialArtGeometry.c(0.92, 0.68, 0.22, 0.13),
+                        QuranSpecialArtGeometry.c(0.92, 0.68, 0.22, 0.00)
+                    ]
+                if let glowGrad = CGGradient(colorsSpace: space, colors: glowColors as CFArray, locations: [0.0, 0.44, 1.0]) {
+                    cg.drawRadialGradient(
+                        glowGrad,
+                        startCenter: CGPoint(x: limbX, y: limbY),
+                        startRadius: 0,
+                        endCenter: CGPoint(x: cx, y: moonCY),
+                        endRadius: 158,
+                        options: []
+                    )
+                }
+
+                let hilal = QuranSpecialArtGeometry.makeAstronomicalHilalPath(
+                    cx: cx,
+                    cy: moonCY,
+                    rOuter: moonR,
+                    rInner: moonR * 0.956,
+                    offsetDist: moonR * 0.132,
+                    tiltRad: tilt
+                )
+
+                let blooms: [(CGFloat, CGColor)] = [
+                    (22.0, isDark ? QuranSpecialArtGeometry.c(1.00, 0.82, 0.38, 0.56) : QuranSpecialArtGeometry.c(0.92, 0.65, 0.16, 0.42)),
+                    (8.5,  isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, 0.76) : QuranSpecialArtGeometry.c(1.00, 0.86, 0.42, 0.65))
+                ]
+                for (blurR, shadowCol) in blooms {
+                    cg.saveGState()
+                    cg.setShadow(offset: .zero, blur: blurR, color: shadowCol)
+                    cg.addPath(hilal)
+                    cg.setFillColor(
+                        isDark
+                            ? QuranSpecialArtGeometry.c(1.00, 0.97, 0.86, 0.96)
+                            : QuranSpecialArtGeometry.c(1.00, 0.95, 0.76, 0.96)
+                    )
+                    cg.fillPath()
+                    cg.restoreGState()
+                }
+
+                cg.saveGState()
+                cg.addPath(hilal)
+                cg.clip()
+                let hilalStops: [CGColor] = isDark
+                    ? [
+                        QuranSpecialArtGeometry.c(1.00, 0.995, 0.96),
+                        QuranSpecialArtGeometry.c(0.99, 0.87, 0.54),
+                        QuranSpecialArtGeometry.c(0.89, 0.65, 0.25)
+                    ]
+                    : [
+                        QuranSpecialArtGeometry.c(1.00, 0.99, 0.94),
+                        QuranSpecialArtGeometry.c(0.96, 0.76, 0.30),
+                        QuranSpecialArtGeometry.c(0.80, 0.54, 0.12)
+                    ]
+                if let hGrad = CGGradient(colorsSpace: space, colors: hilalStops as CFArray, locations: [0.0, 0.48, 1.0]) {
+                    cg.drawLinearGradient(
+                        hGrad,
+                        start: CGPoint(x: limbX, y: limbY),
+                        end: CGPoint(x: cx - moonR, y: moonCY - moonR),
+                        options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+                    )
+                }
+                cg.restoreGState()
+
+                let ramadanGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .ramadan)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: ramadanGlyph,
+                    cx: cx - 14.0,
+                    cy: moonCY - 14.0,
+                    height: 34.0,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.97, 0.86) : QuranSpecialArtGeometry.c(0.11, 0.20, 0.43),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.77, 0.38) : QuranSpecialArtGeometry.c(0.66, 0.43, 0.09),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.91, 0.68) : QuranSpecialArtGeometry.c(0.14, 0.24, 0.48)
+                )
+
+            case .jumuah:
+                // 2. Classical Ogee-Pointed Masjid an-Nabawi Mihrab Portal + DecoType Mishafi Shamsa Spandrels + Volumetric Sunbeams + Mishkat Light
+                let yApex: CGFloat = 28.0
+                let yBase: CGFloat = 296.0
+                let halfW: CGFloat = 100.0
+                let (outerArch, springY) = QuranSpecialArtGeometry.makeClassicalOgeeMihrabPath(cx: cx, yApex: yApex, yBase: yBase, halfWidth: halfW)
+                let (innerArch, _) = QuranSpecialArtGeometry.makeClassicalOgeeMihrabPath(cx: cx, yApex: yApex + 14.0, yBase: yBase - 8.0, halfWidth: halfW - 10.0)
+
+                let pishtaqTop = yApex - 14.0
+                let pishtaqHalfW = halfW + 12.0
+                let pishtaqRect = CGRect(x: cx - pishtaqHalfW, y: pishtaqTop, width: pishtaqHalfW * 2.0, height: yBase - pishtaqTop)
+                let closedArch = outerArch.mutableCopy() ?? CGMutablePath()
+                closedArch.closeSubpath()
+
+                // DecoType Mishafi Gold Rumi quarter-Shamsa spandrels clipped strictly between Pishtaq and Mihrab arch
+                cg.saveGState()
+                let spandrelClip = CGMutablePath()
+                spandrelClip.addRect(pishtaqRect)
+                spandrelClip.addPath(closedArch)
+                cg.addPath(spandrelClip)
+                cg.clip(using: .evenOdd)
+                let shamsaGlyph = QuranMushafIlluminationView.normalizedGlyph(for: .rumiFloralShamsa)
+                let spTop = isDark ? QuranSpecialArtGeometry.c(0.98, 0.90, 0.65, 0.34) : QuranSpecialArtGeometry.c(0.76, 0.53, 0.12, 0.25)
+                let spBot = isDark ? QuranSpecialArtGeometry.c(0.84, 0.65, 0.26, 0.34) : QuranSpecialArtGeometry.c(0.10, 0.44, 0.30, 0.25)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(cg: cg, item: shamsaGlyph, cx: cx - pishtaqHalfW, cy: pishtaqTop, height: 108.0, topColor: spTop, midColor: spBot, botColor: spTop)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(cg: cg, item: shamsaGlyph, cx: cx + pishtaqHalfW, cy: pishtaqTop, height: 108.0, topColor: spTop, midColor: spBot, botColor: spTop)
+                cg.restoreGState()
+
+                // Razor-fine outer Pishtaq sanctuary frame fading downward
+                let pishtaqPath = CGMutablePath()
+                pishtaqPath.move(to: CGPoint(x: cx - pishtaqHalfW, y: yBase - 18.0))
+                pishtaqPath.addLine(to: CGPoint(x: cx - pishtaqHalfW, y: pishtaqTop))
+                pishtaqPath.addLine(to: CGPoint(x: cx + pishtaqHalfW, y: pishtaqTop))
+                pishtaqPath.addLine(to: CGPoint(x: cx + pishtaqHalfW, y: yBase - 18.0))
+                let strokedPishtaq = pishtaqPath.copy(strokingWithWidth: 0.65, lineCap: .round, lineJoin: .miter, miterLimit: 4)
+                cg.saveGState()
+                cg.addPath(strokedPishtaq)
+                cg.clip()
+                if let pGrad = CGGradient(
+                    colorsSpace: space,
+                    colors: [
+                        isDark ? QuranSpecialArtGeometry.c(0.98, 0.90, 0.66, 0.40) : QuranSpecialArtGeometry.c(0.76, 0.54, 0.14, 0.34),
+                        QuranSpecialArtGeometry.c(0, 0, 0, 0)
+                    ] as CFArray,
+                    locations: [0.0, 1.0]
+                ) {
+                    cg.drawLinearGradient(pGrad, start: CGPoint(x: cx, y: pishtaqTop), end: CGPoint(x: cx, y: yBase - 18.0), options: [])
+                }
+                cg.restoreGState()
+
+                // Sanctuary light wash & diagonal volumetric Friday Dhuhr sunbeams inside Mihrab
+                cg.saveGState()
+                cg.addPath(closedArch)
+                cg.clip()
+                let sanctuaryCols: [CGColor] = isDark
+                    ? [QuranSpecialArtGeometry.c(0.98, 0.87, 0.54, 0.24), QuranSpecialArtGeometry.c(0.18, 0.66, 0.46, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    : [QuranSpecialArtGeometry.c(0.94, 0.76, 0.30, 0.22), QuranSpecialArtGeometry.c(0.12, 0.54, 0.36, 0.07), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                if let sGrad = CGGradient(colorsSpace: space, colors: sanctuaryCols as CFArray, locations: [0.0, 0.52, 1.0]) {
+                    cg.drawLinearGradient(sGrad, start: CGPoint(x: cx, y: yApex), end: CGPoint(x: cx, y: yBase), options: [])
+                }
+
+                let beams: [(CGFloat, CGFloat, CGFloat)] = [
+                    (cx + 36.0, 34.0, 0.11),
+                    (cx - 8.0,  46.0, 0.08),
+                    (cx - 50.0, 24.0, 0.055)
+                ]
+                for (bx, bw, ba) in beams {
+                    let beam = CGMutablePath()
+                    beam.move(to: CGPoint(x: bx + 42.0 - bw * 0.5, y: yApex - 14.0))
+                    beam.addLine(to: CGPoint(x: bx + 42.0 + bw * 0.5, y: yApex - 14.0))
+                    beam.addLine(to: CGPoint(x: bx - 50.0 + bw * 0.9, y: yBase))
+                    beam.addLine(to: CGPoint(x: bx - 50.0 - bw * 0.9, y: yBase))
+                    beam.closeSubpath()
+                    cg.saveGState()
+                    cg.addPath(beam)
+                    cg.clip()
+                    if let bGrad = CGGradient(
+                        colorsSpace: space,
+                        colors: [
+                            isDark ? QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, ba) : QuranSpecialArtGeometry.c(0.96, 0.80, 0.36, ba * 1.3),
+                            QuranSpecialArtGeometry.c(1, 1, 1, 0)
+                        ] as CFArray,
+                        locations: [0.0, 1.0]
+                    ) {
+                        cg.drawLinearGradient(bGrad, start: CGPoint(x: bx + 26.0, y: yApex), end: CGPoint(x: bx - 36.0, y: yBase - 22.0), options: [])
+                    }
+                    cg.restoreGState()
+                }
+                cg.restoreGState()
+
+                // Double Ogee-Pointed Mihrab Arch Mouldings
+                for (archPath, lw, alpha) in [
+                    (outerArch, CGFloat(1.15), CGFloat(isDark ? 0.72 : 0.56)),
+                    (innerArch, CGFloat(0.60), CGFloat(isDark ? 0.42 : 0.32))
+                ] {
+                    let stroked = archPath.copy(strokingWithWidth: lw, lineCap: .round, lineJoin: .round, miterLimit: 4)
+                    cg.saveGState()
+                    cg.addPath(stroked)
+                    cg.clip()
+                    let mCols: [CGColor] = isDark
+                        ? [QuranSpecialArtGeometry.c(1.00, 0.94, 0.74, alpha), QuranSpecialArtGeometry.c(0.88, 0.70, 0.30, alpha * 0.70), QuranSpecialArtGeometry.c(0.88, 0.70, 0.30, 0.0)]
+                        : [QuranSpecialArtGeometry.c(0.78, 0.55, 0.12, alpha), QuranSpecialArtGeometry.c(0.10, 0.46, 0.32, alpha * 0.60), QuranSpecialArtGeometry.c(0.10, 0.46, 0.32, 0.0)]
+                    if let mGrad = CGGradient(colorsSpace: space, colors: mCols as CFArray, locations: [0.0, 0.64, 1.0]) {
+                        cg.drawLinearGradient(mGrad, start: CGPoint(x: cx, y: yApex), end: CGPoint(x: cx, y: yBase), options: [])
+                    }
+                    cg.restoreGState()
+                }
+
+                // Impost capital ticks
+                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.96, 0.84, 0.52, 0.40) : QuranSpecialArtGeometry.c(0.74, 0.52, 0.12, 0.32))
+                cg.setLineWidth(0.75)
+                for sign in [-1.0, 1.0] {
+                    let ix = cx + CGFloat(sign) * halfW
+                    cg.move(to: CGPoint(x: ix - 4.5, y: springY))
+                    cg.addLine(to: CGPoint(x: ix + 4.5, y: springY))
+                    cg.strokePath()
+                }
+
+                // Hanging Mishkat Jewel of Light + Golden Halo
+                let lampY: CGFloat = 116.0
+                if let lGlow = CGGradient(
+                    colorsSpace: space,
+                    colors: [
+                        isDark ? QuranSpecialArtGeometry.c(1.00, 0.92, 0.64, 0.34) : QuranSpecialArtGeometry.c(0.94, 0.72, 0.22, 0.28),
+                        QuranSpecialArtGeometry.c(1, 1, 1, 0)
+                    ] as CFArray,
+                    locations: [0.0, 1.0]
+                ) {
+                    cg.drawRadialGradient(lGlow, startCenter: CGPoint(x: cx, y: lampY), startRadius: 0, endCenter: CGPoint(x: cx, y: lampY), endRadius: 40.0, options: [])
+                }
+                cg.setStrokeColor(isDark ? QuranSpecialArtGeometry.c(0.98, 0.88, 0.60, 0.34) : QuranSpecialArtGeometry.c(0.74, 0.52, 0.14, 0.28))
+                cg.setLineWidth(0.65)
+                cg.move(to: CGPoint(x: cx, y: yApex + 14.0))
+                cg.addLine(to: CGPoint(x: cx, y: lampY - 10.0))
+                cg.strokePath()
+
+                let finialGlyph = QuranMushafIlluminationView.normalizedGlyph(for: .bulaqChrysanthemum)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: finialGlyph,
+                    cx: cx,
+                    cy: lampY,
+                    height: 22.0,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.95, 0.78, 0.88) : QuranSpecialArtGeometry.c(0.78, 0.55, 0.12, 0.78),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.88, 0.68, 0.28, 0.88) : QuranSpecialArtGeometry.c(0.58, 0.39, 0.07, 0.78),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.92, 0.72, 0.88) : QuranSpecialArtGeometry.c(0.74, 0.52, 0.12, 0.78)
+                )
+
+                // Master Thuluth جمعة مباركة
+                let jumuahGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .jumuah)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: jumuahGlyph,
+                    cx: cx,
+                    cy: 180.0,
+                    height: 34.0,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.96, 0.85) : QuranSpecialArtGeometry.c(0.07, 0.34, 0.23),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.91, 0.74, 0.35) : QuranSpecialArtGeometry.c(0.64, 0.45, 0.10),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.94, 0.80) : QuranSpecialArtGeometry.c(0.09, 0.38, 0.26)
+                )
+
+            case .eid:
+                // 3. True Mathematical Hankin {8, 8, 4} Classical Arab-Islamic Girih Star-and-Rosette Silk Brocade + 1924 Royal Cairo Bulaq Lotus Medallion
+                let eidAuraCols: [CGColor] = isDark
+                    ? [QuranSpecialArtGeometry.c(0.98, 0.82, 0.52, 0.22), QuranSpecialArtGeometry.c(0.78, 0.24, 0.40, 0.10), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                    : [QuranSpecialArtGeometry.c(0.92, 0.68, 0.26, 0.18), QuranSpecialArtGeometry.c(0.76, 0.24, 0.38, 0.06), QuranSpecialArtGeometry.c(0, 0, 0, 0)]
+                if let eGlow = CGGradient(colorsSpace: space, colors: eidAuraCols as CFArray, locations: [0.0, 0.52, 1.0]) {
+                    cg.drawRadialGradient(eGlow, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 158.0, options: [])
+                }
+
+                let girih = QuranSpecialArtGeometry.buildHankinIslamicGirihPath(
+                    cx: cx,
+                    cy: cy,
+                    pitch: 68.0,
+                    gridRadius: 3,
+                    contactAngleDeg: 67.5
+                )
+                let strokedGirih = girih.copy(strokingWithWidth: 1.25, lineCap: .round, lineJoin: .round, miterLimit: 4)
+                cg.saveGState()
+                cg.addPath(strokedGirih)
+                cg.clip()
+                let brocadeStops: [CGColor] = isDark
+                    ? [
+                        QuranSpecialArtGeometry.c(1.00, 0.93, 0.74, 0.00),
+                        QuranSpecialArtGeometry.c(1.00, 0.93, 0.74, 0.02),
+                        QuranSpecialArtGeometry.c(1.00, 0.93, 0.74, 0.56),
+                        QuranSpecialArtGeometry.c(0.94, 0.72, 0.46, 0.44),
+                        QuranSpecialArtGeometry.c(0.94, 0.72, 0.46, 0.00)
+                    ]
+                    : [
+                        QuranSpecialArtGeometry.c(0.76, 0.48, 0.14, 0.00),
+                        QuranSpecialArtGeometry.c(0.76, 0.48, 0.14, 0.02),
+                        QuranSpecialArtGeometry.c(0.76, 0.48, 0.14, 0.44),
+                        QuranSpecialArtGeometry.c(0.58, 0.16, 0.28, 0.32),
+                        QuranSpecialArtGeometry.c(0.58, 0.16, 0.28, 0.00)
+                    ]
+                if let rGrad = CGGradient(colorsSpace: space, colors: brocadeStops as CFArray, locations: [0.0, 0.31, 0.46, 0.68, 1.0]) {
+                    cg.drawRadialGradient(rGrad, startCenter: CGPoint(x: cx, y: cy), startRadius: 0, endCenter: CGPoint(x: cx, y: cy), endRadius: 158.0, options: [])
+                }
+                cg.restoreGState()
+
+                // 1924 Royal Cairo Bulaq Lotus-Palmette Medallion Cartouche
+                let cartoucheGlyph = QuranMushafIlluminationView.normalizedGlyph(for: .bulaqLotusCartouche)
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: cartoucheGlyph,
+                    cx: cx,
+                    cy: cy,
+                    height: 110.0,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.93, 0.76, 0.72) : QuranSpecialArtGeometry.c(0.72, 0.44, 0.14, 0.58),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.91, 0.69, 0.36, 0.72) : QuranSpecialArtGeometry.c(0.54, 0.14, 0.26, 0.58),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.86, 0.66, 0.72) : QuranSpecialArtGeometry.c(0.72, 0.44, 0.14, 0.58)
+                )
+
+                // Master Thuluth Greeting (Active Hijri Major Holiday or Default عيد مبارك)
+                let greetingGlyph: (aspect: CGFloat, path: CGPath) = {
+                    if let specific = activeEidHoliday {
+                        return QuranOccasionCalligraphyView.normalizedGlyph(for: specific)
+                    }
+                    return QuranMushafIlluminationView.normalizedGlyph(for: .eidMubarakThuluth)
+                }()
+                let maxCalligW: CGFloat = 76.0
+                let targetH = min(26.5, maxCalligW / max(1.0, greetingGlyph.aspect))
+                QuranSpecialArtGeometry.drawNormalizedGlyph(
+                    cg: cg,
+                    item: greetingGlyph,
+                    cx: cx,
+                    cy: cy,
+                    height: targetH,
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.96, 0.86) : QuranSpecialArtGeometry.c(0.50, 0.10, 0.23),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.77, 0.45) : QuranSpecialArtGeometry.c(0.76, 0.48, 0.13),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.90, 0.74) : QuranSpecialArtGeometry.c(0.54, 0.13, 0.26)
+                )
+
+            default:
+                break
+            }
+        }
+
+        centerpieceCache[key] = img
+        return img
+    }
+}
+
+// MARK: - Distinct App-Wide & Theme-Preview Atmospheric Motifs for Ramadan (Hilal), Jumu'ah (Mihrab), & Eid (Hankin Girih)
 
 struct QuranSpecialThemeCornerTazhibOverlay: View {
     let edition: QuranAppTheme
     let isDark: Bool
     var intensity: Double = 1.0
     var compact: Bool = false
+
+    @MainActor private static var backdropCache: [String: UIImage] = [:]
 
     private var isSpecialTheme: Bool {
         edition == .ramadan || edition == .jumuah || edition == .eid
@@ -346,128 +989,200 @@ struct QuranSpecialThemeCornerTazhibOverlay: View {
             EmptyView()
         } else {
             GeometryReader { proxy in
-                let w = proxy.size.width
-                let h = proxy.size.height
-                let minSide = max(1, min(w, h))
-                let pal = QuranSpecialTazhibPalette.resolve(for: edition, isDark: isDark)
-                let baseAlpha = (isDark ? 0.35 : 0.24) * intensity
-                let shamsaSize: CGFloat = (compact || minSide < 220)
-                    ? max(54, minSide * 0.90)
-                    : min(304, max(120, minSide * 0.65))
-
-                ZStack {
-                    switch edition {
-                    case .ramadan:
-                        // 4-Corner Ottoman Mushaf Carpet-Page Quarter-Shamsas + Jadval Compass Halos
-                        ForEach(0..<4, id: \.self) { idx in
-                            let cx: CGFloat = (idx % 2 == 0) ? 0 : w
-                            let cy: CGFloat = (idx < 2) ? 0 : h
-                            ZStack {
-                                Circle()
-                                    .strokeBorder(pal.goldHighlight.opacity(baseAlpha * 0.42), lineWidth: compact ? 0.55 : 0.75)
-                                    .frame(width: shamsaSize * 1.08, height: shamsaSize * 1.08)
-
-                                QuranMushafIlluminationView(
-                                    kind: .rumiFloralShamsa,
-                                    height: shamsaSize,
-                                    isDark: isDark,
-                                    topColor: pal.goldHighlight,
-                                    midColor: pal.goldMid,
-                                    bottomColor: pal.goldRich
-                                )
-                                .opacity(baseAlpha)
-                            }
-                            .position(x: cx, y: cy)
-                        }
-
-                    case .jumuah:
-                        // Asymmetrical Sunlit Rawdah Diagonal Shamsas (Top-Trailing & Bottom-Leading) + Subtle Opposite Rub el-Hizb Counterpoints
-                        let majorSize = shamsaSize * 1.08
-                        let minorSize = shamsaSize * 0.68
-
-                        ForEach(0..<2, id: \.self) { idx in
-                            let cx: CGFloat = (idx == 0) ? w : 0
-                            let cy: CGFloat = (idx == 0) ? 0 : h
-                            ZStack {
-                                Circle()
-                                    .strokeBorder(pal.goldHighlight.opacity(baseAlpha * 0.44), lineWidth: compact ? 0.55 : 0.75)
-                                    .frame(width: majorSize * 1.08, height: majorSize * 1.08)
-
-                                QuranMushafIlluminationView(
-                                    kind: .rumiFloralShamsa,
-                                    height: majorSize,
-                                    isDark: isDark,
-                                    topColor: pal.goldHighlight,
-                                    midColor: pal.goldMid,
-                                    bottomColor: pal.goldRich
-                                )
-                                .opacity(min(1.0, baseAlpha * 1.06))
-                            }
-                            .position(x: cx, y: cy)
-                        }
-
-                        ForEach(0..<2, id: \.self) { idx in
-                            let cx: CGFloat = (idx == 0) ? 0 : w
-                            let cy: CGFloat = (idx == 0) ? 0 : h
-                            QuranMushafIlluminationView(
-                                kind: .rubElHizbShamsa,
-                                height: minorSize,
-                                isDark: isDark,
-                                topColor: pal.goldHighlight,
-                                midColor: pal.goldMid,
-                                bottomColor: pal.goldRich
-                            )
-                            .opacity(baseAlpha * 0.66)
-                            .position(x: cx, y: cy)
-                        }
-
-                    case .eid:
-                        // Imperial Topkapi Festive Alternating Rumi Floral Shamsas & 22.5°-Rotated Rub el-Hizb Star Crowns
-                        let rubSize = shamsaSize * 0.96
-                        ForEach(0..<4, id: \.self) { idx in
-                            let cx: CGFloat = (idx % 2 == 0) ? 0 : w
-                            let cy: CGFloat = (idx < 2) ? 0 : h
-                            let useRumi = (idx == 0 || idx == 3)
-                            ZStack {
-                                Circle()
-                                    .strokeBorder(pal.goldHighlight.opacity(baseAlpha * 0.44), lineWidth: compact ? 0.55 : 0.75)
-                                    .frame(width: shamsaSize * 1.09, height: shamsaSize * 1.09)
-
-                                if useRumi {
-                                    QuranMushafIlluminationView(
-                                        kind: .rumiFloralShamsa,
-                                        height: shamsaSize * 1.02,
-                                        isDark: isDark,
-                                        topColor: pal.goldHighlight,
-                                        midColor: pal.goldMid,
-                                        bottomColor: pal.goldRich
-                                    )
-                                    .opacity(min(1.0, baseAlpha * 1.04))
-                                } else {
-                                    QuranMushafIlluminationView(
-                                        kind: .rubElHizbShamsa,
-                                        height: rubSize,
-                                        isDark: isDark,
-                                        topColor: pal.goldHighlight,
-                                        midColor: pal.goldMid,
-                                        bottomColor: pal.goldRich
-                                    )
-                                    .rotationEffect(.degrees(22.5))
-                                    .opacity(baseAlpha * 0.96)
-                                }
-                            }
-                            .position(x: cx, y: cy)
-                        }
-
-                    default:
-                        EmptyView()
-                    }
-                }
-                .frame(width: w, height: h)
-                .clipped()
+                let w = max(16, proxy.size.width)
+                let h = max(16, proxy.size.height)
+                let img = Self.cachedBackdrop(
+                    edition: edition,
+                    isDark: isDark,
+                    size: CGSize(width: w, height: h),
+                    compact: compact
+                )
+                Image(uiImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: w, height: h)
+                    .opacity(min(1.0, max(0.0, intensity)))
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+    }
+
+    @MainActor
+    private static func cachedBackdrop(
+        edition: QuranAppTheme,
+        isDark: Bool,
+        size: CGSize,
+        compact: Bool
+    ) -> UIImage {
+        let qw = max(32.0, (size.width / 8.0).rounded() * 8.0)
+        let qh = max(32.0, (size.height / 8.0).rounded() * 8.0)
+        let key = "special-bg-\(edition.rawValue)-\(isDark ? "D" : "L")-\(compact ? "C" : "F")-\(Int(qw))x\(Int(qh))"
+        if let hit = backdropCache[key] {
+            return hit
+        }
+        if backdropCache.count >= 24 {
+            backdropCache.removeAll(keepingCapacity: true)
+        }
+
+        let fmt = UIGraphicsImageRendererFormat.default()
+        fmt.scale = compact ? 3.0 : 2.0
+        fmt.opaque = false
+
+        let img = UIGraphicsImageRenderer(size: CGSize(width: qw, height: qh), format: fmt).image { rctx in
+            let cg = rctx.cgContext
+            let space = CGColorSpaceCreateDeviceRGB()
+            let minSide = min(qw, qh)
+
+            switch edition {
+            case .ramadan:
+                // Upper-Right Luminous Astronomical Hilal Crescent & Twilight Pinpoint Stars
+                let moonR = compact ? minSide * 0.44 : min(132.0, minSide * 0.31)
+                let mcx = qw - (compact ? moonR * 0.85 : moonR * 0.82)
+                let mcy = compact ? qh * 0.46 : max(108.0, moonR * 1.08)
+                let tilt: CGFloat = 0.88
+                let limbX = mcx + cos(tilt) * moonR * 0.80
+                let limbY = mcy + sin(tilt) * moonR * 0.80
+
+                let starPts: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+                    (0.14, 0.12, 1.2, 0.36), (0.36, 0.08, 1.0, 0.28),
+                    (0.58, 0.15, 1.3, 0.34), (0.22, 0.24, 0.9, 0.24),
+                    (0.84, 0.32, 1.1, 0.30), (0.12, 0.42, 1.0, 0.22)
+                ]
+                for (sx, sy, sr, sa) in starPts {
+                    cg.setFillColor(
+                        isDark
+                            ? QuranSpecialArtGeometry.c(1.00, 0.95, 0.82, sa)
+                            : QuranSpecialArtGeometry.c(0.76, 0.52, 0.14, sa * 0.55)
+                    )
+                    cg.fillEllipse(in: CGRect(x: qw * sx - sr, y: qh * sy - sr, width: sr * 2.0, height: sr * 2.0))
+                }
+
+                if let halo = CGGradient(
+                    colorsSpace: space,
+                    colors: [
+                        isDark ? QuranSpecialArtGeometry.c(1.00, 0.88, 0.54, 0.26) : QuranSpecialArtGeometry.c(0.96, 0.74, 0.24, 0.28),
+                        QuranSpecialArtGeometry.c(1, 1, 1, 0)
+                    ] as CFArray,
+                    locations: [0.0, 1.0]
+                ) {
+                    cg.drawRadialGradient(halo, startCenter: CGPoint(x: limbX, y: limbY), startRadius: 0, endCenter: CGPoint(x: mcx, y: mcy), endRadius: moonR * 1.65, options: [])
+                }
+
+                let hilal = QuranSpecialArtGeometry.makeAstronomicalHilalPath(
+                    cx: mcx,
+                    cy: mcy,
+                    rOuter: moonR,
+                    rInner: moonR * 0.956,
+                    offsetDist: moonR * 0.132,
+                    tiltRad: tilt
+                )
+                cg.saveGState()
+                cg.setShadow(
+                    offset: .zero,
+                    blur: compact ? 8.0 : 14.0,
+                    color: isDark ? QuranSpecialArtGeometry.c(1.00, 0.84, 0.40, 0.50) : QuranSpecialArtGeometry.c(0.90, 0.64, 0.16, 0.36)
+                )
+                cg.addPath(hilal)
+                cg.setFillColor(
+                    isDark
+                        ? QuranSpecialArtGeometry.c(1.00, 0.95, 0.78, compact ? 0.84 : 0.46)
+                        : QuranSpecialArtGeometry.c(0.86, 0.60, 0.14, compact ? 0.72 : 0.38)
+                )
+                cg.fillPath()
+                cg.restoreGState()
+
+            case .jumuah:
+                // Upper Sanctuary Pointed Ogee Mihrab Arch + Diagonal Friday Sunlight Beams
+                let halfW = compact ? min(qw * 0.30, minSide * 0.48) : min(156.0, qw * 0.39)
+                let acx = compact ? qw * 0.78 : qw * 0.50
+                let yApex: CGFloat = compact ? qh * 0.10 : max(54.0, qh * 0.08)
+                let yBase: CGFloat = compact ? qh * 0.98 : min(qh * 0.52, yApex + halfW * 2.5)
+                let (outerArch, _) = QuranSpecialArtGeometry.makeClassicalOgeeMihrabPath(cx: acx, yApex: yApex, yBase: yBase, halfWidth: halfW)
+                let (innerArch, _) = QuranSpecialArtGeometry.makeClassicalOgeeMihrabPath(cx: acx, yApex: yApex + (compact ? 6.0 : 12.0), yBase: yBase, halfWidth: halfW * 0.90)
+
+                let closed = outerArch.mutableCopy() ?? CGMutablePath()
+                closed.closeSubpath()
+                cg.saveGState()
+                cg.addPath(closed)
+                cg.clip()
+                if let beamG = CGGradient(
+                    colorsSpace: space,
+                    colors: [
+                        isDark ? QuranSpecialArtGeometry.c(0.98, 0.88, 0.54, compact ? 0.26 : 0.16) : QuranSpecialArtGeometry.c(0.90, 0.70, 0.22, compact ? 0.24 : 0.14),
+                        QuranSpecialArtGeometry.c(0, 0, 0, 0)
+                    ] as CFArray,
+                    locations: [0.0, 1.0]
+                ) {
+                    cg.drawLinearGradient(beamG, start: CGPoint(x: acx + halfW * 0.35, y: yApex), end: CGPoint(x: acx - halfW * 0.35, y: yBase), options: [])
+                }
+                cg.restoreGState()
+
+                for (p, lw, al) in [
+                    (outerArch, CGFloat(compact ? 0.95 : 1.05), CGFloat(compact ? 0.62 : 0.36)),
+                    (innerArch, CGFloat(compact ? 0.55 : 0.60), CGFloat(compact ? 0.36 : 0.20))
+                ] {
+                    let st = p.copy(strokingWithWidth: lw, lineCap: .round, lineJoin: .round, miterLimit: 4)
+                    cg.saveGState()
+                    cg.addPath(st)
+                    cg.clip()
+                    if let sGrad = CGGradient(
+                        colorsSpace: space,
+                        colors: [
+                            isDark ? QuranSpecialArtGeometry.c(1.00, 0.93, 0.72, al) : QuranSpecialArtGeometry.c(0.76, 0.54, 0.12, al),
+                            QuranSpecialArtGeometry.c(0, 0, 0, 0)
+                        ] as CFArray,
+                        locations: [0.0, 1.0]
+                    ) {
+                        cg.drawLinearGradient(sGrad, start: CGPoint(x: acx, y: yApex), end: CGPoint(x: acx, y: yBase), options: [])
+                    }
+                    cg.restoreGState()
+                }
+
+            case .eid:
+                // Woven Mathematical Hankin {8, 8, 4} Classical Arab-Islamic Girih Star-and-Rosette Silk Brocade at Upper-Right & Lower-Left Corners
+                let pitch: CGFloat = compact ? max(28.0, minSide * 0.44) : 64.0
+                let gridR = compact ? 2 : 3
+                let anchors: [(CGFloat, CGFloat, CGFloat)] = compact
+                    ? [(qw * 0.84, qh * 0.42, max(qw, qh) * 0.62)]
+                    : [(qw * 0.88, qh * 0.12, minSide * 0.68), (qw * 0.10, qh * 0.86, minSide * 0.56)]
+
+                for (gx, gy, reach) in anchors {
+                    let girih = QuranSpecialArtGeometry.buildHankinIslamicGirihPath(
+                        cx: gx,
+                        cy: gy,
+                        pitch: pitch,
+                        gridRadius: gridR,
+                        contactAngleDeg: 67.5
+                    )
+                    let stroked = girih.copy(strokingWithWidth: compact ? 0.95 : 1.10, lineCap: .round, lineJoin: .round, miterLimit: 4)
+                    cg.saveGState()
+                    cg.addPath(stroked)
+                    cg.clip()
+                    let alphaPeak: CGFloat = compact ? (isDark ? 0.56 : 0.42) : (isDark ? 0.34 : 0.26)
+                    let stops: [CGColor] = isDark
+                        ? [
+                            QuranSpecialArtGeometry.c(1.00, 0.92, 0.74, alphaPeak),
+                            QuranSpecialArtGeometry.c(0.92, 0.68, 0.42, alphaPeak * 0.65),
+                            QuranSpecialArtGeometry.c(0.92, 0.68, 0.42, 0.0)
+                        ]
+                        : [
+                            QuranSpecialArtGeometry.c(0.74, 0.45, 0.14, alphaPeak),
+                            QuranSpecialArtGeometry.c(0.56, 0.14, 0.26, alphaPeak * 0.65),
+                            QuranSpecialArtGeometry.c(0.56, 0.14, 0.26, 0.0)
+                        ]
+                    if let rg = CGGradient(colorsSpace: space, colors: stops as CFArray, locations: [0.0, 0.56, 1.0]) {
+                        cg.drawRadialGradient(rg, startCenter: CGPoint(x: gx, y: gy), startRadius: 0, endCenter: CGPoint(x: gx, y: gy), endRadius: reach, options: [])
+                    }
+                    cg.restoreGState()
+                }
+
+            default:
+                break
+            }
+        }
+
+        backdropCache[key] = img
+        return img
     }
 }

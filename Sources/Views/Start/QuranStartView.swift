@@ -63,63 +63,76 @@ struct QuranStartView: View {
                     .opacity(showTopBar && !isLaunching ? 1 : 0)
                     .offset(y: showTopBar ? 0 : -8)
 
-                Spacer(minLength: 32)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if isStartNameFocused {
-                            isStartNameFocused = false
-                            quranDismissKeyboard()
-                        }
-                        if isThemeSliderExpanded {
-                            QuranHaptics.light()
-                            withAnimation(QuranLiquidSpring.islandMorph) {
-                                isThemeSliderExpanded = false
-                            }
-                        }
-                    }
+                // Pure 120fps Zero-CPU Stage: Animated Gliding Crest Logo + Distinct Special-Day Masterpiece <-> Post-Slide Arabic Salutation
+                GeometryReader { stageGeo in
+                    let stageH = max(300, stageGeo.size.height)
+                    let isCompactStage = stageH < 470
+                    let isSpecial = isSpecialOccasionTheme
+                    let logoScale: CGFloat = isSpecial ? (isCompactStage ? 0.43 : 0.49) : 1.0
+                    let logoYOffset: CGFloat = isSpecial ? -min(188, max(116, stageH * 0.31)) : 0
+                    let centerpieceScale: CGFloat = isCompactStage ? 0.80 : 1.0
+                    let centerpieceYOffset: CGFloat = isCompactStage ? 26 : 36
 
-                // Pure 120fps Zero-CPU Centerpiece Calligraphy <-> Post-Slide Arabic Salutation
-                ZStack {
-                    if isShowingPostSlideNameStep {
-                        VStack(spacing: 12) {
-                            Text("السَّلَامُ عَلَيْكُمْ")
-                                .font(store.arabicFontChoice.swiftUIFont(size: 38))
-                                .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
-                                .environment(\.layoutDirection, .rightToLeft)
+                    ZStack {
+                        if isShowingPostSlideNameStep {
+                            VStack(spacing: 12) {
+                                Text("السَّلَامُ عَلَيْكُمْ")
+                                    .font(store.arabicFontChoice.swiftUIFont(size: 38))
+                                    .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
+                                    .environment(\.layoutDirection, .rightToLeft)
+                                    .multilineTextAlignment(.center)
+                                    .accessibilityLabel("Assalamu’alaikum")
+
+                                Text(
+                                    L.m(
+                                        lang,
+                                        en: "What is your name?",
+                                        id: "Siapa nama panggilanmu?",
+                                        nl: "Hoe heet je?",
+                                        fr: "Quel est votre prénom ?",
+                                        de: "Wie heißt du?",
+                                        zh: "请问怎么称呼你？",
+                                        ja: "お名前を教えてください"
+                                    )
+                                )
+                                .font(.system(size: 14.5, weight: .regular))
+                                .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.90 : 0.80))
                                 .multilineTextAlignment(.center)
-                                .accessibilityLabel("Assalamu’alaikum")
-
-                            Text(
-                                L.m(
-                                    lang,
-                                    en: "What is your name?",
-                                    id: "Siapa nama panggilanmu?",
-                                    nl: "Hoe heet je?",
-                                    fr: "Quel est votre prénom ?",
-                                    de: "Wie heißt du?",
-                                    zh: "请问怎么称呼你？",
-                                    ja: "お名前を教えてください"
+                            }
+                            .padding(.horizontal, 16)
+                            .scaleEffect(isLaunching ? 1.03 : 1.0)
+                            .blur(radius: isLaunching ? 4 : 0)
+                            .opacity(isLaunching ? 0 : 1)
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.95)).combined(with: .offset(y: 6)),
+                                    removal: .opacity.combined(with: .scale(scale: 1.02))
                                 )
                             )
-                            .font(.system(size: 14.5, weight: .regular))
-                            .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.90 : 0.80))
-                            .multilineTextAlignment(.center)
-                        }
-                        .padding(.horizontal, 16)
-                        .scaleEffect(isLaunching ? 1.03 : 1.0)
-                        .blur(radius: isLaunching ? 4 : 0)
-                        .opacity(isLaunching ? 0 : 1)
-                        .transition(
-                            .asymmetric(
-                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.95)).combined(with: .offset(y: 6)),
-                                removal: .opacity.combined(with: .scale(scale: 1.02))
-                            )
-                        )
-                    } else {
-                        Group {
-                            if isSpecialOccasionTheme {
-                                specialOccasionIlluminatedCenterpiece(tokens: t, isDark: isDark)
-                            } else {
+                        } else {
+                            ZStack {
+                                if isSpecial {
+                                    QuranSpecialStartCenterpieceView(
+                                        edition: store.selectedTheme,
+                                        isDark: isDark,
+                                        activeEidHoliday: activeEidHolidayOccasion
+                                    )
+                                    .scaleEffect(centerpieceScale)
+                                    .offset(y: centerpieceYOffset + (floatCalligraphy ? -2.2 : 2.2))
+                                    .id("special-centerpiece-\(store.selectedTheme.rawValue)")
+                                    .transition(
+                                        .asymmetric(
+                                            insertion: AnyTransition(.blurReplace)
+                                                .combined(with: .scale(scale: 0.90))
+                                                .combined(with: .opacity),
+                                            removal: AnyTransition(.blurReplace)
+                                                .combined(with: .scale(scale: 0.93))
+                                                .combined(with: .opacity)
+                                        )
+                                    )
+                                }
+
+                                // Persistent Unobstructed Master Logo: Glides & Shrinks Smoothly to Upper Crest on Special Themes!
                                 Image("ThuluthCalligraphyMark")
                                     .renderingMode(.template)
                                     .resizable()
@@ -129,38 +142,23 @@ struct QuranStartView: View {
                                     .shadow(color: calligraphyGlowColor(tokens: t, isDark: isDark), radius: 18, x: 0, y: 4)
                                     .padding(.vertical, 6)
                                     .drawingGroup()
+                                    .scaleEffect(logoScale)
+                                    .offset(y: logoYOffset + (floatCalligraphy ? -2.6 : 2.6))
                                     .accessibilityLabel("Al-Qur'an al-Karim")
                             }
-                        }
-                        .offset(y: showCalligraphy ? (floatCalligraphy ? -2.8 : 2.8) : 16)
-                        .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : 1.0) : 0.91)
-                        .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
-                        .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
-                        .transition(
-                            .asymmetric(
-                                insertion: AnyTransition(.blurReplace),
-                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
+                            .offset(y: showCalligraphy ? 0 : 16)
+                            .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : 1.0) : 0.91)
+                            .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
+                            .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace),
+                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
+                                )
                             )
-                        )
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if isStartNameFocused {
-                        isStartNameFocused = false
-                        quranDismissKeyboard()
-                    }
-                    if isThemeSliderExpanded {
-                        QuranHaptics.light()
-                        withAnimation(QuranLiquidSpring.islandMorph) {
-                            isThemeSliderExpanded = false
                         }
                     }
-                }
-                .animation(QuranLiquidSpring.morph, value: store.selectedTheme)
-
-                Spacer(minLength: 32)
+                    .frame(width: stageGeo.size.width, height: stageGeo.size.height)
                     .contentShape(Rectangle())
                     .onTapGesture {
                         if isStartNameFocused {
@@ -174,6 +172,9 @@ struct QuranStartView: View {
                             }
                         }
                     }
+                    .animation(.spring(response: 0.56, dampingFraction: 0.83), value: store.selectedTheme)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 // Pure Minimalist Bottom Controls: Tactile Haptic Liquid Glass Slide-to-Read + Copyright
                 bottomControlsSection(tokens: t, isDark: isDark, lang: lang)
@@ -335,7 +336,7 @@ struct QuranStartView: View {
                                     let nextTheme = allThemes[nextIndex]
                                     if nextTheme != store.selectedTheme {
                                         QuranHaptics.themeSliderDetent()
-                                        withAnimation(.easeInOut(duration: 0.22)) {
+                                        withAnimation(.spring(response: 0.54, dampingFraction: 0.83)) {
                                             store.selectedTheme = nextTheme
                                         }
                                     }
@@ -453,189 +454,29 @@ struct QuranStartView: View {
         }
     }
 
-    private var specialThemeFinialAngles: [Double] {
-        switch store.selectedTheme {
-        case .ramadan:
-            return [0, 180]
-        case .jumuah:
-            return [0]
-        case .eid:
-            return [0, 90, 180, 270]
-        default:
-            return []
-        }
-    }
-
-    @ViewBuilder
-    private func specialOccasionIlluminatedCenterpiece(tokens t: QuranThemeTokens, isDark: Bool) -> some View {
-        let pal = QuranSpecialTazhibPalette.resolve(for: store.selectedTheme, isDark: isDark)
-        let ringRadius: CGFloat = 109.0
-
-        VStack(spacing: 12) {
-            ZStack {
-                // Authentic 16-Petal DecoType Mishafi Gold Ottoman Rumi Botanical Floral Wreath
-                QuranMushafIlluminationView(
-                    kind: .rumiFloralWreath,
-                    height: 284,
-                    isDark: isDark,
-                    topColor: pal.goldHighlight,
-                    midColor: pal.goldMid,
-                    bottomColor: pal.goldRich
-                )
-                .rotationEffect(.degrees(store.selectedTheme == .jumuah ? 11.25 : 0))
-                .opacity(isDark ? 0.48 : 0.35)
-
-                // Classical Mushaf Double Jadval Gold Compass Rulings
-                Circle()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                pal.goldHighlight.opacity(isDark ? 0.42 : 0.30),
-                                pal.goldMid.opacity(isDark ? 0.20 : 0.16),
-                                pal.goldRich.opacity(isDark ? 0.40 : 0.28)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.8
-                    )
-                    .frame(width: 210, height: 210)
-
-                Circle()
-                    .strokeBorder(pal.goldHighlight.opacity(isDark ? 0.22 : 0.16), lineWidth: 0.45)
-                    .frame(width: 218, height: 218)
-
-                // 1924 Royal Cairo Bulaq 16-Petal Chrysanthemum Jewel Finials
-                ForEach(specialThemeFinialAngles, id: \.self) { deg in
-                    let rad = deg * .pi / 180.0
-                    let dx = CGFloat(sin(rad)) * ringRadius
-                    let dy = -CGFloat(cos(rad)) * ringRadius
-                    QuranMushafIlluminationView(
-                        kind: .bulaqChrysanthemum,
-                        height: 17,
-                        isDark: isDark,
-                        topColor: pal.goldHighlight,
-                        midColor: pal.goldMid,
-                        bottomColor: pal.goldRich
-                    )
-                    .rotationEffect(.degrees(deg))
-                    .opacity(isDark ? 0.72 : 0.60)
-                    .offset(x: dx, y: dy)
-                }
-
-                // Master Thuluth Al-Qur'an al-Karim Emblem
-                Image("ThuluthCalligraphyMark")
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 146)
-                    .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
-                    .shadow(color: calligraphyGlowColor(tokens: t, isDark: isDark), radius: 18, x: 0, y: 4)
-            }
-            .frame(width: 288, height: 288)
-            .drawingGroup()
-            .accessibilityLabel("Al-Qur'an al-Karim")
-
-            // Inward-Embracing DecoType Mishafi Gold Swash Cartouche: ﴿ رمضان كريم ﴾ / ﴿ جمعة مباركة ﴾ / ﴿ عيد مبارك ﴾
-            HStack(alignment: .center, spacing: 10) {
-                QuranMushafIlluminationView(
-                    kind: .embracingBracketLeft,
-                    height: 25,
-                    isDark: isDark,
-                    topColor: pal.goldHighlight,
-                    midColor: pal.goldMid,
-                    bottomColor: pal.goldRich
-                )
-                .opacity(isDark ? 0.80 : 0.70)
-
-                specialOccasionCartoucheCalligraphy(palette: pal, isDark: isDark)
-
-                QuranMushafIlluminationView(
-                    kind: .embracingBracketRight,
-                    height: 25,
-                    isDark: isDark,
-                    topColor: pal.goldHighlight,
-                    midColor: pal.goldMid,
-                    bottomColor: pal.goldRich
-                )
-                .opacity(isDark ? 0.80 : 0.70)
-            }
-            .environment(\.layoutDirection, .leftToRight)
-            .id("occasion-cartouche-\(store.selectedTheme.rawValue)")
-        }
-    }
-
-    @ViewBuilder
-    private func specialOccasionCartoucheCalligraphy(palette pal: QuranSpecialTazhibPalette, isDark: Bool) -> some View {
-        let grad = [pal.goldHighlight, pal.goldMid, pal.goldRich]
-        switch store.selectedTheme {
-        case .ramadan:
-            QuranOccasionCalligraphyView(
-                occasion: .ramadan,
-                color: pal.goldMid,
-                gradientColors: grad
-            )
-            .frame(height: 24)
-            .opacity(isDark ? 0.94 : 0.88)
-
-        case .jumuah:
-            QuranOccasionCalligraphyView(
-                occasion: .jumuah,
-                color: pal.goldMid,
-                gradientColors: grad
-            )
-            .frame(height: 24)
-            .opacity(isDark ? 0.94 : 0.88)
-
-        case .eid:
-            if let specificHoliday = activeEidHolidayOccasion {
-                QuranOccasionCalligraphyView(
-                    occasion: specificHoliday,
-                    color: pal.goldMid,
-                    gradientColors: grad
-                )
-                .frame(height: 24)
-                .opacity(isDark ? 0.94 : 0.88)
-            } else {
-                QuranMushafIlluminationView(
-                    kind: .eidMubarakThuluth,
-                    height: 23,
-                    isDark: isDark,
-                    topColor: pal.goldHighlight,
-                    midColor: pal.goldMid,
-                    bottomColor: pal.goldRich
-                )
-                .opacity(isDark ? 0.94 : 0.88)
-            }
-
-        default:
-            EmptyView()
-        }
-    }
-
     private func calligraphyForegroundGradient(tokens t: QuranThemeTokens, isDark: Bool) -> LinearGradient {
         switch store.selectedTheme {
         case .ramadan:
             return LinearGradient(
                 colors: isDark
-                    ? [Color(red: 1.00, green: 0.96, blue: 0.85), Color(red: 0.96, green: 0.79, blue: 0.40), Color(red: 0.99, green: 0.92, blue: 0.74)]
-                    : [Color(red: 0.14, green: 0.22, blue: 0.42), Color(red: 0.56, green: 0.37, blue: 0.08)],
+                    ? [Color(red: 1.00, green: 0.97, blue: 0.88), Color(red: 0.96, green: 0.78, blue: 0.40), Color(red: 0.99, green: 0.92, blue: 0.74)]
+                    : [Color(red: 0.11, green: 0.20, blue: 0.42), Color(red: 0.62, green: 0.41, blue: 0.10)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
         case .jumuah:
             return LinearGradient(
                 colors: isDark
-                    ? [Color(red: 0.97, green: 0.98, blue: 0.93), Color(red: 0.93, green: 0.80, blue: 0.46), Color(red: 0.88, green: 0.96, blue: 0.90)]
-                    : [Color(red: 0.09, green: 0.34, blue: 0.24), Color(red: 0.55, green: 0.40, blue: 0.11)],
+                    ? [Color(red: 0.97, green: 0.98, blue: 0.93), Color(red: 0.92, green: 0.79, blue: 0.45), Color(red: 0.88, green: 0.96, blue: 0.90)]
+                    : [Color(red: 0.07, green: 0.34, blue: 0.24), Color(red: 0.56, green: 0.41, blue: 0.11)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
         case .eid:
             return LinearGradient(
                 colors: isDark
-                    ? [Color(red: 0.99, green: 0.96, blue: 0.87), Color(red: 0.95, green: 0.81, blue: 0.47), Color(red: 0.89, green: 0.96, blue: 0.93)]
-                    : [Color(red: 0.11, green: 0.36, blue: 0.31), Color(red: 0.62, green: 0.45, blue: 0.13)],
+                    ? [Color(red: 1.00, green: 0.96, blue: 0.90), Color(red: 0.95, green: 0.77, blue: 0.48), Color(red: 0.98, green: 0.88, blue: 0.78)]
+                    : [Color(red: 0.50, green: 0.11, blue: 0.24), Color(red: 0.74, green: 0.48, blue: 0.14)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -968,45 +809,45 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
                 ]
 
         case .jumuah:
-            // Sacred Masjid an-Nabawi Rawdah Malachite-Emerald + Sunlit Nabawi Marble Ivory & Burnished Gold
+            // Sacred Masjid an-Nabawi Rawdah Malachite-Emerald + Sunlit Nabawi Marble Celadon-Ivory
             return isDark
                 ? [
-                    c(0.020, 0.078, 0.059), c(0.039, 0.145, 0.110), c(0.071, 0.216, 0.161),
-                    c(0.031, 0.118, 0.090), c(0.067, 0.227, 0.169), c(0.055, 0.184, 0.137),
-                    c(0.016, 0.067, 0.051), c(0.043, 0.149, 0.114), c(0.027, 0.098, 0.075)
+                    c(0.016, 0.075, 0.055), c(0.035, 0.137, 0.102), c(0.063, 0.200, 0.149),
+                    c(0.027, 0.114, 0.086), c(0.059, 0.212, 0.157), c(0.047, 0.169, 0.125),
+                    c(0.016, 0.063, 0.047), c(0.039, 0.137, 0.102), c(0.024, 0.090, 0.067)
                 ]
                 : [
-                    c(0.918, 0.965, 0.933), c(0.945, 0.976, 0.949), c(0.973, 0.953, 0.871),
-                    c(0.902, 0.957, 0.922), c(0.984, 0.992, 0.969), c(0.976, 0.933, 0.808),
-                    c(0.847, 0.925, 0.878), c(0.945, 0.906, 0.780), c(0.882, 0.925, 0.867)
+                    c(0.898, 0.953, 0.918), c(0.937, 0.973, 0.945), c(0.965, 0.949, 0.875),
+                    c(0.890, 0.949, 0.914), c(0.973, 0.988, 0.969), c(0.961, 0.933, 0.831),
+                    c(0.847, 0.922, 0.875), c(0.925, 0.918, 0.824), c(0.867, 0.925, 0.878)
                 ]
 
         case .ramadan:
-            // Royal Lapis Lazuli & Midnight Sapphire + Illuminated Mushaf Vellum & Honey-Gold Parchment
+            // Royal Midnight Indigo-Sapphire + Warm Maghrib Twilight Amber-Cream Vellum
             return isDark
                 ? [
-                    c(0.024, 0.047, 0.118), c(0.047, 0.094, 0.224), c(0.075, 0.145, 0.325),
-                    c(0.039, 0.082, 0.196), c(0.090, 0.176, 0.388), c(0.067, 0.133, 0.298),
-                    c(0.024, 0.043, 0.110), c(0.055, 0.110, 0.251), c(0.035, 0.067, 0.161)
+                    c(0.020, 0.039, 0.114), c(0.043, 0.086, 0.216), c(0.067, 0.133, 0.310),
+                    c(0.035, 0.075, 0.188), c(0.078, 0.161, 0.365), c(0.059, 0.122, 0.282),
+                    c(0.020, 0.039, 0.106), c(0.047, 0.098, 0.235), c(0.031, 0.063, 0.157)
                 ]
                 : [
-                    c(0.969, 0.945, 0.890), c(0.980, 0.957, 0.902), c(0.965, 0.922, 0.824),
-                    c(0.976, 0.953, 0.898), c(0.996, 0.980, 0.937), c(0.973, 0.918, 0.796),
-                    c(0.945, 0.902, 0.812), c(0.957, 0.886, 0.745), c(0.933, 0.875, 0.761)
+                    c(0.957, 0.922, 0.843), c(0.973, 0.941, 0.875), c(0.961, 0.906, 0.788),
+                    c(0.969, 0.937, 0.867), c(0.992, 0.969, 0.914), c(0.965, 0.894, 0.753),
+                    c(0.929, 0.871, 0.757), c(0.945, 0.859, 0.710), c(0.922, 0.851, 0.725)
                 ]
 
         case .eid:
-            // Imperial Topkapi Iznik Turquoise-Teal + Festive Pearl Alabaster & Champagne Gold
+            // Imperial Alhambra / Kiswah Velvet Burgundy-Ruby + Luminous Rose-Pearl Champagne Gold
             return isDark
                 ? [
-                    c(0.024, 0.082, 0.094), c(0.047, 0.157, 0.173), c(0.078, 0.227, 0.243),
-                    c(0.035, 0.125, 0.141), c(0.075, 0.239, 0.255), c(0.063, 0.196, 0.208),
-                    c(0.020, 0.071, 0.082), c(0.047, 0.161, 0.173), c(0.031, 0.106, 0.118)
+                    c(0.090, 0.024, 0.055), c(0.157, 0.043, 0.094), c(0.216, 0.063, 0.129),
+                    c(0.137, 0.039, 0.082), c(0.247, 0.075, 0.149), c(0.196, 0.059, 0.118),
+                    c(0.082, 0.020, 0.051), c(0.165, 0.047, 0.098), c(0.110, 0.031, 0.067)
                 ]
                 : [
-                    c(0.922, 0.969, 0.957), c(0.957, 0.984, 0.973), c(0.976, 0.953, 0.882),
-                    c(0.910, 0.961, 0.949), c(0.992, 0.992, 0.976), c(0.980, 0.933, 0.820),
-                    c(0.855, 0.929, 0.914), c(0.953, 0.902, 0.788), c(0.890, 0.929, 0.902)
+                    c(0.980, 0.941, 0.929), c(0.992, 0.965, 0.957), c(0.984, 0.937, 0.898),
+                    c(0.976, 0.933, 0.922), c(0.996, 0.980, 0.973), c(0.980, 0.918, 0.867),
+                    c(0.945, 0.875, 0.855), c(0.961, 0.882, 0.831), c(0.937, 0.863, 0.839)
                 ]
         }
     }
@@ -1035,19 +876,13 @@ private struct QuranStartSanctuaryMeshBackdrop: View {
 
                 RadialGradient(
                     stops: [
-                        .init(color: pal.auraGlow.opacity(isDark ? 0.16 : 0.14), location: 0.0),
-                        .init(color: pal.auraGlow.opacity(isDark ? 0.055 : 0.045), location: 0.46),
+                        .init(color: pal.auraGlow.opacity(isDark ? 0.14 : 0.13), location: 0.0),
+                        .init(color: pal.auraGlow.opacity(isDark ? 0.045 : 0.04), location: 0.48),
                         .init(color: Color.clear, location: 1.0)
                     ],
-                    center: UnitPoint(x: 0.50, y: 0.46),
+                    center: UnitPoint(x: 0.50, y: 0.53),
                     startRadius: 0,
                     endRadius: 340
-                )
-
-                QuranSpecialThemeCornerTazhibOverlay(
-                    edition: edition,
-                    isDark: isDark,
-                    intensity: 1.0
                 )
             }
         }

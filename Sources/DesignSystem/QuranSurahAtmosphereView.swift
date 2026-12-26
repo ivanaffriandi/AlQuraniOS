@@ -2248,20 +2248,20 @@ struct QuranThemeHorizonPreview: View {
                        Color(red: 0.847, green: 0.925, blue: 0.878), Color(red: 0.945, green: 0.906, blue: 0.780), Color(red: 0.882, green: 0.925, blue: 0.867))
             case .ramadan:
                 return isDark
-                    ? (Color(red: 0.024, green: 0.047, blue: 0.118), Color(red: 0.075, green: 0.145, blue: 0.325),
-                       Color(red: 0.039, green: 0.082, blue: 0.196), Color(red: 0.094, green: 0.184, blue: 0.400), Color(red: 0.180, green: 0.220, blue: 0.357),
-                       Color(red: 0.024, green: 0.043, blue: 0.110), Color(red: 0.055, green: 0.110, blue: 0.251), Color(red: 0.035, green: 0.067, blue: 0.161))
-                    : (Color(red: 0.969, green: 0.945, blue: 0.890), Color(red: 0.965, green: 0.922, blue: 0.824),
-                       Color(red: 0.976, green: 0.953, blue: 0.898), Color(red: 0.996, green: 0.980, blue: 0.937), Color(red: 0.976, green: 0.902, blue: 0.745),
-                       Color(red: 0.945, green: 0.902, blue: 0.812), Color(red: 0.957, green: 0.886, blue: 0.745), Color(red: 0.933, green: 0.875, blue: 0.761))
+                    ? (Color(red: 0.020, green: 0.039, blue: 0.114), Color(red: 0.067, green: 0.133, blue: 0.310),
+                       Color(red: 0.035, green: 0.075, blue: 0.188), Color(red: 0.086, green: 0.173, blue: 0.380), Color(red: 0.176, green: 0.216, blue: 0.353),
+                       Color(red: 0.020, green: 0.039, blue: 0.106), Color(red: 0.047, green: 0.098, blue: 0.235), Color(red: 0.031, green: 0.063, blue: 0.157))
+                    : (Color(red: 0.957, green: 0.922, blue: 0.843), Color(red: 0.961, green: 0.906, blue: 0.788),
+                       Color(red: 0.969, green: 0.937, blue: 0.867), Color(red: 0.992, green: 0.969, blue: 0.914), Color(red: 0.969, green: 0.886, blue: 0.725),
+                       Color(red: 0.929, green: 0.871, blue: 0.757), Color(red: 0.945, green: 0.859, blue: 0.710), Color(red: 0.922, green: 0.851, blue: 0.725))
             case .eid:
                 return isDark
-                    ? (Color(red: 0.024, green: 0.082, blue: 0.094), Color(red: 0.078, green: 0.227, blue: 0.243),
-                       Color(red: 0.035, green: 0.125, blue: 0.141), Color(red: 0.078, green: 0.251, blue: 0.267), Color(red: 0.173, green: 0.267, blue: 0.251),
-                       Color(red: 0.020, green: 0.071, blue: 0.082), Color(red: 0.047, green: 0.161, blue: 0.173), Color(red: 0.031, green: 0.106, blue: 0.118))
-                    : (Color(red: 0.922, green: 0.969, blue: 0.957), Color(red: 0.976, green: 0.953, blue: 0.882),
-                       Color(red: 0.910, green: 0.961, blue: 0.949), Color(red: 0.992, green: 0.992, blue: 0.976), Color(red: 0.980, green: 0.925, blue: 0.796),
-                       Color(red: 0.855, green: 0.929, blue: 0.914), Color(red: 0.953, green: 0.902, blue: 0.788), Color(red: 0.890, green: 0.929, blue: 0.902))
+                    ? (Color(red: 0.090, green: 0.024, blue: 0.055), Color(red: 0.216, green: 0.063, blue: 0.129),
+                       Color(red: 0.137, green: 0.039, blue: 0.082), Color(red: 0.255, green: 0.078, blue: 0.153), Color(red: 0.298, green: 0.122, blue: 0.165),
+                       Color(red: 0.082, green: 0.020, blue: 0.051), Color(red: 0.165, green: 0.047, blue: 0.098), Color(red: 0.110, green: 0.031, blue: 0.067))
+                    : (Color(red: 0.980, green: 0.941, blue: 0.929), Color(red: 0.984, green: 0.937, blue: 0.898),
+                       Color(red: 0.976, green: 0.933, blue: 0.922), Color(red: 0.996, green: 0.980, blue: 0.973), Color(red: 0.976, green: 0.902, blue: 0.847),
+                       Color(red: 0.945, green: 0.875, blue: 0.855), Color(red: 0.961, green: 0.882, blue: 0.831), Color(red: 0.937, green: 0.863, blue: 0.839))
             }
         }()
 
@@ -2287,7 +2287,7 @@ struct QuranThemeHorizonPreview: View {
                 QuranSpecialThemeCornerTazhibOverlay(
                     edition: edition,
                     isDark: isDark,
-                    intensity: compact ? 0.95 : 1.05,
+                    intensity: compact ? 0.92 : 0.98,
                     compact: !fullScreenBackdrop
                 )
             }

@@ -347,8 +347,8 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
             case (.jumuah, true):   return (0x3AB889, 0xECC870)
             case (.ramadan, false): return (0x274073, 0xC89229)
             case (.ramadan, true):  return (0x3D5FA6, 0xF2C363)
-            case (.eid, false):     return (0x1B756B, 0xD4A237)
-            case (.eid, true):      return (0x38ABA0, 0xF4CE74)
+            case (.eid, false):     return (0x8A2444, 0xD49B35)
+            case (.eid, true):      return (0xC84B6E, 0xF6D27A)
             }
         }()
         return LinearGradient(
@@ -401,9 +401,9 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.ramadan, true):
             return L.m(language, en: "Navy & gold", id: "Biru tua & emas", nl: "Marine & goud", fr: "Bleu nuit & or", de: "Nachtblau & Gold", zh: "深蓝金调", ja: "ネイビー・ゴールド")
         case (.eid, false):
-            return L.m(language, en: "White & gold", id: "Putih & emas", nl: "Wit & goud", fr: "Blanc & or", de: "Weiß & Gold", zh: "白金配色", ja: "ホワイト・ゴールド")
+            return L.m(language, en: "Pearl & gold", id: "Mutiara & emas", nl: "Parel & goud", fr: "Perle & or", de: "Perlmutt & Gold", zh: "珍珠金调", ja: "パール・ゴールド")
         case (.eid, true):
-            return L.m(language, en: "Emerald & gold", id: "Hijau tua & emas", nl: "Smaragd & goud", fr: "Émeraude & or", de: "Smaragd & Gold", zh: "翡翠金调", ja: "エメラルド・ゴールド")
+            return L.m(language, en: "Burgundy & gold", id: "Marun & emas", nl: "Bordeaux & goud", fr: "Bordeaux & or", de: "Burgund & Gold", zh: "酒红金调", ja: "バーガンディ・ゴールド")
         }
     }
 
@@ -611,19 +611,19 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
 
         case .eid:
             return Self.adaptive(
-                lightCanvas: 0xF2F8F6, darkCanvas: 0x061417,
-                lightGlow: Color(red: 0.11, green: 0.48, blue: 0.44).opacity(0.17),
-                darkGlow: Color(red: 0.95, green: 0.80, blue: 0.45).opacity(0.19),
-                lightGlow2: Color(red: 0.82, green: 0.62, blue: 0.19).opacity(0.15),
-                darkGlow2: Color(red: 0.19, green: 0.62, blue: 0.58).opacity(0.22),
-                lightCard: 0xFFFDF9, darkCard: 0x102225,
-                lightInset: 0xE2EEEB, darkInset: 0x193135,
-                lightInk: 0x132220, darkInk: 0xF4F3EA,
-                lightSec: 0x536561, darkSec: 0x9BB3AE,
-                lightBtn: 0x196B61, darkBtn: 0x66D6BE,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x071718),
-                lightAccent: 0x196B61, darkAccent: 0x66D6BE,
-                lightGold: 0xC79327, darkGold: 0xF4CE76
+                lightCanvas: 0xFCF5F3, darkCanvas: 0x16070D,
+                lightGlow: Color(red: 0.68, green: 0.18, blue: 0.33).opacity(0.13),
+                darkGlow: Color(red: 0.96, green: 0.78, blue: 0.46).opacity(0.19),
+                lightGlow2: Color(red: 0.86, green: 0.64, blue: 0.22).opacity(0.15),
+                darkGlow2: Color(red: 0.74, green: 0.20, blue: 0.38).opacity(0.24),
+                lightCard: 0xFFFCFA, darkCard: 0x230D17,
+                lightInset: 0xF3E4DF, darkInset: 0x331422,
+                lightInk: 0x281219, darkInk: 0xF9F0EC,
+                lightSec: 0x6E525A, darkSec: 0xBDA3AC,
+                lightBtn: 0x7D203D, darkBtn: 0xF2C879,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x1D0810),
+                lightAccent: 0x8A2444, darkAccent: 0xF0B878,
+                lightGold: 0xC48A22, darkGold: 0xF6D27E
             )
         }
     }
