@@ -1268,6 +1268,20 @@ extension View {
         #endif
     }
 
+    /// Applies unblurred crystal-clear native iOS 26 / 27 `.glassEffect(.clear, in: .circle)` so refracted content underneath stays razor-sharp!
+    @ViewBuilder
+    func quranClearGlassOrb(interactive: Bool = false) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(interactive ? .clear.interactive() : .clear, in: .circle)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
+    }
+
     @ViewBuilder
     func quranAdaptiveTabChrome() -> some View {
         #if compiler(>=6.2)

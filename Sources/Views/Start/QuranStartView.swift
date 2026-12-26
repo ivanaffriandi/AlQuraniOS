@@ -58,150 +58,153 @@ struct QuranStartView: View {
             .animation(.easeInOut(duration: 0.48), value: store.selectedTheme)
             .animation(.easeInOut(duration: 0.38), value: isDark)
 
-            VStack(spacing: 0) {
-                // Symmetrical Minimal Top Bar: [ Top-Left Liquid Glass Theme Orb <-> Morphing Slider Pillbar ] · Spacer · [ 7-Language Picker Orb ]
-                topUtilityBar(tokens: t, isDark: isDark, lang: lang)
-                    .padding(.top, 10)
-                    .opacity(showTopBar && !isLaunching ? 1 : 0)
-                    .offset(y: showTopBar ? 0 : -8)
+            if !isShowingPostNameWelcomeStep {
+                VStack(spacing: 0) {
+                    // Symmetrical Minimal Top Bar: [ Top-Left Liquid Glass Theme Orb <-> Morphing Slider Pillbar ] · Spacer · [ 7-Language Picker Orb ]
+                    topUtilityBar(tokens: t, isDark: isDark, lang: lang)
+                        .padding(.top, 10)
+                        .opacity(showTopBar && !isLaunching ? 1 : 0)
+                        .offset(y: showTopBar ? 0 : -8)
 
-                // Pure 120fps Zero-CPU Stage: Animated Gliding Crest Logo + Distinct Special-Day Masterpiece <-> Post-Slide Arabic Salutation
-                GeometryReader { stageGeo in
-                    let stageH = max(300, stageGeo.size.height)
-                    let isCompactStage = stageH < 470
-                    let isSpecial = isSpecialOccasionTheme
-                    let logoScale: CGFloat = isSpecial ? (isCompactStage ? 0.43 : 0.49) : 1.0
-                    let logoYOffset: CGFloat = isSpecial ? -min(188, max(116, stageH * 0.31)) : 0
-                    let centerpieceScale: CGFloat = isCompactStage ? 0.80 : 1.0
-                    let centerpieceYOffset: CGFloat = isCompactStage ? 26 : 36
+                    // Pure 120fps Zero-CPU Stage: Animated Gliding Crest Logo + Distinct Special-Day Masterpiece <-> Post-Slide Arabic Salutation
+                    GeometryReader { stageGeo in
+                        let stageH = max(300, stageGeo.size.height)
+                        let isCompactStage = stageH < 470
+                        let isSpecial = isSpecialOccasionTheme
+                        let logoScale: CGFloat = isSpecial ? (isCompactStage ? 0.43 : 0.49) : 1.0
+                        let logoYOffset: CGFloat = isSpecial ? -min(188, max(116, stageH * 0.31)) : 0
+                        let centerpieceScale: CGFloat = isCompactStage ? 0.80 : 1.0
+                        let centerpieceYOffset: CGFloat = isCompactStage ? 26 : 36
 
-                    ZStack {
-                        if isShowingPostNameWelcomeStep {
-                            QuranOpticalGlassWelcomeStage(
-                                firstName: submittedFirstName.isEmpty ? "Friend" : submittedFirstName,
-                                language: lang,
-                                tokens: t,
-                                isDark: isDark
-                            )
-                            .scaleEffect(isLaunching ? 1.03 : 1.0)
-                            .blur(radius: isLaunching ? 4 : 0)
-                            .opacity(isLaunching ? 0 : 1)
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94)).combined(with: .offset(y: 12)),
-                                    removal: .opacity.combined(with: .scale(scale: 1.02))
-                                )
-                            )
-                        } else if isShowingPostSlideNameStep {
-                            VStack(spacing: 12) {
-                                Text("السَّلَامُ عَلَيْكُمْ")
-                                    .font(store.arabicFontChoice.swiftUIFont(size: 38))
-                                    .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
-                                    .environment(\.layoutDirection, .rightToLeft)
-                                    .multilineTextAlignment(.center)
-                                    .accessibilityLabel("Assalamu’alaikum")
+                        ZStack {
+                            if isShowingPostSlideNameStep {
+                                VStack(spacing: 12) {
+                                    Text("السَّلَامُ عَلَيْكُمْ")
+                                        .font(store.arabicFontChoice.swiftUIFont(size: 38))
+                                        .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
+                                        .environment(\.layoutDirection, .rightToLeft)
+                                        .multilineTextAlignment(.center)
+                                        .accessibilityLabel("Assalamu’alaikum")
 
-                                Text(
-                                    L.m(
-                                        lang,
-                                        en: "What is your name?",
-                                        id: "Siapa nama panggilanmu?",
-                                        nl: "Hoe heet je?",
-                                        fr: "Quel est votre prénom ?",
-                                        de: "Wie heißt du?",
-                                        zh: "请问怎么称呼你？",
-                                        ja: "お名前を教えてください"
-                                    )
-                                )
-                                .font(.system(size: 14.5, weight: .regular))
-                                .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.90 : 0.80))
-                                .multilineTextAlignment(.center)
-                            }
-                            .padding(.horizontal, 16)
-                            .scaleEffect(isLaunching ? 1.03 : 1.0)
-                            .blur(radius: isLaunching ? 4 : 0)
-                            .opacity(isLaunching ? 0 : 1)
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.95)).combined(with: .offset(y: 6)),
-                                    removal: .opacity.combined(with: .scale(scale: 1.02))
-                                )
-                            )
-                        } else {
-                            ZStack {
-                                if isSpecial {
-                                    QuranSpecialStartCenterpieceView(
-                                        edition: store.selectedTheme,
-                                        isDark: isDark,
-                                        activeEidHoliday: activeEidHolidayOccasion
-                                    )
-                                    .scaleEffect(centerpieceScale)
-                                    .offset(y: centerpieceYOffset + (floatCalligraphy ? -2.2 : 2.2))
-                                    .id("special-centerpiece-\(store.selectedTheme.rawValue)")
-                                    .transition(
-                                        .asymmetric(
-                                            insertion: AnyTransition(.blurReplace)
-                                                .combined(with: .scale(scale: 0.90))
-                                                .combined(with: .opacity),
-                                            removal: AnyTransition(.blurReplace)
-                                                .combined(with: .scale(scale: 0.93))
-                                                .combined(with: .opacity)
+                                    Text(
+                                        L.m(
+                                            lang,
+                                            en: "What is your name?",
+                                            id: "Siapa nama panggilanmu?",
+                                            nl: "Hoe heet je?",
+                                            fr: "Quel est votre prénom ?",
+                                            de: "Wie heißt du?",
+                                            zh: "请问怎么称呼你？",
+                                            ja: "お名前を教えてください"
                                         )
                                     )
+                                    .font(.system(size: 14.5, weight: .regular))
+                                    .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.90 : 0.80))
+                                    .multilineTextAlignment(.center)
                                 }
-
-                                // Persistent Unobstructed Master Logo: Glides & Shrinks Smoothly to Upper Crest on Special Themes!
-                                Image("ThuluthCalligraphyMark")
-                                    .renderingMode(.template)
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(height: 176)
-                                    .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
-                                    .shadow(color: calligraphyGlowColor(tokens: t, isDark: isDark), radius: 18, x: 0, y: 4)
-                                    .padding(.vertical, 6)
-                                    .drawingGroup()
-                                    .scaleEffect(logoScale)
-                                    .offset(y: logoYOffset + (floatCalligraphy ? -2.6 : 2.6))
-                                    .accessibilityLabel("Al-Qur'an al-Karim")
-                            }
-                            .offset(y: showCalligraphy ? 0 : 16)
-                            .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : 1.0) : 0.91)
-                            .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
-                            .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
-                            .transition(
-                                .asymmetric(
-                                    insertion: AnyTransition(.blurReplace),
-                                    removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
+                                .padding(.horizontal, 16)
+                                .scaleEffect(isLaunching ? 1.03 : 1.0)
+                                .blur(radius: isLaunching ? 4 : 0)
+                                .opacity(isLaunching ? 0 : 1)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.95)).combined(with: .offset(y: 6)),
+                                        removal: .opacity.combined(with: .scale(scale: 1.02))
+                                    )
                                 )
-                            )
-                        }
-                    }
-                    .frame(width: stageGeo.size.width, height: stageGeo.size.height)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if isStartNameFocused {
-                            isStartNameFocused = false
-                            quranDismissKeyboard()
-                        }
-                        if isThemeSliderExpanded {
-                            QuranHaptics.light()
-                            withAnimation(QuranLiquidSpring.islandMorph) {
-                                isThemeSliderExpanded = false
+                            } else {
+                                ZStack {
+                                    if isSpecial {
+                                        QuranSpecialStartCenterpieceView(
+                                            edition: store.selectedTheme,
+                                            isDark: isDark,
+                                            activeEidHoliday: activeEidHolidayOccasion
+                                        )
+                                        .scaleEffect(centerpieceScale)
+                                        .offset(y: centerpieceYOffset + (floatCalligraphy ? -2.2 : 2.2))
+                                        .id("special-centerpiece-\(store.selectedTheme.rawValue)")
+                                        .transition(
+                                            .asymmetric(
+                                                insertion: AnyTransition(.blurReplace)
+                                                    .combined(with: .scale(scale: 0.90))
+                                                    .combined(with: .opacity),
+                                                removal: AnyTransition(.blurReplace)
+                                                    .combined(with: .scale(scale: 0.93))
+                                                    .combined(with: .opacity)
+                                            )
+                                        )
+                                    }
+
+                                    // Persistent Unobstructed Master Logo: Glides & Shrinks Smoothly to Upper Crest on Special Themes!
+                                    Image("ThuluthCalligraphyMark")
+                                        .renderingMode(.template)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(height: 176)
+                                        .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
+                                        .shadow(color: calligraphyGlowColor(tokens: t, isDark: isDark), radius: 18, x: 0, y: 4)
+                                        .padding(.vertical, 6)
+                                        .drawingGroup()
+                                        .scaleEffect(logoScale)
+                                        .offset(y: logoYOffset + (floatCalligraphy ? -2.6 : 2.6))
+                                        .accessibilityLabel("Al-Qur'an al-Karim")
+                                }
+                                .offset(y: showCalligraphy ? 0 : 16)
+                                .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : 1.0) : 0.91)
+                                .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
+                                .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
+                                .transition(
+                                    .asymmetric(
+                                        insertion: AnyTransition(.blurReplace),
+                                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.94))
+                                    )
+                                )
                             }
                         }
+                        .frame(width: stageGeo.size.width, height: stageGeo.size.height)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            if isStartNameFocused {
+                                isStartNameFocused = false
+                                quranDismissKeyboard()
+                            }
+                            if isThemeSliderExpanded {
+                                QuranHaptics.light()
+                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                    isThemeSliderExpanded = false
+                                }
+                            }
+                        }
+                        .animation(.spring(response: 0.56, dampingFraction: 0.83), value: store.selectedTheme)
                     }
-                    .animation(.spring(response: 0.56, dampingFraction: 0.83), value: store.selectedTheme)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                // Pure Minimalist Bottom Controls: Tactile Haptic Liquid Glass Slide-to-Read + Copyright
-                bottomControlsSection(tokens: t, isDark: isDark, lang: lang)
-                    .padding(.bottom, 16)
-                    .opacity(showBottomControls && !isLaunching ? 1 : 0)
-                    .offset(y: showBottomControls ? 0 : 16)
+                    // Pure Minimalist Bottom Controls: Step 1 Slide-to-Read OR Step 2 Mandatory Name Input
+                    bottomControlsSection(tokens: t, isDark: isDark, lang: lang)
+                        .padding(.bottom, 16)
+                        .opacity(showBottomControls && !isLaunching ? 1 : 0)
+                        .offset(y: showBottomControls ? 0 : 16)
+                }
+                .padding(.horizontal, 26)
+                .allowsHitTesting(!isLaunching)
+                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            } else {
+                // Full-Bleed Edge-to-Edge Native Liquid Glass Dome & 3D Chromatic Optical Sphere Entry (Zero Horizontal Slider!)
+                QuranNativeLiquidGlassWelcomeOverlay(
+                    firstName: submittedFirstName.isEmpty ? "Friend" : submittedFirstName,
+                    edition: store.selectedTheme,
+                    language: lang,
+                    tokens: t,
+                    isDark: isDark,
+                    isLaunching: isLaunching,
+                    onSwipeUpEnter: {
+                        triggerBismillahLaunch()
+                    }
+                )
+                .ignoresSafeArea()
+                .allowsHitTesting(!isLaunching)
+                .transition(.opacity)
             }
-            .padding(.horizontal, 26)
-            .allowsHitTesting(!isLaunching)
 
             // Post-Slide Official Localized Basmalah Greeting (Exact Official QS. 1:1 in All 7 Languages!)
             if showBismillahInterlude {
@@ -483,6 +486,7 @@ struct QuranStartView: View {
     private func handleSlideUnlocked() {
         isThemeSliderExpanded = false
         if shouldAskNameAfterSlide {
+            RefractedMarbleAtlas.prewarmAsync()
             // Kenyal Liquid Glass morph from completed Slide-to-Read into Mandatory Centered Name Input Pillbar!
             withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 340, damping: 12.6)) {
                 nameMorphBounceScale = 1.045
@@ -571,32 +575,7 @@ struct QuranStartView: View {
         return VStack(spacing: 14) {
             startBottomGlassContainer {
                 ZStack {
-                    if isShowingPostNameWelcomeStep {
-                        // Step 3 (After Name Entry): Native Liquid Glass Slide Pillbar to Enter (No Login Buttons!)
-                        QuranLiquidSlideControl(
-                            title: L.m(
-                                lang,
-                                en: "Slide to begin",
-                                id: "Geser untuk mulai",
-                                nl: "Veeg om te beginnen",
-                                fr: "Glisser pour commencer",
-                                de: "Zum Starten schieben",
-                                zh: "滑动开启",
-                                ja: "スライドしてはじめる"
-                            ),
-                            labelColor: t.secondaryInk.opacity(isDark ? 0.92 : 0.88),
-                            shimmerColor: isDark ? Color.white.opacity(0.95) : t.primaryInk.opacity(0.78),
-                            knobFill: isDark ? Color.white.opacity(0.96) : Color.white,
-                            knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
-                            progressFill: t.primaryInk.opacity(isDark ? 0.13 : 0.06),
-                            morphNamespace: startBottomPillNamespace,
-                            trackMorphID: "startBottomLiquidTrack",
-                            knobMorphID: "startBottomLiquidKnob"
-                        ) {
-                            triggerBismillahLaunch()
-                        }
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                    } else if !isShowingPostSlideNameStep {
+                    if !isShowingPostSlideNameStep {
                         // Step 1 (Always First!): 120fps Extra-Kenyal Native Liquid Glass Slide-to-Read Control
                         QuranLiquidSlideControl(
                             title: L.slideToRead(lang),
@@ -1252,30 +1231,423 @@ private struct StartICloudRecoveryDrawer: View {
     }
 }
 
-// MARK: - Post-Name Interactive Optical Glass Lens Welcome Stage (Iridescent Pearls + Draggable Chromatic Lens Orb)
+// MARK: - Full-Bleed Native iOS 26 Liquid Glass Dome + 3D Spherical Chromatic Refraction + Buoyant Marble Physics
 
-private struct OpticalPearlBubble: Identifiable {
+private struct BuoyantGlassMarble: Identifiable {
     let id: Int
-    let xFrac: CGFloat
-    let baseY: CGFloat
-    let diameter: CGFloat
-    let speed: Double
-    let phase: Double
-    let primary: Color
-    let secondary: Color
+    var x: CGFloat
+    var y: CGFloat
+    var vx: CGFloat
+    var vy: CGFloat
+    let radius: CGFloat
+    let paletteIndex: Int
+    let rotationDeg: Double
+    var scale: CGFloat
+    let spawnDelay: Double
+    var elapsed: Double = 0
 }
 
-private struct QuranOpticalGlassWelcomeStage: View {
+@MainActor
+private final class LiquidMarblePhysicsStore: ObservableObject {
+    @Published private(set) var marbles: [BuoyantGlassMarble] = []
+
+    private var displayLink: CADisplayLink?
+    private var lastTimestamp: CFTimeInterval = 0
+    private var nextID: Int = 100
+    var viewportSize: CGSize = .zero
+    var lensCenter: CGPoint = CGPoint(x: -999, y: -999)
+    var lensRadius: CGFloat = 0
+    var lensActive: Bool = false
+
+    func startIfNeeded(size: CGSize) {
+        viewportSize = size
+        if marbles.isEmpty && size.width > 100 {
+            seedInitialPlume(size: size)
+        }
+        guard displayLink == nil else { return }
+        let proxy = DisplayLinkTarget { [weak self] link in
+            guard let self else {
+                link.invalidate()
+                return
+            }
+            self.step(link: link)
+        }
+        let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkTarget.tick(_:)))
+        if #available(iOS 15.0, *) {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        }
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    func stop() {
+        displayLink?.invalidate()
+        displayLink = nil
+        lastTimestamp = 0
+    }
+
+    private func seedInitialPlume(size: CGSize) {
+        let cx = size.width * 0.5
+        let originY = size.height * 0.36
+        let radii: [CGFloat] = [
+            30, 25, 28, 21, 24, 18, 27, 16, 22, 14,
+            19, 13, 23, 15, 11, 20, 12, 17, 10
+        ]
+        var list: [BuoyantGlassMarble] = []
+        list.reserveCapacity(radii.count)
+        for (idx, r) in radii.enumerated() {
+            let angle = Double(idx) * 2.39996
+            let spreadX = CGFloat(cos(angle)) * CGFloat(14 + (idx % 5) * 18)
+            let spreadY = CGFloat((idx % 4) * 14)
+            list.append(
+                BuoyantGlassMarble(
+                    id: idx,
+                    x: cx + spreadX,
+                    y: originY + spreadY,
+                    vx: CGFloat(sin(angle * 1.7)) * 68,
+                    vy: -CGFloat(120 + (idx % 5) * 34),
+                    radius: r,
+                    paletteIndex: idx % RefractedMarbleAtlas.paletteCount,
+                    rotationDeg: Double((idx * 47) % 360),
+                    scale: 0.01,
+                    spawnDelay: 0.10 + Double(idx) * 0.032
+                )
+            )
+        }
+        marbles = list
+    }
+
+    func eruptFountainBurst(from origin: CGPoint, count: Int = 10) {
+        guard viewportSize.width > 100 else { return }
+        var updated = marbles
+        if updated.count > 30 {
+            updated.removeFirst(min(count, updated.count - 22))
+        }
+        let burstRadii: [CGFloat] = [13, 19, 24, 15, 28, 17, 21, 12, 26, 16, 22, 14]
+        for i in 0..<count {
+            let id = nextID
+            nextID += 1
+            let r = burstRadii[i % burstRadii.count]
+            let spread = CGFloat(i - count / 2) * 11.0 + CGFloat((id * 17) % 13 - 6)
+            updated.append(
+                BuoyantGlassMarble(
+                    id: id,
+                    x: min(viewportSize.width - r - 12, max(r + 12, origin.x + spread)),
+                    y: origin.y - CGFloat(i * 4),
+                    vx: spread * 3.1,
+                    vy: -CGFloat(210 + (i % 4) * 55),
+                    radius: r,
+                    paletteIndex: id % RefractedMarbleAtlas.paletteCount,
+                    rotationDeg: Double((id * 61) % 360),
+                    scale: 0.15,
+                    spawnDelay: Double(i) * 0.018
+                )
+            )
+        }
+        marbles = updated
+    }
+
+    private func step(link: CADisplayLink) {
+        let now = link.timestamp
+        if lastTimestamp == 0 {
+            lastTimestamp = now
+            return
+        }
+        let dt = CGFloat(min(0.032, max(0.004, now - lastTimestamp)))
+        lastTimestamp = now
+
+        let w = viewportSize.width
+        let h = viewportSize.height
+        guard w > 100, h > 100, !marbles.isEmpty else { return }
+
+        var items = marbles
+        let centerX = w * 0.5
+        let damping = exp(-3.1 * dt)
+        let islandHalfW: CGFloat = 65
+        let islandCenterY: CGFloat = 29
+        let islandHalfH: CGFloat = 19
+
+        for i in items.indices {
+            items[i].elapsed += Double(dt)
+            guard items[i].elapsed >= items[i].spawnDelay else { continue }
+
+            if items[i].scale < 1.0 {
+                items[i].scale = min(1.0, items[i].scale + dt * 5.2)
+            }
+
+            // Upward buoyancy + gentle horizontal plume attraction toward Dynamic Island axis
+            let ambientDriftX = CGFloat(sin(now * 1.15 + Double(items[i].id) * 1.3)) * 16.0
+            let pullToAxis = (centerX - items[i].x) * 1.25
+            items[i].vx += (pullToAxis + ambientDriftX) * dt
+            items[i].vy += -225.0 * dt
+
+            // Main Liquid Glass Lens Sphere fluid repulsion when dragged near marbles
+            if lensActive && lensRadius > 20 {
+                let dx = items[i].x - lensCenter.x
+                let dy = items[i].y - lensCenter.y
+                let dist = hypot(dx, dy)
+                let minDist = items[i].radius + lensRadius + 6
+                if dist < minDist && dist > 0.1 {
+                    let nx = dx / dist
+                    let ny = dy / dist
+                    let push = (minDist - dist)
+                    items[i].x += nx * push * 0.65
+                    items[i].y += ny * push * 0.65
+                    items[i].vx += nx * push * 11.0
+                    items[i].vy += ny * push * 11.0
+                }
+            }
+
+            items[i].vx *= damping
+            items[i].vy *= damping
+            items[i].x += items[i].vx * dt
+            items[i].y += items[i].vy * dt
+        }
+
+        // 4-pass circle-circle + Dynamic Island + screen bezel relaxation (zero messy overlaps!)
+        for _ in 0..<4 {
+            for i in 0..<items.count {
+                guard items[i].elapsed >= items[i].spawnDelay else { continue }
+                let ri = items[i].radius * items[i].scale
+
+                for j in (i + 1)..<items.count {
+                    guard items[j].elapsed >= items[j].spawnDelay else { continue }
+                    let rj = items[j].radius * items[j].scale
+                    let dx = items[j].x - items[i].x
+                    let dy = items[j].y - items[i].y
+                    let dist = hypot(dx, dy)
+                    let minSep = ri + rj + 2.4
+                    if dist < minSep {
+                        let nx: CGFloat = dist > 0.01 ? (dx / dist) : 0.707
+                        let ny: CGFloat = dist > 0.01 ? (dy / dist) : -0.707
+                        let overlap = (minSep - dist) * 0.5
+                        items[i].x -= nx * overlap
+                        items[i].y -= ny * overlap
+                        items[j].x += nx * overlap
+                        items[j].y += ny * overlap
+                    }
+                }
+
+                // Dynamic Island capsule collider (lets smaller marbles nestle left & right of Dynamic Island, larger ones beneath!)
+                let clampedX = min(centerX + islandHalfW - islandHalfH, max(centerX - islandHalfW + islandHalfH, items[i].x))
+                let dxIsl = items[i].x - clampedX
+                let dyIsl = items[i].y - islandCenterY
+                let distIsl = hypot(dxIsl, dyIsl)
+                let minIsl = ri + islandHalfH + 3.5
+                if distIsl < minIsl && distIsl > 0.01 {
+                    let push = minIsl - distIsl
+                    items[i].x += (dxIsl / distIsl) * push
+                    items[i].y += (dyIsl / distIsl) * push
+                }
+
+                // Physical screen walls & top bezel
+                let pad: CGFloat = 8
+                if items[i].x < ri + pad {
+                    items[i].x = ri + pad
+                    items[i].vx = abs(items[i].vx) * 0.35
+                } else if items[i].x > w - ri - pad {
+                    items[i].x = w - ri - pad
+                    items[i].vx = -abs(items[i].vx) * 0.35
+                }
+                if items[i].y < ri + pad {
+                    items[i].y = ri + pad
+                    items[i].vy = abs(items[i].vy) * 0.25
+                } else if items[i].y > h * 0.74 {
+                    items[i].y = h * 0.74
+                }
+            }
+        }
+
+        marbles = items
+    }
+}
+
+private final class DisplayLinkTarget: NSObject {
+    private let callback: (CADisplayLink) -> Void
+    init(_ callback: @escaping (CADisplayLink) -> Void) {
+        self.callback = callback
+    }
+    @objc func tick(_ link: CADisplayLink) {
+        callback(link)
+    }
+}
+
+/// Pre-rendered ray-traced 3D blown-glass optical marble textures (cached once off-main-thread, 0% per-frame CPU, zero flat vector look!).
+private enum RefractedMarbleAtlas {
+    static let paletteCount = 8
+    private static let lock = NSLock()
+    private static var cachedLight: [UIImage] = []
+    private static var cachedDark: [UIImage] = []
+
+    static func prewarmAsync() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = image(index: 0, isDark: false)
+            _ = image(index: 0, isDark: true)
+        }
+    }
+
+    static func image(index: Int, isDark: Bool) -> UIImage {
+        lock.lock()
+        if isDark {
+            if cachedDark.isEmpty { cachedDark = buildAll(isDark: true) }
+            let img = cachedDark[index % cachedDark.count]
+            lock.unlock()
+            return img
+        } else {
+            if cachedLight.isEmpty { cachedLight = buildAll(isDark: false) }
+            let img = cachedLight[index % cachedLight.count]
+            lock.unlock()
+            return img
+        }
+    }
+
+    private static func buildAll(isDark: Bool) -> [UIImage] {
+        struct Palette {
+            let c0: (Double, Double, Double)
+            let c1: (Double, Double, Double)
+            let c2: (Double, Double, Double)
+            let core: (Double, Double, Double)
+        }
+        let palettes: [Palette] = [
+            // 0: Cobalt Sapphire · Warm Amber · Ivory
+            .init(c0: (0.12, 0.34, 0.94), c1: (0.98, 0.58, 0.24), c2: (0.96, 0.88, 0.76), core: (0.09, 0.11, 0.24)),
+            // 1: Terracotta Coral · Sunlit Gold · Rose
+            .init(c0: (0.95, 0.32, 0.26), c1: (0.99, 0.78, 0.32), c2: (0.96, 0.62, 0.74), core: (0.24, 0.08, 0.12)),
+            // 2: Sacred Emerald · Cyan Lagoon · Champagne
+            .init(c0: (0.08, 0.62, 0.50), c1: (0.34, 0.82, 0.96), c2: (0.96, 0.88, 0.64), core: (0.05, 0.17, 0.16)),
+            // 3: Amethyst Iris · Electric Sky · Peach
+            .init(c0: (0.52, 0.30, 0.92), c1: (0.36, 0.76, 0.99), c2: (0.98, 0.68, 0.56), core: (0.14, 0.08, 0.26)),
+            // 4: Obsidian Espresso · 24k Gold · Alabaster
+            .init(c0: (0.20, 0.16, 0.15), c1: (0.94, 0.74, 0.36), c2: (0.95, 0.92, 0.88), core: (0.08, 0.07, 0.08)),
+            // 5: Ruby Pomegranate · Cobalt · Warm Cream
+            .init(c0: (0.88, 0.18, 0.36), c1: (0.20, 0.44, 0.96), c2: (0.98, 0.86, 0.74), core: (0.18, 0.06, 0.14)),
+            // 6: Turquoise Iznik · Honey Amber · Pearl
+            .init(c0: (0.10, 0.58, 0.84), c1: (0.98, 0.70, 0.26), c2: (0.94, 0.95, 0.98), core: (0.06, 0.15, 0.25)),
+            // 7: Rose Dawn · Violet Dusk · Mint
+            .init(c0: (0.94, 0.48, 0.64), c1: (0.44, 0.36, 0.90), c2: (0.56, 0.90, 0.84), core: (0.16, 0.10, 0.22))
+        ]
+
+        let side = 144
+        return palettes.enumerated().map { idx, pal in
+            var pixels = [UInt8](repeating: 0, count: side * side * 4)
+            let half = Double(side) * 0.5
+            let rad = half - 1.5
+            let phase = Double(idx) * 0.95
+
+            for py in 0..<side {
+                for px in 0..<side {
+                    let dx = (Double(px) + 0.5 - half) / rad
+                    let dy = (Double(py) + 0.5 - half) / rad
+                    let r2 = dx * dx + dy * dy
+                    if r2 > 1.04 { continue }
+
+                    let r = sqrt(r2)
+                    let aa = max(0.0, min(1.0, (1.02 - r) * rad * 0.85))
+                    if aa <= 0.001 { continue }
+
+                    let clampedR = min(0.999, r)
+                    let nz = sqrt(max(0.001, 1.0 - clampedR * clampedR))
+
+                    let bend = 1.0 / (0.42 + 0.58 * nz)
+                    let u = dx * bend
+                    let v = dy * bend
+                    let waveA = 0.5 + 0.5 * sin(u * 2.5 + v * 1.4 + phase)
+                    let waveB = 0.5 + 0.5 * cos(v * 2.7 - u * 1.6 - phase * 0.7)
+                    let coreMask = pow(max(0.0, 1.0 - abs(u * 0.75 + v * 0.55)), 2.6) * (1.0 - clampedR * 0.45)
+
+                    var cr = pal.c0.0 * waveA + pal.c1.0 * (1.0 - waveA)
+                    var cg = pal.c0.1 * waveA + pal.c1.1 * (1.0 - waveA)
+                    var cb = pal.c0.2 * waveA + pal.c1.2 * (1.0 - waveA)
+
+                    cr = cr * (1.0 - waveB * 0.52) + pal.c2.0 * (waveB * 0.52)
+                    cg = cg * (1.0 - waveB * 0.52) + pal.c2.1 * (waveB * 0.52)
+                    cb = cb * (1.0 - waveB * 0.52) + pal.c2.2 * (waveB * 0.52)
+
+                    let coreBlend = min(0.76, coreMask * 0.78)
+                    cr = cr * (1.0 - coreBlend) + pal.core.0 * coreBlend
+                    cg = cg * (1.0 - coreBlend) + pal.core.1 * coreBlend
+                    cb = cb * (1.0 - coreBlend) + pal.core.2 * coreBlend
+
+                    let fresnelRing = exp(-pow((clampedR - 0.92) / 0.055, 2.0))
+                    if isDark {
+                        cr += fresnelRing * 0.20
+                        cg += fresnelRing * 0.24
+                        cb += fresnelRing * 0.32
+                    } else {
+                        let rimDarken = 1.0 - fresnelRing * 0.44
+                        cr *= rimDarken
+                        cg *= rimDarken
+                        cb *= rimDarken
+                    }
+
+                    let specDot = max(0.0, (-dx * 0.52 - dy * 0.64 + nz * 0.56))
+                    let primarySpec = pow(specDot, 16.0) * 0.92
+                    let bounceDot = max(0.0, (dx * 0.48 + dy * 0.62 + nz * 0.30))
+                    let secondarySpec = pow(bounceDot, 10.0) * 0.34 * smoothstepD(0.55, 0.95, clampedR)
+
+                    let spec = min(1.0, primarySpec + secondarySpec)
+                    cr = min(1.0, cr + spec * (1.0 - cr * 0.35))
+                    cg = min(1.0, cg + spec * (1.0 - cg * 0.35))
+                    cb = min(1.0, cb + spec * (1.0 - cb * 0.35))
+
+                    let alpha = aa * (isDark ? 0.92 : 0.94)
+                    let offset = (py * side + px) * 4
+                    pixels[offset + 0] = UInt8(max(0, min(255, Int(cr * alpha * 255.0))))
+                    pixels[offset + 1] = UInt8(max(0, min(255, Int(cg * alpha * 255.0))))
+                    pixels[offset + 2] = UInt8(max(0, min(255, Int(cb * alpha * 255.0))))
+                    pixels[offset + 3] = UInt8(max(0, min(255, Int(alpha * 255.0))))
+                }
+            }
+
+            let cs = CGColorSpaceCreateDeviceRGB()
+            let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+            if let provider = CGDataProvider(data: Data(pixels) as CFData),
+               let cg = CGImage(
+                   width: side,
+                   height: side,
+                   bitsPerComponent: 8,
+                   bitsPerPixel: 32,
+                   bytesPerRow: side * 4,
+                   space: cs,
+                   bitmapInfo: CGBitmapInfo(rawValue: bitmapInfo),
+                   provider: provider,
+                   decode: nil,
+                   shouldInterpolate: true,
+                   intent: .defaultIntent
+               ) {
+                return UIImage(cgImage: cg, scale: 3.0, orientation: .up)
+            }
+            return UIImage()
+        }
+    }
+
+    private static func smoothstepD(_ e0: Double, _ e1: Double, _ x: Double) -> Double {
+        let t = max(0.0, min(1.0, (x - e0) / max(0.0001, e1 - e0)))
+        return t * t * (3.0 - 2.0 * t)
+    }
+}
+
+private struct QuranNativeLiquidGlassWelcomeOverlay: View {
     let firstName: String
+    let edition: QuranAppTheme
     let language: AppLanguage
     let tokens: QuranThemeTokens
     let isDark: Bool
+    let isLaunching: Bool
+    let onSwipeUpEnter: () -> Void
 
-    @State private var lensOffset: CGSize = .zero
-    @State private var isDraggingLens: Bool = false
-    @State private var appeared: Bool = false
+    @StateObject private var marblePhysics = LiquidMarblePhysicsStore()
 
-    private var headline: String {
+    @State private var dragOffset: CGSize = .zero
+    @State private var isDraggingDome: Bool = false
+    @State private var touchEnergy: CGFloat = 0.0
+    @State private var didCommitEnter: Bool = false
+    @State private var commitCollapseProgress: CGFloat = 0.0
+    @State private var domeAppearProgress: CGFloat = 0.0
+    @State private var domeBreathPhase: Bool = false
+    @State private var lastHapticTier: Int = 0
+
+    private var headlineText: String {
         L.m(
             language,
             en: "Welcome, \(firstName).",
@@ -1288,198 +1660,287 @@ private struct QuranOpticalGlassWelcomeStage: View {
         )
     }
 
-    private var subtitle: String {
+    private var subheadlineText: String {
         L.m(
             language,
-            en: "Your quiet space for reading,\nreflection, and daily prayer.",
-            id: "Ruang tenangmu untuk membaca,\nmerenung, dan menjaga ibadah.",
-            nl: "Jouw rustige plek om te lezen,\nte reflecteren en te bidden.",
-            fr: "Votre espace calme pour lire,\nméditer et prier chaque jour.",
-            de: "Dein ruhiger Raum zum Lesen,\nNachdenken und täglichen Gebet.",
-            zh: "属于你的宁静空间，\n阅读、省思与每日礼拜。",
-            ja: "読書・内省・日々の礼拝のための\n静かな空間です。"
+            en: "Your quiet space for the Qur'an\nis ready.",
+            id: "Ruang tenangmu bersama\nAl-Qur'an telah siap.",
+            nl: "Jouw rustige plek voor de Koran\nstaat klaar.",
+            fr: "Votre espace calme pour le Coran\nest prêt.",
+            de: "Dein ruhiger Raum für den Qur'an\nist bereit.",
+            zh: "属于你的古兰经宁静空间\n现已就绪。",
+            ja: "クルアーンと向き合う静かな空間が\n整いました。"
         )
     }
 
-    private var pearls: [OpticalPearlBubble] {
-        [
-            .init(id: 0, xFrac: 0.14, baseY: 36, diameter: 42, speed: 0.55, phase: 0.2, primary: tokens.accent, secondary: Color(red: 0.56, green: 0.78, blue: 1.0)),
-            .init(id: 1, xFrac: 0.30, baseY: 16, diameter: 28, speed: 0.72, phase: 1.1, primary: Color(red: 0.96, green: 0.70, blue: 0.56), secondary: tokens.accent),
-            .init(id: 2, xFrac: 0.44, baseY: 66, diameter: 54, speed: 0.42, phase: 2.3, primary: Color(red: 0.68, green: 0.84, blue: 0.98), secondary: Color(red: 0.88, green: 0.74, blue: 0.96)),
-            .init(id: 3, xFrac: 0.59, baseY: 22, diameter: 34, speed: 0.64, phase: 3.1, primary: tokens.softGold, secondary: Color(red: 0.98, green: 0.74, blue: 0.62)),
-            .init(id: 4, xFrac: 0.74, baseY: 52, diameter: 48, speed: 0.48, phase: 0.9, primary: Color(red: 0.50, green: 0.82, blue: 0.78), secondary: tokens.accent),
-            .init(id: 5, xFrac: 0.86, baseY: 24, diameter: 32, speed: 0.68, phase: 4.0, primary: Color(red: 0.86, green: 0.72, blue: 0.98), secondary: Color(red: 0.62, green: 0.84, blue: 1.0)),
-            .init(id: 6, xFrac: 0.38, baseY: 112, diameter: 22, speed: 0.82, phase: 1.7, primary: tokens.softGold, secondary: tokens.accent),
-            .init(id: 7, xFrac: 0.66, baseY: 104, diameter: 26, speed: 0.76, phase: 2.8, primary: Color(red: 0.96, green: 0.68, blue: 0.76), secondary: Color(red: 0.72, green: 0.84, blue: 1.0)),
-            .init(id: 8, xFrac: 0.50, baseY: 138, diameter: 18, speed: 0.90, phase: 0.4, primary: tokens.accent, secondary: tokens.softGold)
-        ]
+    private var swipeUpPromptText: String {
+        L.m(
+            language,
+            en: "Swipe up to enter",
+            id: "Usap ke atas untuk masuk",
+            nl: "Veeg omhoog om binnen te gaan",
+            fr: "Balayez vers le haut pour entrer",
+            de: "Nach oben wischen zum Öffnen",
+            zh: "向上轻扫以进入",
+            ja: "上にスワイプして入る"
+        )
+    }
+
+    @ViewBuilder
+    private func liquidGlassClusterContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 10) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
     }
 
     var body: some View {
         GeometryReader { geo in
-            let w = max(240, geo.size.width)
-            let h = max(320, geo.size.height)
-            let baseOrbSize: CGFloat = isDraggingLens ? 92 : 70
-            let orbRestCenter = CGPoint(x: w * 0.5, y: h * 0.41)
-            let orbCenter = CGPoint(x: orbRestCenter.x + lensOffset.width, y: orbRestCenter.y + lensOffset.height)
+            let w = max(320, geo.size.width)
+            let h = max(560, geo.size.height)
+
+            // Resting Giant Hemisphere Dome at Bottom Bezel <-> Lifted 3D Spherical Lens <-> Settled 74pt Crystal Orb!
+            let restRadius = w * 0.62
+            let restCenterY = h + restRadius * 0.24 + (1.0 - domeAppearProgress) * 140.0 + (domeBreathPhase && !isDraggingDome ? -3.0 : 2.0)
+            let settledTargetY = h * 0.34
+            let settledRadius: CGFloat = 37.0
+
+            let rawCenterX = w * 0.5 + dragOffset.width * (1.0 - commitCollapseProgress)
+            let rawCenterY = restCenterY + dragOffset.height
+            let orbCenterX = rawCenterX * (1.0 - commitCollapseProgress) + (w * 0.5) * commitCollapseProgress
+            let orbCenterY = rawCenterY * (1.0 - commitCollapseProgress) + settledTargetY * commitCollapseProgress
+
+            let liftSpan = max(160.0, restCenterY - h * 0.45)
+            let rawLift = min(1.18, max(0.0, (restCenterY - orbCenterY) / liftSpan))
+            let effectiveLift = max(rawLift, commitCollapseProgress)
+
+            // Smooth concentric radius contraction: 244pt giant dome -> 96pt thick magnifying spherical lens -> 37pt crystal jewel orb
+            let draggedLensRadius: CGFloat = {
+                let t = min(1.0, max(0.0, rawLift))
+                let eased = 1.0 - pow(1.0 - t, 1.85)
+                return restRadius + (96.0 - restRadius) * eased
+            }()
+            let orbRadius = max(24.0, draggedLensRadius * (1.0 - commitCollapseProgress) + settledRadius * commitCollapseProgress)
+            let orbDiameter = orbRadius * 2.0
 
             ZStack {
-                // 1. Floating Translucent Iridescent Glass Pearls near Top (Ambient 60/120fps Drift)
-                TimelineView(.animation) { timeline in
-                    let t = timeline.date.timeIntervalSinceReferenceDate
-                    ZStack {
-                        ForEach(pearls) { p in
-                            let dx = CGFloat(sin(t * p.speed + p.phase)) * 10
-                            let dy = CGFloat(cos(t * p.speed * 0.82 + p.phase)) * 8
-                            let scale = appeared ? 1.0 : 0.25
+                // 1. Opaque Full-Bleed Scene Layer Passed Through Metal 120fps 3D Spherical Chromatic Refraction Shader
+                ZStack {
+                    QuranStartSanctuaryMeshBackdrop(
+                        edition: edition,
+                        tokens: tokens,
+                        isDark: isDark,
+                        isPaused: isLaunching
+                    )
 
-                            Circle()
-                                .fill(
-                                    RadialGradient(
-                                        colors: [
-                                            Color.white.opacity(isDark ? 0.55 : 0.82),
-                                            p.primary.opacity(isDark ? 0.44 : 0.34),
-                                            p.secondary.opacity(isDark ? 0.28 : 0.20)
-                                        ],
-                                        center: UnitPoint(x: 0.32, y: 0.28),
-                                        startRadius: 2,
-                                        endRadius: p.diameter * 0.58
-                                    )
-                                )
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(
-                                            LinearGradient(
-                                                colors: [
-                                                    Color.white.opacity(isDark ? 0.52 : 0.82),
-                                                    p.secondary.opacity(0.32),
-                                                    Color.clear
-                                                ],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            ),
-                                            lineWidth: 0.9
+                    // Buoyant 2D Physics Blown-Glass Marbles Clustering Near Dynamic Island & Top Bezel
+                    liquidGlassClusterContainer {
+                        ZStack {
+                            ForEach(marblePhysics.marbles) { m in
+                                if m.elapsed >= m.spawnDelay {
+                                    let d = max(4, m.radius * 2.0 * m.scale)
+                                    Image(uiImage: RefractedMarbleAtlas.image(index: m.paletteIndex, isDark: isDark))
+                                        .resizable()
+                                        .frame(width: d, height: d)
+                                        .rotationEffect(.degrees(m.rotationDeg))
+                                        .quranClearGlassOrb()
+                                        .shadow(
+                                            color: Color.black.opacity(isDark ? 0.28 : 0.08),
+                                            radius: m.radius * 0.25,
+                                            x: 0,
+                                            y: 2
                                         )
-                                )
-                                .shadow(color: p.primary.opacity(isDark ? 0.24 : 0.14), radius: 8, y: 4)
-                                .frame(width: p.diameter, height: p.diameter)
-                                .scaleEffect(scale)
-                                .opacity(appeared ? 0.88 : 0.0)
-                                .position(x: w * p.xFrac + dx, y: p.baseY + dy)
+                                        .position(x: m.x, y: m.y)
+                                }
+                            }
                         }
                     }
                     .allowsHitTesting(false)
+
+                    // Centered Minimalist Editorial Welcome Copy (Refracted & Chromatically Dispersed When Glass Sphere Passes Over!)
+                    VStack(spacing: 8) {
+                        Text(headlineText)
+                            .font(.system(size: 27, weight: .medium))
+                            .tracking(-0.55)
+                            .foregroundStyle(tokens.primaryInk)
+                            .multilineTextAlignment(.center)
+
+                        Text(subheadlineText)
+                            .font(.system(size: 22, weight: .regular))
+                            .tracking(-0.35)
+                            .foregroundStyle(tokens.primaryInk.opacity(isDark ? 0.76 : 0.70))
+                            .lineSpacing(3.0)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 30)
+                    .opacity(Double(domeAppearProgress))
+                    .offset(y: didCommitEnter ? 22 : 0)
+                    .position(x: w * 0.5, y: h * 0.465)
                 }
+                .frame(width: w, height: h)
+                .clipped()
+                .layerEffect(
+                    ShaderLibrary.quranLiquidGlassLens(
+                        .float2(orbCenterX, orbCenterY),
+                        .float(orbRadius),
+                        .float(effectiveLift),
+                        .float(touchEnergy),
+                        .float(isDark ? 1.0 : 0.0)
+                    ),
+                    maxSampleOffset: CGSize(width: 150, height: 150)
+                )
 
-                // 2. Crisp Minimalist Centered Welcome Typography
-                welcomeTypographyBlock(scale: 1.0)
-                    .position(x: w * 0.5, y: h * 0.58)
-
-                // 3. Draggable Chromatic Optical Glass Lens Sphere (Magnifies text underneath!)
-                ZStack {
-                    // Magnified refracted copy masked inside the glass lens
-                    welcomeTypographyBlock(scale: 1.24)
-                        .position(x: w * 0.5, y: h * 0.58)
-                        .mask {
-                            Circle()
-                                .frame(width: baseOrbSize, height: baseOrbSize)
-                                .position(x: orbCenter.x, y: orbCenter.y)
-                        }
-                        .allowsHitTesting(false)
-
-                    // Physical optical glass orb shell + chromatic dispersion rim + specular highlight
+                // 2. Real Native iOS 26 Interactive Clear Liquid Glass Sphere Overlaid 1:1 on the Optical Lens Bounds!
+                liquidGlassClusterContainer {
                     Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    Color.white.opacity(isDark ? 0.22 : 0.42),
-                                    Color.white.opacity(isDark ? 0.05 : 0.10),
-                                    tokens.accent.opacity(isDark ? 0.10 : 0.06)
-                                ],
-                                center: UnitPoint(x: 0.34, y: 0.28),
-                                startRadius: 4,
-                                endRadius: baseOrbSize * 0.56
-                            )
-                        )
-                        .overlay(
-                            Circle()
-                                .strokeBorder(
-                                    AngularGradient(
-                                        colors: [
-                                            Color.white.opacity(isDark ? 0.72 : 0.90),
-                                            Color(red: 1.0, green: 0.72, blue: 0.44).opacity(0.65),
-                                            Color(red: 0.52, green: 0.82, blue: 1.0).opacity(0.65),
-                                            Color(red: 0.88, green: 0.62, blue: 0.96).opacity(0.55),
-                                            Color.white.opacity(isDark ? 0.72 : 0.90)
-                                        ],
-                                        center: .center
-                                    ),
-                                    lineWidth: isDraggingLens ? 2.4 : 1.5
-                                )
-                        )
-                        .overlay(alignment: .topLeading) {
-                            Ellipse()
-                                .fill(Color.white.opacity(isDark ? 0.58 : 0.85))
-                                .frame(width: baseOrbSize * 0.34, height: baseOrbSize * 0.18)
-                                .rotationEffect(.degrees(-28))
-                                .offset(x: baseOrbSize * 0.20, y: baseOrbSize * 0.14)
-                        }
-                        .shadow(color: tokens.accent.opacity(isDark ? 0.28 : 0.16), radius: isDraggingLens ? 20 : 12, y: 8)
-                        .frame(width: baseOrbSize, height: baseOrbSize)
-                        .position(x: orbCenter.x, y: orbCenter.y)
-                        .animation(.interpolatingSpring(mass: 0.42, stiffness: 280, damping: 18), value: isDraggingLens)
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    if !isDraggingLens {
-                                        isDraggingLens = true
-                                        QuranHaptics.light()
-                                    }
-                                    var tx = Transaction()
-                                    tx.disablesAnimations = true
-                                    withTransaction(tx) {
-                                        let maxX = w * 0.36
-                                        let maxY = h * 0.28
-                                        let nx = max(-maxX, min(maxX, value.translation.width))
-                                        let ny = max(-maxY, min(maxY, value.translation.height))
-                                        lensOffset = CGSize(width: nx, height: ny)
-                                    }
-                                }
-                                .onEnded { _ in
-                                    QuranHaptics.soft()
-                                    withAnimation(.interpolatingSpring(mass: 0.56, stiffness: 220, damping: 16)) {
-                                        isDraggingLens = false
-                                        lensOffset = .zero
-                                    }
-                                }
-                        )
+                        .fill(Color.white.opacity(0.001))
+                        .frame(width: orbDiameter, height: orbDiameter)
+                        .quranClearGlassOrb(interactive: true)
+                        .position(x: orbCenterX, y: orbCenterY)
                 }
+                .allowsHitTesting(false)
+
+                // 3. Quiet "Swipe up to enter" Caption Sitting Inside the Lower Resting Liquid Glass Dome (Zero Horizontal Slider!)
+                Text(swipeUpPromptText)
+                    .font(.system(size: 13.5, weight: .medium))
+                    .tracking(-0.1)
+                    .foregroundStyle(tokens.secondaryInk.opacity(isDark ? 0.72 : 0.56))
+                    .opacity(Double(max(0.0, 1.0 - effectiveLift * 4.2) * domeAppearProgress))
+                    .position(x: w * 0.5, y: h - 54)
+                    .allowsHitTesting(false)
             }
             .frame(width: w, height: h)
-        }
-        .onAppear {
-            withAnimation(.interpolatingSpring(mass: 0.65, stiffness: 190, damping: 18).delay(0.08)) {
-                appeared = true
+            .scaleEffect(isLaunching ? 1.035 : 1.0)
+            .blur(radius: isLaunching ? 6 : 0)
+            .opacity(isLaunching ? 0 : 1)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard !didCommitEnter, !isLaunching else { return }
+                        let distMoved = hypot(value.translation.width, value.translation.height)
+
+                        if !isDraggingDome {
+                            if value.startLocation.y < h * 0.34 && distMoved < 10 {
+                                return
+                            }
+                            isDraggingDome = true
+                            lastHapticTier = 0
+                            QuranHaptics.prepareSlider()
+                            QuranHaptics.soft()
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                touchEnergy = 1.0
+                            }
+                        }
+
+                        var tx = Transaction()
+                        tx.disablesAnimations = true
+                        withTransaction(tx) {
+                            let clampedX = max(-w * 0.42, min(w * 0.42, value.translation.width * 0.92))
+                            let clampedY = max(-(restCenterY - 82), min(90, value.translation.height))
+                            dragOffset = CGSize(width: clampedX, height: clampedY)
+                        }
+
+                        let liveY = restCenterY + dragOffset.height
+                        let liveLift = min(1.0, max(0.0, (restCenterY - liveY) / liftSpan))
+                        marblePhysics.lensActive = liveLift > 0.08
+                        marblePhysics.lensCenter = CGPoint(x: w * 0.5 + dragOffset.width * 0.92, y: liveY)
+                        marblePhysics.lensRadius = max(48, restRadius + (96.0 - restRadius) * (1.0 - pow(1.0 - liveLift, 1.85)))
+
+                        let tier = Int((liveLift * 5.0).rounded(.down))
+                        if tier != lastHapticTier && tier > 0 {
+                            lastHapticTier = tier
+                            QuranHaptics.slideTrackTick(progress: liveLift * 0.85)
+                        }
+                    }
+                    .onEnded { value in
+                        guard !didCommitEnter, !isLaunching else { return }
+                        let travel = hypot(value.translation.width, value.translation.height)
+
+                        if travel < 8 {
+                            isDraggingDome = false
+                            marblePhysics.lensActive = false
+                            QuranHaptics.light()
+                            let spawnOrigin = value.startLocation.y < h * 0.55
+                                ? value.startLocation
+                                : CGPoint(x: w * 0.5, y: h * 0.68)
+                            marblePhysics.eruptFountainBurst(from: spawnOrigin, count: 5)
+                            withAnimation(.easeOut(duration: 0.35)) {
+                                touchEnergy = 0.0
+                            }
+                            withAnimation(.interpolatingSpring(mass: 0.52, stiffness: 220, damping: 15)) {
+                                dragOffset = .zero
+                            }
+                            return
+                        }
+
+                        isDraggingDome = false
+                        let liveY = restCenterY + dragOffset.height
+                        let liveLift = (restCenterY - liveY) / liftSpan
+                        let vy = value.velocity.height
+                        let upwardSwipeCommitted = (liveLift >= 0.64 && vy < 180)
+                            || (value.translation.height <= -95 && vy <= -460)
+
+                        if upwardSwipeCommitted {
+                            didCommitEnter = true
+                            marblePhysics.lensActive = false
+                            QuranHaptics.slideUnlockSuccess()
+                            withAnimation(.easeOut(duration: 0.26)) {
+                                touchEnergy = 0.0
+                            }
+                            withAnimation(.interpolatingSpring(mass: 0.54, stiffness: 235, damping: 19)) {
+                                commitCollapseProgress = 1.0
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                                marblePhysics.eruptFountainBurst(
+                                    from: CGPoint(x: w * 0.5, y: settledTargetY - 12),
+                                    count: 12
+                                )
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.78) {
+                                onSwipeUpEnter()
+                            }
+                        } else {
+                            marblePhysics.lensActive = false
+                            QuranHaptics.soft()
+                            if liveLift > 0.22 {
+                                marblePhysics.eruptFountainBurst(
+                                    from: CGPoint(x: w * 0.5 + dragOffset.width * 0.5, y: liveY - 36),
+                                    count: 4
+                                )
+                            }
+                            withAnimation(.easeOut(duration: 0.34)) {
+                                touchEnergy = 0.0
+                            }
+                            withAnimation(.interpolatingSpring(mass: 0.58, stiffness: 205, damping: 15.5)) {
+                                dragOffset = .zero
+                            }
+                        }
+                    }
+            )
+            .onAppear {
+                marblePhysics.startIfNeeded(size: CGSize(width: w, height: h))
+                withAnimation(.interpolatingSpring(mass: 0.68, stiffness: 180, damping: 19)) {
+                    domeAppearProgress = 1.0
+                }
+                withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
+                    domeBreathPhase = true
+                }
+            }
+            .onChange(of: geo.size) { _, newSize in
+                marblePhysics.viewportSize = newSize
+            }
+            .onDisappear {
+                marblePhysics.stop()
             }
         }
-    }
-
-    private func welcomeTypographyBlock(scale: CGFloat) -> some View {
-        VStack(spacing: 10) {
-            Text(headline)
-                .font(.system(size: 31, weight: .semibold))
-                .tracking(-0.7)
-                .foregroundStyle(tokens.primaryInk)
-                .multilineTextAlignment(.center)
-
-            Text(subtitle)
-                .font(.system(size: 16.5, weight: .regular))
-                .tracking(-0.15)
-                .foregroundStyle(tokens.secondaryInk.opacity(isDark ? 0.88 : 0.78))
-                .lineSpacing(3.5)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 26)
-        .scaleEffect(scale)
+        .ignoresSafeArea()
     }
 }
