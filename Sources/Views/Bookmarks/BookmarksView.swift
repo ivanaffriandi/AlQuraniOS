@@ -1886,10 +1886,16 @@ struct BookmarksView: View {
                 return false
             }
             #if targetEnvironment(simulator)
-            if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"],
-               scene.contains("share") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) {
-                    sharingNoteStudioTarget = store.journalNotes.first
+            if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"] {
+                if scene.contains("share") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) {
+                        sharingNoteStudioTarget = store.journalNotes.first
+                    }
+                } else if scene.contains("moods") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        store.isInsideMoodTrackerSubpage = true
+                        notesNavPath = [.moodTracker]
+                    }
                 }
             }
             #endif

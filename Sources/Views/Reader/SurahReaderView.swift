@@ -830,6 +830,22 @@ struct SurahReaderView: View {
                     }
                 }
                 syncLiveReaderSpot()
+                #if targetEnvironment(simulator)
+                if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"],
+                   scene.contains("droplet") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+                        let isArRahman = (route.surahNumber == 55)
+                        activeTajwidInfo = TajwidTapInfo(
+                            rule: isArRahman ? .tafkhim : .idghamBighunnah,
+                            snippet: isArRahman ? "ٱلرَّحْمَـٰنُ" : "مَن يَقُولُ",
+                            surahNumber: route.surahNumber,
+                            ayahNumber: 1,
+                            anchorGlobal: CGPoint(x: 205, y: 506),
+                            anchorRectGlobal: CGRect(x: 162, y: 486, width: 86, height: 36)
+                        )
+                    }
+                }
+                #endif
             }
             .onDisappear {
                 store.isInsideSurahReader = false

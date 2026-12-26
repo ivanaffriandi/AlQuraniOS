@@ -3784,6 +3784,14 @@ struct TajwidCalloutBubble: View {
                 liveDropletGlobalFrame = nextRect
             }
         }
+        .onAppear {
+            #if targetEnvironment(simulator)
+            if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"],
+               scene.contains("droplet") {
+                isDropdownExpanded = true
+            }
+            #endif
+        }
         .onChange(of: info.id) { _, _ in
             if isDropdownExpanded {
                 withAnimation(dropdownSpring) {

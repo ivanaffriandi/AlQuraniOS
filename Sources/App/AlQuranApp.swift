@@ -108,14 +108,54 @@ struct AlQuranApp: App {
         let alKahfPos = QuranReadingPosition(surahNumber: 18, ayahNumber: 10, page: 294, juz: 15, updatedAt: Date())
         let alMulkPos = QuranReadingPosition(surahNumber: 67, ayahNumber: 1, page: 562, juz: 29, updatedAt: Date())
 
-        store.readPagesToday = [531, 532, 533]
-        store.readPagesAllTime = Set(1...48)
-        store.streakDays = 14
+        store.readPagesToday = [531, 532, 533, 534, 535]
+        store.readPagesAllTime = Set(1...186)
         store.dailyPageGoal = 4
+        store.userDisplayName = "Ivan Affriandi"
+        store.hasCompletedStartNamePrompt = true
+        store.qadhaTargetDays = 7
+        store.qadhaCompletedDays = 4
 
-        let isDuskScene = scene.hasPrefix("dusk_")
+        let isDuskScene = scene.contains("dusk")
         let noteTintPrimary: VerseHighlightColor = isDuskScene ? .lavender : .sky
         let noteAtmosPrimary: JournalPaperAtmosphere = isDuskScene ? .lavenderDusk : .fajrMist
+
+        // Seed 48 consecutive days of realistic worship, reading pages, fasting & continuous mood spectrum history
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: Date())
+        let pageCountsPattern = [5, 4, 6, 4, 3, 5, 4, 7, 4, 5, 2, 4, 6, 5, 4, 3, 5, 4, 6, 4, 5, 4, 3, 6, 4, 5, 4, 4, 5, 6]
+        let moodPattern: [Double] = [0.68, 0.88, 0.42, -0.36, 0.0, 0.54, 0.92, -0.68, 0.34, 0.76, -0.18, 0.46, 0.84, 0.0, -0.78, 0.62, 0.95, 0.38]
+        for dayOffset in 0..<48 {
+            guard let d = cal.date(byAdding: .day, value: -dayOffset, to: todayStart) else { continue }
+            let k = QuranStore.dateKey(for: d)
+            store.activeHabitDateKeys.insert(k)
+            let pCount = pageCountsPattern[dayOffset % pageCountsPattern.count]
+            let basePage = ((dayOffset * 4) % 580) + 1
+            var entry = DailyWorshipEntry()
+            entry.readPages = Set(basePage..<(basePage + pCount))
+            if dayOffset == 0 {
+                entry.completedPrayers = ["fajr", "dhuhr", "asr"]
+                entry.charityDone = true
+            } else if dayOffset % 5 == 0 {
+                entry.completedPrayers = ["fajr", "dhuhr", "maghrib", "isha"]
+            } else {
+                entry.completedPrayers = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
+            }
+            store.dailyWorshipByDate[k] = entry
+            if dayOffset % 4 == 1 {
+                store.fastedDateKeys.insert(k)
+            }
+            if dayOffset < moodPattern.count {
+                let v = moodPattern[dayOffset]
+                store.dailyMoodValenceByDate[k] = v
+                if let mapped = DailyJournalMood.from(valence: v) {
+                    store.dailyMoodByDate[k] = mapped
+                }
+            }
+        }
+        UserDefaults.standard.set(QuranStore.dateKey(for: todayStart), forKey: "alquran.lastStreakDate")
+        store.streakDays = 48
+        store.recalculateUnifiedHabitStreak()
 
         let voiceWave: [Float] = [
             0.18, 0.34, 0.56, 0.42, 0.78, 0.92, 0.66, 0.38,
@@ -131,7 +171,7 @@ struct AlQuranApp: App {
                 id: primaryNoteID,
                 title: "Gratitude after Fajr",
                 body: introText,
-                tags: ["fajr", "tadabbur"],
+                tags: [],
                 tint: noteTintPrimary,
                 paperStyle: .plain,
                 atmosphere: noteAtmosPrimary,
@@ -154,7 +194,7 @@ struct AlQuranApp: App {
                 QuranJournalNote(
                     title: "Ease alongside hardship",
                     body: "Ease does not arrive only after difficulty ends — it is already woven right beside it.",
-                    tags: ["patience"],
+                    tags: [],
                     tint: isDuskScene ? .sky : .lavender,
                     paperStyle: .plain,
                     atmosphere: isDuskScene ? .moonlitLake : .lavenderDusk,
@@ -168,7 +208,9 @@ struct AlQuranApp: App {
         store.journalNotes = seededNotes
 
         let todayKey = QuranStore.dateKey(for: Date())
-        store.dailyMoodByDate[todayKey] = isDuskScene ? .reflective : .hopeful
+        let todayValence: Double = isDuskScene ? 0.88 : 0.46
+        store.dailyMoodValenceByDate[todayKey] = todayValence
+        store.dailyMoodByDate[todayKey] = DailyJournalMood.from(valence: todayValence)
         store.agendaTasksByDate[todayKey] = [
             AgendaTaskItem(
                 title: "Fajr & Morning Adhkar",
@@ -196,8 +238,13 @@ struct AlQuranApp: App {
             )
         ]
 
-        // Mist & Dusk Complete Showcase Matrix (Light & Dark)
-        let resolvedTheme: QuranAppTheme = isDuskScene ? .dusk : .mist
+        // Multi-Theme & Multi-Mode Complete WWDC Showcase Matrix
+        let resolvedTheme: QuranAppTheme = {
+            if scene.contains("madinah") { return .madinah }
+            if scene.contains("linen") { return .linen }
+            if scene.contains("dusk") { return .dusk }
+            return .mist
+        }()
         let resolvedDark: Bool = scene.hasSuffix("_dark")
         store.selectedTheme = resolvedTheme
         store.appearanceMode = resolvedDark ? .dark : .light
@@ -208,11 +255,26 @@ struct AlQuranApp: App {
         store.pendingSettingsSubpageRaw = nil
 
         switch scene {
-        case "dusk_start_dark", "mist_start_dark":
+        case "dusk_start_dark", "mist_start_dark", "wwdc_start_dark":
             store.hasCompletedOnboarding = false
-        case "mist_start_light", "dusk_start_light":
+        case "mist_start_light", "dusk_start_light", "wwdc_start_light":
             store.hasCompletedOnboarding = false
-        case "mist_home_light":
+        case "wwdc_special_ramadan_dark":
+            store.selectedTheme = .ramadan
+            store.appearanceMode = .dark
+            store.lastRead = alKahfPos
+            store.activeSpecialOccasionOverlay = .ramadan
+        case "wwdc_special_jumuah_light":
+            store.selectedTheme = .jumuah
+            store.appearanceMode = .light
+            store.lastRead = alKahfPos
+            store.activeSpecialOccasionOverlay = .jumuah
+        case "wwdc_special_nuzulul_dark":
+            store.selectedTheme = .ramadan
+            store.appearanceMode = .dark
+            store.lastRead = alMulkPos
+            store.activeSpecialOccasionOverlay = .nuzululQuran
+        case "mist_home_light", "wwdc_home_mist_light":
             store.lastRead = arRahmanPos
             store.selectedTab = .read
         case "mist_home_dark":
@@ -221,7 +283,7 @@ struct AlQuranApp: App {
         case "dusk_home_light":
             store.lastRead = alKahfPos
             store.selectedTab = .read
-        case "dusk_home_dark":
+        case "dusk_home_dark", "wwdc_home_dusk_dark":
             store.lastRead = alMulkPos
             store.selectedTab = .read
         case "dusk_home_audio_light", "mist_home_audio_light":
@@ -236,25 +298,25 @@ struct AlQuranApp: App {
             store.audioLyricBarMode = .arabicAyahLine
             await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 18, ayah: 10, wordPosition: 4, wordFill: 0.62, language: store.language)
             store.isAudioCurrentlyPlaying = true
-        case "mist_reader_light", "dusk_reader_light":
+        case "mist_reader_light", "dusk_reader_light", "wwdc_reader_droplet_light":
             store.lastRead = arRahmanPos
             store.selectedTab = .read
             store.openSurah(55, ayah: 1, page: 531, mode: .ayahList)
             store.audioLyricBarMode = .wordByWord
             await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 55, ayah: 2, wordPosition: 2, wordFill: 0.68, language: store.language)
             store.isAudioCurrentlyPlaying = true
-        case "dusk_reader_dark", "mist_reader_dark":
+        case "dusk_reader_dark", "mist_reader_dark", "wwdc_reader_droplet_dark":
             store.lastRead = alMulkPos
             store.selectedTab = .read
             store.openSurah(67, ayah: 1, page: 562, mode: .ayahList)
             store.audioLyricBarMode = .wordByWord
             await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 67, ayah: 1, wordPosition: 3, wordFill: 0.66, language: store.language)
             store.isAudioCurrentlyPlaying = true
-        case "dusk_mushaf_light", "mist_mushaf_light":
+        case "dusk_mushaf_light", "mist_mushaf_light", "wwdc_mushaf_madinah_light":
             store.lastRead = alKahfPos
             store.selectedTab = .read
             store.openSurah(18, ayah: 1, page: 293, mode: .mushafPage)
-        case "mist_mushaf_dark", "dusk_mushaf_dark":
+        case "mist_mushaf_dark", "dusk_mushaf_dark", "wwdc_mushaf_mist_dark":
             store.lastRead = alMulkPos
             store.selectedTab = .read
             store.openSurah(67, ayah: 1, page: 562, mode: .mushafPage)
@@ -262,7 +324,7 @@ struct AlQuranApp: App {
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openPrayerTimesPage()
-        case "dusk_fasting_light", "mist_fasting_dark":
+        case "dusk_fasting_light", "mist_fasting_dark", "wwdc_fasting_mist_light", "wwdc_qadha_dusk_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openFastingPage()
@@ -283,23 +345,28 @@ struct AlQuranApp: App {
         case "mist_today_light", "dusk_today_light", "mist_today_dark", "dusk_today_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .search
-        case "dusk_journal_light", "mist_journal_light", "dusk_journal_dark", "mist_journal_dark":
+        case "dusk_journal_light", "mist_journal_light", "dusk_journal_dark", "mist_journal_dark",
+             "wwdc_journal_mist_light", "wwdc_journal_dusk_dark",
+             "wwdc_moods_mist_light", "wwdc_moods_dusk_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .bookmarks
         case "mist_editor_light", "dusk_editor_light", "mist_editor_dark", "dusk_editor_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .bookmarks
             store.pendingOpenNoteID = primaryNoteID
-        case "dusk_share_light", "mist_share_light", "dusk_share_dark", "mist_share_dark":
+        case "dusk_share_light", "mist_share_light", "dusk_share_dark", "mist_share_dark", "wwdc_share_mist_light":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .bookmarks
+        case "wwdc_me_mist_light", "wwdc_me_dusk_dark":
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
+            store.selectedTab = .settings
         case "mist_widgets_light", "dusk_widgets_dark", "mist_widgets_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.40) {
                 store.showWidgetGuideSheet = true
             }
-        case "dusk_theme_light", "mist_theme_light", "dusk_theme_dark", "mist_theme_dark":
+        case "dusk_theme_light", "mist_theme_light", "dusk_theme_dark", "mist_theme_dark", "wwdc_themes_light", "wwdc_themes_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .read
             store.openThemePage()
@@ -317,8 +384,7 @@ struct AlQuranApp: App {
             store.pendingSettingsSubpageRaw = "audio"
         case "mist_habit_light", "dusk_habit_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
-            store.selectedTab = .read
-            store.openHabitSummaryPage()
+            store.selectedTab = .settings
         case "mist_icloud_light", "dusk_icloud_dark":
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .settings

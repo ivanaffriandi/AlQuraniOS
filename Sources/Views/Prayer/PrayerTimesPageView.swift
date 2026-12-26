@@ -171,6 +171,13 @@ struct PrayerTimesPageView: View {
                 }
                 store.initialPrayerPageFocusFasting = false
             }
+            #if targetEnvironment(simulator)
+            if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"],
+               scene.contains("qadha") {
+                activeSection = .fasting
+                fastingSubTab = .secondary
+            }
+            #endif
         }
         .onChange(of: store.initialPrayerPageFocusFasting) { _, focusFast in
             if focusFast {

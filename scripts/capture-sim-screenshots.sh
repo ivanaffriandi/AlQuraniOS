@@ -52,7 +52,6 @@ echo "=== 5. Ensuring Simulator Ready, Installing App & Pre-Granting Permissions
 xcrun simctl bootstatus "$IPHONE_UDID" -b
 xcrun simctl install "$IPHONE_UDID" "$APP_BUNDLE"
 
-# Pre-grant CoreLocation & Microphone permissions so SpringBoard NEVER shows a permission dialog!
 xcrun simctl privacy "$IPHONE_UDID" grant location com.ivanaffriandi.alquran || true
 xcrun simctl privacy "$IPHONE_UDID" grant location-always com.ivanaffriandi.alquran || true
 xcrun simctl privacy "$IPHONE_UDID" grant microphone com.ivanaffriandi.alquran || true
@@ -68,48 +67,57 @@ xcrun simctl status_bar "$IPHONE_UDID" override \
   --batteryState charged \
   --batteryLevel 100
 
-# Warm up app once
-SIMCTL_CHILD_QURAN_MOCKUP_SCENE="mist_home_light" xcrun simctl launch "$IPHONE_UDID" com.ivanaffriandi.alquran >/dev/null || true
-sleep 3.2
+SIMCTL_CHILD_QURAN_MOCKUP_SCENE="wwdc_home_mist_light" xcrun simctl launch "$IPHONE_UDID" com.ivanaffriandi.alquran >/dev/null || true
+sleep 2.8
 xcrun simctl terminate "$IPHONE_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
-sleep 0.5
+sleep 0.4
 
 capture_batch() {
   local appearance="$1"
   shift
   echo "=== Switching Simulator Appearance to: $appearance ==="
   xcrun simctl ui "$IPHONE_UDID" appearance "$appearance"
-  sleep 0.8
+  sleep 0.6
 
   for scene in "$@"; do
     local out_file="$OUT_DIR/${scene}.png"
     echo "--- Capturing ${scene}.png ($appearance) ---"
     xcrun simctl terminate "$IPHONE_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
-    sleep 0.45
+    sleep 0.35
     SIMCTL_CHILD_QURAN_MOCKUP_SCENE="$scene" xcrun simctl launch "$IPHONE_UDID" com.ivanaffriandi.alquran >/dev/null
-    sleep 3.8
+    sleep 2.7
     xcrun simctl io "$IPHONE_UDID" screenshot --type=png "$out_file"
     ls -lh "$out_file"
   done
 }
 
-# Batch A: Missing Light Mode Pairs (Pure Light Mist & Dusk)
+# Batch A: Latest v4.9.44 Light Mode Sections, Conditions & Themes
 capture_batch "light" \
-  "dusk_start_light" \
-  "mist_start_light" \
-  "mist_mushaf_light" \
-  "dusk_icloud_light"
+  "wwdc_home_mist_light" \
+  "wwdc_reader_droplet_light" \
+  "wwdc_mushaf_madinah_light" \
+  "wwdc_me_mist_light" \
+  "wwdc_journal_mist_light" \
+  "wwdc_moods_mist_light" \
+  "wwdc_fasting_mist_light" \
+  "wwdc_special_jumuah_light" \
+  "wwdc_share_mist_light" \
+  "wwdc_themes_light"
 
-# Batch B: Missing Dark Mode Pairs (Pure Dark Mist & Dusk)
+# Batch B: Latest v4.9.44 Dark Mode Sections, Special Days & Themes
 capture_batch "dark" \
-  "dusk_home_dark" \
-  "dusk_fasting_dark" \
-  "mist_qibla_dark" \
-  "mist_tajwid_dark" \
-  "mist_habit_dark" \
-  "mist_audio_qari_dark"
+  "wwdc_home_dusk_dark" \
+  "wwdc_reader_droplet_dark" \
+  "wwdc_mushaf_mist_dark" \
+  "wwdc_me_dusk_dark" \
+  "wwdc_journal_dusk_dark" \
+  "wwdc_moods_dusk_dark" \
+  "wwdc_qadha_dusk_dark" \
+  "wwdc_special_ramadan_dark" \
+  "wwdc_special_nuzulul_dark" \
+  "wwdc_themes_dark"
 
 xcrun simctl terminate "$IPHONE_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
 xcrun simctl shutdown "$IPHONE_UDID" 2>/dev/null || true
 
-echo "=== All Clean Mist & Dusk iPhone Pro Screenshots Captured! ==="
+echo "=== All 20 Fresh WWDC iPhone Pro Screenshots Captured! ==="
