@@ -30,24 +30,15 @@ jobs:
         timeout-minutes: 35
         run: |
           chmod +x scripts/capture-sim-screenshots.sh
-          bash scripts/capture-sim-screenshots.sh
+          bash scripts/capture-sim-screenshots.sh 2>&1 | tee capture-run.log
 
-      - name: Upload Raw Screenshots Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: AlQuran-Raw-Simulator-Screenshots
-          path: mockups/raw-screens/*.png
-          retention-days: 14
-
-      - name: Commit Captured Screens to Repository
+      - name: Publish Captured Screens Branch
+        if: always()
         run: |
           rm -rf AlQuran.xcodeproj build
+          git checkout -- . || true
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f mockups/raw-screens/wwdc_*.png
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(mockups): capture real iOS 26 WWDC simulator screenshots [skip ci]"
-            git pull --rebase "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" main
-            git push "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:main
-          fi
-
+          git add -f mockups/raw-screens/wwdc_*.png capture-run.log 2>/dev/null || git add -f capture-run.log
+          git commit -m "chore(mockups): publish iOS 26 WWDC simulator screenshots [skip ci]" || true
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/wwdc-screens
