@@ -283,15 +283,16 @@ final class QuranStore: ObservableObject {
     @Published var crossTabReturnTab: QuranTab? = nil
     @Published var isEditingJournalNote: Bool = false
     @Published var isInsideHighlightsSubpage: Bool = false
+    @Published var isInsideMoodTrackerSubpage: Bool = false
     @Published var isInsideLockedVaultSubpage: Bool = false
     @Published var isInsideJournalSharedSubpage: Bool = false
     @Published var isInsideSettingsSubpage: Bool = false
 
-    /// True whenever a full-screen subpage (Reader, Prayer Times, Fasting, Adhkar, Journal Editor, Highlights, Locked Vault, or Settings Subpage) is active across ANY tab!
+    /// True whenever a full-screen subpage (Reader, Prayer Times, Fasting, Adhkar, Journal Editor, Highlights, Mood Tracker, Locked Vault, or Settings Subpage) is active across ANY tab!
     var isInsideFullSubscreen: Bool {
         (selectedTab == .read && !navigationPath.isEmpty)
             || (selectedTab == .search && !agendaNavigationPath.isEmpty)
-            || (selectedTab == .bookmarks && (isEditingJournalNote || isInsideHighlightsSubpage || isInsideLockedVaultSubpage || isInsideJournalSharedSubpage))
+            || (selectedTab == .bookmarks && (isEditingJournalNote || isInsideHighlightsSubpage || isInsideMoodTrackerSubpage || isInsideLockedVaultSubpage || isInsideJournalSharedSubpage))
             || (selectedTab == .settings && isInsideSettingsSubpage)
     }
 
@@ -1059,6 +1060,26 @@ final class QuranStore: ObservableObject {
             .compactMap { key, mood in
                 guard let d = parser.date(from: key) else { return nil }
                 return (key, d, mood)
+            }
+    }
+
+    /// Chronologically sorted (`oldest -> newest`) continuous mood entries across all recorded calendar days (including explicitly logged `0.0` Neutral days and legacy mood entries).
+    var sortedRecordedMoodValences: [(key: String, date: Date, valence: Double)] {
+        let parser = Self.sharedISODateFormatter
+        let allKeys = Set(dailyMoodValenceByDate.keys).union(dailyMoodByDate.keys)
+        return allKeys
+            .sorted()
+            .compactMap { key in
+                guard let d = parser.date(from: key) else { return nil }
+                let val: Double
+                if let exact = dailyMoodValenceByDate[key] {
+                    val = min(1.0, max(-1.0, exact))
+                } else if let legacy = dailyMoodByDate[key] {
+                    val = legacy.defaultValence
+                } else {
+                    return nil
+                }
+                return (key, d, val)
             }
     }
 

@@ -1132,29 +1132,178 @@ private enum QuranSpecialArtGeometry {
         }
     }
 
-    /// Renders soft, organic overlapping elliptical valley fog pillows (never flat horizontal cutoffs!).
-    static func drawOrganicValleyMist(
+    /// Draws a true back-lit atmospheric valley haze veil *between* two telephoto ridges so the farther ridge's base dissolves naturally into luminous mist while the nearer ridge drawn afterward keeps a 100% razor-sharp silhouette edge!
+    static func drawBacklitValleyHaze(
         cg: CGContext,
         width: CGFloat,
-        centerY: CGFloat,
-        spreadY: CGFloat,
-        color: CGColor,
-        seed: Int,
-        puffs: Int = 7
+        baseY: CGFloat,
+        riseHeight: CGFloat,
+        centerX: CGFloat,
+        spreadX: CGFloat,
+        coreColor: CGColor,
+        midColor: CGColor
     ) {
         let space = CGColorSpaceCreateDeviceRGB()
-        guard let g = CGGradient(colorsSpace: space, colors: [color, c(1, 1, 1, 0)] as CFArray, locations: [0.0, 1.0]) else { return }
-        for i in 0..<puffs {
-            let t = CGFloat(i) / CGFloat(max(1, puffs - 1))
-            let px = width * (-0.08 + t * 1.16)
-            let py = centerY + (hash01(i * 71 + seed) - 0.5) * spreadY * 0.75
-            let rx = width * (0.28 + hash01(i * 37 + seed) * 0.22)
-            let ry = spreadY * (0.75 + hash01(i * 53 + seed) * 0.55)
+        // Continuous horizontal atmospheric horizon band
+        if let vGrad = CGGradient(
+            colorsSpace: space,
+            colors: [c(1, 1, 1, 0), midColor, coreColor] as CFArray,
+            locations: [0.0, 0.54, 1.0]
+        ) {
             cg.saveGState()
-            cg.translateBy(x: px, y: py)
-            cg.scaleBy(x: 1.0, y: ry / max(1.0, rx))
-            cg.drawRadialGradient(g, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: rx, options: [.drawsBeforeStartLocation])
+            cg.clip(to: CGRect(x: 0, y: baseY - riseHeight, width: width, height: riseHeight + 38.0))
+            cg.drawLinearGradient(
+                vGrad,
+                start: CGPoint(x: width * 0.5, y: baseY - riseHeight),
+                end: CGPoint(x: width * 0.5, y: baseY + 28.0),
+                options: [.drawsAfterEndLocation]
+            )
             cg.restoreGState()
+        }
+
+        // Focused radial optical glow centered on the valley saddle / light axis
+        if let rGrad = CGGradient(
+            colorsSpace: space,
+            colors: [coreColor, midColor, c(1, 1, 1, 0)] as CFArray,
+            locations: [0.0, 0.48, 1.0]
+        ) {
+            cg.saveGState()
+            cg.translateBy(x: centerX, y: baseY + 6.0)
+            cg.scaleBy(x: 1.0, y: max(0.22, (riseHeight * 0.95) / max(40.0, spreadX)))
+            cg.drawRadialGradient(
+                rGrad,
+                startCenter: .zero,
+                startRadius: 0,
+                endCenter: .zero,
+                endRadius: spreadX,
+                options: [.drawsBeforeStartLocation]
+            )
+            cg.restoreGState()
+        }
+    }
+
+    /// Evaluates a C1-continuous Catmull-Rom spline across normalized `(xFrac, yFrac)` anchors with optional ultra-subtle C-infinity harmonic granitic micro-contour (ZERO sharp noise creases, ZERO polygonal origami folds!) and fills down to `height`.
+    static func drawSmoothTelephotoRidgeLayer(
+        cg: CGContext,
+        width W: CGFloat,
+        height H: CGFloat,
+        anchors: [(CGFloat, CGFloat)],
+        microRelief: CGFloat = 2.2,
+        phase: CGFloat = 0.0,
+        topColor: CGColor,
+        midColor: CGColor,
+        bottomColor: CGColor,
+        directionalGlowColor: CGColor? = nil,
+        glowOrigin: CGPoint = .zero,
+        glowRadius: CGFloat = 220.0,
+        rimColor: CGColor? = nil,
+        rimFocusX: CGFloat = 0.5,
+        rimSpanX: CGFloat = 0.42,
+        rimWidth: CGFloat = 1.15
+    ) {
+        guard anchors.count >= 3 else { return }
+        let space = CGColorSpaceCreateDeviceRGB()
+        let rawPts = anchors.map { CGPoint(x: $0.0 * W, y: $0.1 * H) }
+        // Pad endpoints smoothly for Catmull-Rom evaluation
+        let ext: [CGPoint] = [rawPts[0]] + rawPts + [rawPts[rawPts.count - 1]]
+
+        let ridge = CGMutablePath()
+        let fill = CGMutablePath()
+        fill.move(to: CGPoint(x: -4, y: H + 4))
+
+        var minY = H
+        let segCount = rawPts.count - 1
+        let subSteps = 24
+        var firstPt = true
+
+        for seg in 0..<segCount {
+            let p0 = ext[seg]
+            let p1 = ext[seg + 1]
+            let p2 = ext[seg + 2]
+            let p3 = ext[seg + 3]
+            let startSub = (seg == 0) ? 0 : 1
+            for s in startSub...subSteps {
+                let t = CGFloat(s) / CGFloat(subSteps)
+                let t2 = t * t
+                let t3 = t2 * t
+                // Standard Catmull-Rom spline interpolation (tau = 0.5)
+                let x = 0.5 * ((2.0 * p1.x)
+                    + (-p0.x + p2.x) * t
+                    + (2.0 * p0.x - 5.0 * p1.x + 4.0 * p2.x - p3.x) * t2
+                    + (-p0.x + 3.0 * p1.x - 3.0 * p2.x + p3.x) * t3)
+                var y = 0.5 * ((2.0 * p1.y)
+                    + (-p0.y + p2.y) * t
+                    + (2.0 * p0.y - 5.0 * p1.y + 4.0 * p2.y - p3.y) * t2
+                    + (-p0.y + 3.0 * p1.y - 3.0 * p2.y + p3.y) * t3)
+
+                if microRelief > 0.05 {
+                    let u = x / max(1.0, W)
+                    let harmonic = sin(u * 13.0 + phase) * 0.52
+                        + cos(u * 27.0 - phase * 1.7) * 0.31
+                        + sin(u * 47.0 + phase * 2.3) * 0.17
+                    y += harmonic * microRelief
+                }
+                if y < minY { minY = y }
+                let pt = CGPoint(x: x, y: y)
+                if firstPt {
+                    ridge.move(to: pt)
+                    firstPt = false
+                } else {
+                    ridge.addLine(to: pt)
+                }
+                fill.addLine(to: pt)
+            }
+        }
+        fill.addLine(to: CGPoint(x: W + 4, y: H + 4))
+        fill.closeSubpath()
+
+        cg.saveGState()
+        cg.addPath(fill)
+        cg.clip()
+
+        if let bodyGrad = CGGradient(
+            colorsSpace: space,
+            colors: [topColor, midColor, bottomColor] as CFArray,
+            locations: [0.0, 0.46, 1.0]
+        ) {
+            cg.drawLinearGradient(
+                bodyGrad,
+                start: CGPoint(x: W * 0.5, y: minY),
+                end: CGPoint(x: W * 0.5, y: H),
+                options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+            )
+        }
+
+        // Smooth continuous optical light wash on the side facing the Moon/Sun (zero sharp polygon split!)
+        if let directionalGlowColor,
+           let dGrad = CGGradient(
+               colorsSpace: space,
+               colors: [directionalGlowColor, c(1, 1, 1, 0)] as CFArray,
+               locations: [0.0, 1.0]
+           ) {
+            cg.drawRadialGradient(
+                dGrad,
+                startCenter: glowOrigin,
+                startRadius: 0,
+                endCenter: glowOrigin,
+                endRadius: glowRadius,
+                options: [.drawsBeforeStartLocation]
+            )
+        }
+        cg.restoreGState()
+
+        if let rimColor {
+            let rimStart = max(0.0, (rimFocusX - rimSpanX) * W)
+            let rimEnd = min(W, (rimFocusX + rimSpanX) * W)
+            strokeGradientPath(
+                cg: cg,
+                path: ridge,
+                lineWidth: rimWidth,
+                colors: [c(1, 1, 1, 0), rimColor, c(1, 1, 1, 0)],
+                locations: [0.0, 0.50, 1.0],
+                start: CGPoint(x: rimStart, y: minY),
+                end: CGPoint(x: rimEnd, y: minY)
+            )
         }
     }
 
@@ -1323,115 +1472,182 @@ private enum QuranSpecialArtGeometry {
             cg.restoreGState()
 
         case .nuzululQuran:
-            // 2. NUZULUL QUR'AN: Full-Bleed Layered Hijaz Granite Mountain Ranges (Jabal an-Noor), 3D Ridge Spurs, Soft Cloud-Mist Pillows & Heavenly Noor Bloom
+            // 2. NUZULUL QUR'AN (17 RAMADAN): Starlit Lapis Cosmos, Rule-of-Thirds 17th-Night Gibbous Moon & Smooth 5-Layer Telephoto Hijaz Highlands with Back-Lit Horizon Mist
+            if !isDark {
+                if let skyWash = CGGradient(
+                    colorsSpace: space,
+                    colors: [c(0.68, 0.80, 0.91, 0.76), c(0.80, 0.88, 0.94, 0.46), c(1, 1, 1, 0)] as CFArray,
+                    locations: [0.0, 0.64, 1.0]
+                ) {
+                    cg.drawLinearGradient(skyWash, start: CGPoint(x: cx, y: 0), end: CGPoint(x: cx, y: H * 0.62), options: [])
+                }
+            }
+
+            // Subtle diagonal Milky Way star-dust veil across the upper night sky
+            cg.saveGState()
+            cg.translateBy(x: W * 0.54, y: H * 0.35)
+            cg.rotate(by: -0.40)
+            cg.scaleBy(x: 1.85, y: 0.52)
+            if let mw = CGGradient(
+                colorsSpace: space,
+                colors: [
+                    isDark ? c(0.38, 0.74, 0.96, 0.16) : c(0.28, 0.58, 0.82, 0.10),
+                    isDark ? c(0.98, 0.86, 0.54, 0.08) : c(0.92, 0.72, 0.30, 0.07),
+                    c(1, 1, 1, 0)
+                ] as CFArray,
+                locations: [0.0, 0.50, 1.0]
+            ) {
+                cg.drawRadialGradient(mw, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: W * 0.46, options: [.drawsBeforeStartLocation])
+            }
+            cg.restoreGState()
+
             drawFullScreenStarfield(
                 cg: cg,
                 width: W,
-                maxY: H * 0.58,
-                count: 140,
+                maxY: H * 0.60,
+                count: 168,
                 seed: 610,
                 isDark: isDark,
                 warmTint: (1.00, 0.94, 0.78),
                 coolTint: (0.76, 0.92, 1.00)
             )
 
-            // Soft, Featherless Gaussian Celestial Noor Illumination Breaking Gently Onto Jabal an-Noor
-            cg.saveGState()
-            cg.translateBy(x: cx + 8.0, y: H * 0.52)
-            cg.scaleBy(x: 0.62, y: 1.35)
-            let noorCols: [CGColor] = isDark
-                ? [c(1.00, 0.94, 0.72, 0.34), c(0.46, 0.82, 0.96, 0.13), c(0, 0, 0, 0)]
-                : [c(0.96, 0.74, 0.24, 0.34), c(0.28, 0.62, 0.82, 0.11), c(1, 1, 1, 0)]
-            if let nGrad = CGGradient(colorsSpace: space, colors: noorCols as CFArray, locations: [0.0, 0.48, 1.0]) {
-                cg.drawRadialGradient(nGrad, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: W * 0.58, options: [.drawsBeforeStartLocation])
-            }
-            cg.restoreGState()
+            // Photorealistic 17th-Night Ramadan Waning Gibbous Moon (88% lit, rule-of-thirds upper-left — 43pt clear below Crest Logo!)
+            let qamarPos = CGPoint(x: W * 0.26, y: H * 0.398)
+            drawPhotorealisticMoonSphere(
+                cg: cg,
+                cx: qamarPos.x,
+                cy: qamarPos.y,
+                radius: 23.0,
+                illumination: 0.88,
+                isDark: isDark,
+                warmTint: true
+            )
 
-            // Layer 1: Distant Misty Hijaz Mountain Range
-            drawFullBleedMountainLayer(
+            // Wide celestial golden-sapphire horizon glow rising behind the Hijaz highlands
+            drawBacklitValleyHaze(
+                cg: cg,
+                width: W,
+                baseY: H * 0.625,
+                riseHeight: H * 0.21,
+                centerX: W * 0.58,
+                spreadX: W * 0.64,
+                coreColor: isDark ? c(1.00, 0.90, 0.60, 0.34) : c(0.98, 0.78, 0.32, 0.42),
+                midColor: isDark ? c(0.32, 0.70, 0.92, 0.14) : c(0.98, 0.86, 0.54, 0.18)
+            )
+
+            // Layer 1 (Far Distant Makkah Horizon Ridge)
+            drawSmoothTelephotoRidgeLayer(
                 cg: cg,
                 width: W,
                 height: H,
-                baseY: H * 0.64,
-                relief: 24.0,
-                peakCenterX: W * 0.22,
-                peakProminence: 28.0,
-                peakWidth: W * 0.24,
-                seed: 17,
-                freq: 3.6,
-                topColor: isDark ? c(0.11, 0.25, 0.38, 0.68) : c(0.64, 0.77, 0.86, 0.75),
-                bottomColor: isDark ? c(0.05, 0.13, 0.22, 0.85) : c(0.76, 0.85, 0.91, 0.85),
-                spurLightColor: isDark ? c(0.42, 0.72, 0.92, 0.11) : c(1.00, 0.96, 0.86, 0.22),
-                lightFromRight: true
+                anchors: [
+                    (-0.05, 0.628), (0.16, 0.606), (0.38, 0.624),
+                    (0.64, 0.616), (0.86, 0.598), (1.05, 0.618)
+                ],
+                microRelief: 1.6,
+                phase: 0.7,
+                topColor: isDark ? c(0.16, 0.34, 0.49, 0.78) : c(0.60, 0.74, 0.85, 0.78),
+                midColor: isDark ? c(0.10, 0.24, 0.37, 0.90) : c(0.54, 0.69, 0.81, 0.88),
+                bottomColor: isDark ? c(0.06, 0.16, 0.27, 0.96) : c(0.48, 0.64, 0.77, 0.95)
             )
 
-            drawOrganicValleyMist(
+            // Back-lit atmospheric valley mist #1 (dissolves Layer 1's base before Layer 2 cuts a crisp silhouette!)
+            drawBacklitValleyHaze(
                 cg: cg,
                 width: W,
-                centerY: H * 0.65,
-                spreadY: 34.0,
-                color: isDark ? c(0.68, 0.86, 0.96, 0.15) : c(1.00, 0.98, 0.93, 0.54),
-                seed: 19
+                baseY: H * 0.655,
+                riseHeight: 46.0,
+                centerX: W * 0.56,
+                spreadX: W * 0.58,
+                coreColor: isDark ? c(0.86, 0.92, 0.98, 0.22) : c(1.00, 0.96, 0.86, 0.66),
+                midColor: isDark ? c(0.44, 0.76, 0.94, 0.10) : c(0.96, 0.92, 0.84, 0.32)
             )
 
-            // Layer 2: Central Iconic Jabal an-Noor Granite Peak (3D Spur-Shaded & Rim-Lit by Golden Revelation Light!)
-            drawFullBleedMountainLayer(
-                cg: cg,
-                width: W,
-                height: H,
-                baseY: H * 0.705,
-                relief: 30.0,
-                peakCenterX: cx + 10.0,
-                peakProminence: 72.0,
-                peakWidth: W * 0.20,
-                seed: 41,
-                freq: 4.4,
-                topColor: isDark ? c(0.10, 0.22, 0.35, 0.96) : c(0.40, 0.57, 0.72, 0.92),
-                bottomColor: isDark ? c(0.03, 0.08, 0.15, 0.99) : c(0.30, 0.46, 0.61, 0.97),
-                spurLightColor: isDark ? c(0.98, 0.86, 0.58, 0.22) : c(1.00, 0.90, 0.62, 0.32),
-                lightFromRight: false,
-                rimColor: isDark ? c(1.00, 0.92, 0.66, 0.86) : c(0.98, 0.76, 0.26, 0.92),
-                rimWidth: 1.25
-            )
-
-            // Subtle warm sanctuary glow near Ghar Hira on the upper granite shoulder of Jabal an-Noor
-            let hiraPt = CGPoint(x: cx + 6.0, y: H * 0.612)
-            if let hiraG = CGGradient(
-                colorsSpace: space,
-                colors: [
-                    isDark ? c(1.00, 0.92, 0.66, 0.42) : c(1.00, 0.84, 0.36, 0.44),
-                    c(1, 1, 1, 0)
-                ] as CFArray,
-                locations: [0.0, 1.0]
-            ) {
-                cg.drawRadialGradient(hiraG, startCenter: hiraPt, startRadius: 0, endCenter: hiraPt, endRadius: 24.0, options: [.drawsBeforeStartLocation])
-            }
-
-            drawOrganicValleyMist(
-                cg: cg,
-                width: W,
-                centerY: H * 0.745,
-                spreadY: 42.0,
-                color: isDark ? c(0.94, 0.88, 0.72, 0.14) : c(0.99, 0.96, 0.89, 0.56),
-                seed: 53
-            )
-
-            // Layer 3: Deep Foreground Hijaz Foothills Extending All the Way Behind Bottom Slider
-            drawFullBleedMountainLayer(
+            // Layer 2 (Noble Rounded-Granite Silhouette of Jabal an-Noor — Smooth Organic Bezier Crest, Zero Origami Fold!)
+            drawSmoothTelephotoRidgeLayer(
                 cg: cg,
                 width: W,
                 height: H,
-                baseY: H * 0.795,
-                relief: 22.0,
-                peakCenterX: W * 0.80,
-                peakProminence: 28.0,
-                peakWidth: W * 0.26,
-                seed: 89,
-                freq: 3.9,
-                topColor: isDark ? c(0.04, 0.09, 0.16, 0.98) : c(0.27, 0.42, 0.56, 0.95),
-                bottomColor: isDark ? c(0.015, 0.04, 0.09, 1.0) : c(0.20, 0.33, 0.46, 1.0),
-                spurLightColor: isDark ? c(0.46, 0.74, 0.92, 0.10) : c(0.88, 0.94, 1.00, 0.18),
-                lightFromRight: false
+                anchors: [
+                    (-0.05, 0.682), (0.18, 0.668), (0.37, 0.642),
+                    (0.58, 0.584), (0.79, 0.646), (1.05, 0.672)
+                ],
+                microRelief: 2.1,
+                phase: 2.1,
+                topColor: isDark ? c(0.11, 0.26, 0.40, 0.97) : c(0.42, 0.59, 0.74, 0.94),
+                midColor: isDark ? c(0.07, 0.17, 0.28, 0.99) : c(0.35, 0.51, 0.67, 0.98),
+                bottomColor: isDark ? c(0.04, 0.10, 0.19, 1.00) : c(0.29, 0.44, 0.59, 1.00),
+                directionalGlowColor: isDark ? c(0.98, 0.86, 0.56, 0.18) : c(1.00, 0.90, 0.62, 0.26),
+                glowOrigin: CGPoint(x: W * 0.46, y: H * 0.57),
+                glowRadius: W * 0.42,
+                rimColor: isDark ? c(1.00, 0.91, 0.64, 0.82) : c(0.98, 0.78, 0.30, 0.88),
+                rimFocusX: 0.56,
+                rimSpanX: 0.30,
+                rimWidth: 1.2
+            )
+
+            // Back-lit atmospheric valley mist #2
+            drawBacklitValleyHaze(
+                cg: cg,
+                width: W,
+                baseY: H * 0.72,
+                riseHeight: 54.0,
+                centerX: W * 0.44,
+                spreadX: W * 0.64,
+                coreColor: isDark ? c(0.84, 0.90, 0.96, 0.18) : c(1.00, 0.97, 0.90, 0.62),
+                midColor: isDark ? c(0.36, 0.66, 0.86, 0.08) : c(0.92, 0.94, 0.96, 0.28)
+            )
+
+            // Layer 3 (Interlocking Left Hijaz Shoulder Cutting Razor-Sharp Against the Valley Mist)
+            drawSmoothTelephotoRidgeLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                anchors: [
+                    (-0.05, 0.676), (0.15, 0.658), (0.36, 0.692),
+                    (0.60, 0.728), (0.84, 0.742), (1.05, 0.734)
+                ],
+                microRelief: 1.8,
+                phase: 3.8,
+                topColor: isDark ? c(0.06, 0.15, 0.26, 0.98) : c(0.31, 0.47, 0.62, 0.96),
+                midColor: isDark ? c(0.04, 0.10, 0.19, 0.99) : c(0.25, 0.40, 0.55, 0.99),
+                bottomColor: isDark ? c(0.02, 0.06, 0.13, 1.00) : c(0.20, 0.34, 0.48, 1.00),
+                directionalGlowColor: isDark ? c(0.68, 0.86, 0.98, 0.12) : c(0.96, 0.92, 0.80, 0.18),
+                glowOrigin: CGPoint(x: W * 0.20, y: H * 0.64),
+                glowRadius: W * 0.38,
+                rimColor: isDark ? c(0.88, 0.92, 0.98, 0.38) : c(1.00, 0.92, 0.70, 0.52),
+                rimFocusX: 0.20,
+                rimSpanX: 0.24,
+                rimWidth: 0.95
+            )
+
+            // Back-lit subtle lower valley haze #3
+            drawBacklitValleyHaze(
+                cg: cg,
+                width: W,
+                baseY: H * 0.79,
+                riseHeight: 44.0,
+                centerX: W * 0.62,
+                spreadX: W * 0.60,
+                coreColor: isDark ? c(0.72, 0.86, 0.96, 0.12) : c(0.98, 0.96, 0.92, 0.44),
+                midColor: isDark ? c(0.28, 0.54, 0.76, 0.05) : c(0.88, 0.92, 0.96, 0.20)
+            )
+
+            // Layer 4 (Deep Velvet Foreground Highland Reaching Bottom Screen Edge Behind Liquid Glass Slider)
+            drawSmoothTelephotoRidgeLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                anchors: [
+                    (-0.05, 0.812), (0.24, 0.796), (0.54, 0.768),
+                    (0.82, 0.738), (1.05, 0.752)
+                ],
+                microRelief: 1.4,
+                phase: 5.2,
+                topColor: isDark ? c(0.03, 0.08, 0.15, 0.99) : c(0.21, 0.35, 0.49, 0.98),
+                midColor: isDark ? c(0.018, 0.05, 0.10, 1.00) : c(0.17, 0.29, 0.42, 1.00),
+                bottomColor: isDark ? c(0.010, 0.03, 0.07, 1.00) : c(0.14, 0.25, 0.37, 1.00)
             )
 
         case .dayOfArafah:
@@ -1600,101 +1816,152 @@ private enum QuranSpecialArtGeometry {
             )
 
         case .eidAlAdha:
-            // 4. EID AL-ADHA: Full-Screen Golden Eid Morning Sunrise Cresting 3D Sculpted Misty Mecca Valley Hills
-            let sunrisePos = CGPoint(x: cx, y: H * 0.638)
+            // 4. EID AL-ADHA (10 DZULHIJJAH): Radiant Golden-Hour Makkah & Mina Sunrise Over 5 Interlocking Smooth Telephoto Valley Ridges with Back-Lit Golden Dawn Mist
+            let sunrisePos = CGPoint(x: W * 0.38, y: H * 0.606)
 
-            // Continuous horizontal + radial golden dawn horizon atmospheric scattering
-            cg.saveGState()
-            cg.translateBy(x: sunrisePos.x, y: sunrisePos.y)
-            cg.scaleBy(x: 1.45, y: 0.78)
-            let dawnCols: [CGColor] = isDark
-                ? [c(1.00, 0.95, 0.76, 0.72), c(0.94, 0.70, 0.26, 0.28), c(0, 0, 0, 0)]
-                : [c(0.98, 0.78, 0.26, 0.56), c(0.94, 0.68, 0.20, 0.22), c(1, 1, 1, 0)]
-            if let dGlow = CGGradient(colorsSpace: space, colors: dawnCols as CFArray, locations: [0.0, 0.42, 1.0]) {
-                cg.drawRadialGradient(dGlow, startCenter: .zero, startRadius: 0, endCenter: CGPoint(x: 0, y: -32.0), endRadius: W * 0.58, options: [.drawsBeforeStartLocation])
-            }
-            cg.restoreGState()
+            // Rich multi-band golden morning sky dispersion spanning the horizon
+            drawBacklitValleyHaze(
+                cg: cg,
+                width: W,
+                baseY: H * 0.635,
+                riseHeight: H * 0.26,
+                centerX: sunrisePos.x,
+                spreadX: W * 0.78,
+                coreColor: isDark ? c(1.00, 0.86, 0.44, 0.58) : c(0.98, 0.76, 0.26, 0.56),
+                midColor: isDark ? c(0.88, 0.54, 0.18, 0.22) : c(0.98, 0.84, 0.48, 0.26)
+            )
 
-            // Monotonically bright rising morning solar crown (zero dark orange ring in Light Mode!)
-            let sunCrownCols: [CGColor] = isDark
-                ? [c(1.00, 0.995, 0.92, 0.99), c(0.98, 0.80, 0.34, 0.88), c(1, 1, 1, 0)]
-                : [c(1.00, 1.00, 0.98, 1.00), c(1.00, 0.97, 0.84, 0.92), c(1.00, 0.90, 0.62, 0.0)]
-            if let sunDisc = CGGradient(
+            // Wide solar corona bloom
+            if let sHalo = CGGradient(
                 colorsSpace: space,
-                colors: sunCrownCols as CFArray,
-                locations: [0.0, 0.58, 1.0]
+                colors: (isDark
+                    ? [c(1.00, 0.95, 0.76, 0.62), c(0.96, 0.70, 0.24, 0.22), c(0, 0, 0, 0)]
+                    : [c(1.00, 0.90, 0.52, 0.58), c(0.96, 0.74, 0.26, 0.20), c(1, 1, 1, 0)]) as CFArray,
+                locations: [0.0, 0.42, 1.0]
             ) {
-                cg.drawRadialGradient(sunDisc, startCenter: sunrisePos, startRadius: 0, endCenter: sunrisePos, endRadius: 27.0, options: [.drawsBeforeStartLocation])
+                cg.drawRadialGradient(sHalo, startCenter: sunrisePos, startRadius: 0, endCenter: sunrisePos, endRadius: W * 0.44, options: [.drawsBeforeStartLocation])
             }
 
-            // 3 Full-Bleed 3D-Sculpted Mecca Valley Hill Ranges + Organic Drifting Morning Fog Pillows
-            drawFullBleedMountainLayer(
+            // Monotonically bright rising Eid morning sun disc (zero dark orange ring in Light Mode!)
+            let sunCrownCols: [CGColor] = isDark
+                ? [c(1.00, 0.995, 0.93, 1.00), c(1.00, 0.85, 0.42, 0.92), c(0.96, 0.68, 0.20, 0.0)]
+                : [c(1.00, 1.00, 0.98, 1.00), c(1.00, 0.98, 0.88, 0.94), c(1.00, 0.90, 0.62, 0.0)]
+            if let sunDisc = CGGradient(colorsSpace: space, colors: sunCrownCols as CFArray, locations: [0.0, 0.62, 1.0]) {
+                cg.drawRadialGradient(sunDisc, startCenter: sunrisePos, startRadius: 0, endCenter: sunrisePos, endRadius: 24.5, options: [.drawsBeforeStartLocation])
+            }
+
+            // Layer 1 (Distant Hazy Amber-Sandstone Mina Horizon Ridge)
+            drawSmoothTelephotoRidgeLayer(
                 cg: cg,
                 width: W,
                 height: H,
-                baseY: H * 0.66,
-                relief: 18.0,
-                peakCenterX: W * 0.16,
-                peakProminence: 42.0,
-                peakWidth: W * 0.26,
-                seed: 101,
-                freq: 3.1,
-                topColor: isDark ? c(0.20, 0.18, 0.15, 0.80) : c(0.62, 0.56, 0.46, 0.80),
-                bottomColor: isDark ? c(0.08, 0.07, 0.07, 0.92) : c(0.72, 0.66, 0.56, 0.88),
-                spurLightColor: isDark ? c(1.00, 0.88, 0.52, 0.20) : c(1.00, 0.92, 0.68, 0.32),
-                lightFromRight: true,
-                rimColor: isDark ? c(1.00, 0.90, 0.56, 0.66) : c(0.98, 0.76, 0.24, 0.78)
-            )
-            drawOrganicValleyMist(
-                cg: cg,
-                width: W,
-                centerY: H * 0.685,
-                spreadY: 36.0,
-                color: isDark ? c(1.00, 0.90, 0.64, 0.18) : c(1.00, 0.97, 0.88, 0.64),
-                seed: 111
+                anchors: [
+                    (-0.05, 0.624), (0.20, 0.612), (0.42, 0.628),
+                    (0.70, 0.594), (0.90, 0.586), (1.05, 0.602)
+                ],
+                microRelief: 1.3,
+                phase: 1.1,
+                topColor: isDark ? c(0.46, 0.30, 0.14, 0.78) : c(0.84, 0.68, 0.44, 0.80),
+                midColor: isDark ? c(0.32, 0.20, 0.09, 0.90) : c(0.78, 0.60, 0.36, 0.90),
+                bottomColor: isDark ? c(0.22, 0.13, 0.06, 0.96) : c(0.72, 0.54, 0.31, 0.96)
             )
 
-            drawFullBleedMountainLayer(
+            // Back-lit golden morning valley haze #1
+            drawBacklitValleyHaze(
                 cg: cg,
                 width: W,
-                height: H,
-                baseY: H * 0.725,
-                relief: 20.0,
-                peakCenterX: W * 0.84,
-                peakProminence: 46.0,
-                peakWidth: W * 0.26,
-                seed: 203,
-                freq: 3.3,
-                topColor: isDark ? c(0.14, 0.13, 0.11, 0.93) : c(0.47, 0.43, 0.36, 0.90),
-                bottomColor: isDark ? c(0.05, 0.05, 0.055, 0.98) : c(0.37, 0.34, 0.29, 0.95),
-                spurLightColor: isDark ? c(1.00, 0.86, 0.50, 0.17) : c(1.00, 0.90, 0.64, 0.28),
-                lightFromRight: false,
-                rimColor: isDark ? c(1.00, 0.88, 0.54, 0.56) : c(0.96, 0.74, 0.22, 0.70)
-            )
-            drawOrganicValleyMist(
-                cg: cg,
-                width: W,
-                centerY: H * 0.765,
-                spreadY: 42.0,
-                color: isDark ? c(0.98, 0.88, 0.62, 0.14) : c(0.99, 0.95, 0.86, 0.58),
-                seed: 223
+                baseY: H * 0.648,
+                riseHeight: 46.0,
+                centerX: sunrisePos.x + 12.0,
+                spreadX: W * 0.62,
+                coreColor: isDark ? c(1.00, 0.90, 0.56, 0.34) : c(1.00, 0.95, 0.78, 0.76),
+                midColor: isDark ? c(0.94, 0.68, 0.26, 0.15) : c(0.99, 0.88, 0.60, 0.36)
             )
 
-            drawFullBleedMountainLayer(
+            // Layer 2 (Sweeping Left Makkah Valley Ridge Cresting Into the Sunlit Saddle)
+            drawSmoothTelephotoRidgeLayer(
                 cg: cg,
                 width: W,
                 height: H,
-                baseY: H * 0.805,
-                relief: 18.0,
-                peakCenterX: W * 0.34,
-                peakProminence: 28.0,
-                peakWidth: W * 0.28,
-                seed: 307,
-                freq: 3.0,
-                topColor: isDark ? c(0.06, 0.06, 0.065, 0.98) : c(0.32, 0.30, 0.26, 0.96),
-                bottomColor: isDark ? c(0.03, 0.03, 0.035, 1.0) : c(0.24, 0.22, 0.19, 1.0),
-                spurLightColor: isDark ? c(0.96, 0.82, 0.46, 0.10) : c(0.98, 0.88, 0.64, 0.18),
-                lightFromRight: true
+                anchors: [
+                    (-0.05, 0.604), (0.14, 0.590), (0.34, 0.630),
+                    (0.56, 0.658), (0.80, 0.668), (1.05, 0.660)
+                ],
+                microRelief: 1.7,
+                phase: 2.4,
+                topColor: isDark ? c(0.32, 0.20, 0.10, 0.95) : c(0.68, 0.50, 0.28, 0.93),
+                midColor: isDark ? c(0.21, 0.13, 0.06, 0.98) : c(0.60, 0.42, 0.22, 0.97),
+                bottomColor: isDark ? c(0.13, 0.08, 0.04, 1.00) : c(0.52, 0.36, 0.18, 1.00),
+                directionalGlowColor: isDark ? c(1.00, 0.84, 0.42, 0.26) : c(1.00, 0.90, 0.56, 0.34),
+                glowOrigin: sunrisePos,
+                glowRadius: W * 0.45,
+                rimColor: isDark ? c(1.00, 0.92, 0.62, 0.84) : c(1.00, 0.88, 0.46, 0.92),
+                rimFocusX: 0.28,
+                rimSpanX: 0.28,
+                rimWidth: 1.25
+            )
+
+            // Back-lit golden morning valley haze #2
+            drawBacklitValleyHaze(
+                cg: cg,
+                width: W,
+                baseY: H * 0.708,
+                riseHeight: 52.0,
+                centerX: W * 0.46,
+                spreadX: W * 0.66,
+                coreColor: isDark ? c(1.00, 0.86, 0.50, 0.24) : c(1.00, 0.96, 0.82, 0.70),
+                midColor: isDark ? c(0.88, 0.60, 0.22, 0.10) : c(0.98, 0.88, 0.64, 0.32)
+            )
+
+            // Layer 3 (Interlocking Right Telephoto Bronze Valley Slope Cutting Razor-Sharp Over the Golden Mist)
+            drawSmoothTelephotoRidgeLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                anchors: [
+                    (-0.05, 0.728), (0.20, 0.720), (0.46, 0.696),
+                    (0.74, 0.656), (0.92, 0.646), (1.05, 0.658)
+                ],
+                microRelief: 1.6,
+                phase: 3.9,
+                topColor: isDark ? c(0.20, 0.125, 0.065, 0.97) : c(0.54, 0.38, 0.20, 0.96),
+                midColor: isDark ? c(0.13, 0.08, 0.04, 0.99) : c(0.45, 0.31, 0.16, 0.99),
+                bottomColor: isDark ? c(0.08, 0.05, 0.025, 1.00) : c(0.38, 0.26, 0.13, 1.00),
+                directionalGlowColor: isDark ? c(0.98, 0.78, 0.36, 0.18) : c(1.00, 0.86, 0.50, 0.24),
+                glowOrigin: CGPoint(x: W * 0.44, y: H * 0.65),
+                glowRadius: W * 0.42,
+                rimColor: isDark ? c(1.00, 0.88, 0.54, 0.68) : c(0.98, 0.80, 0.34, 0.78),
+                rimFocusX: 0.62,
+                rimSpanX: 0.32,
+                rimWidth: 1.1
+            )
+
+            // Back-lit lower golden haze #3
+            drawBacklitValleyHaze(
+                cg: cg,
+                width: W,
+                baseY: H * 0.782,
+                riseHeight: 44.0,
+                centerX: W * 0.38,
+                spreadX: W * 0.58,
+                coreColor: isDark ? c(0.96, 0.78, 0.42, 0.14) : c(1.00, 0.95, 0.84, 0.52),
+                midColor: isDark ? c(0.76, 0.50, 0.18, 0.06) : c(0.96, 0.86, 0.66, 0.22)
+            )
+
+            // Layer 4 (Deep Warm Espresso-Bronze Foreground Foothills Reaching Bottom Bezel)
+            drawSmoothTelephotoRidgeLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                anchors: [
+                    (-0.05, 0.762), (0.22, 0.750), (0.52, 0.786),
+                    (0.80, 0.808), (1.05, 0.794)
+                ],
+                microRelief: 1.2,
+                phase: 5.4,
+                topColor: isDark ? c(0.11, 0.07, 0.038, 0.99) : c(0.39, 0.27, 0.14, 0.98),
+                midColor: isDark ? c(0.07, 0.045, 0.025, 1.00) : c(0.32, 0.22, 0.11, 1.00),
+                bottomColor: isDark ? c(0.04, 0.026, 0.015, 1.00) : c(0.26, 0.17, 0.09, 1.00)
             )
 
         case .islamicNewYear:
@@ -1962,100 +2229,204 @@ private enum QuranSpecialArtGeometry {
             cg.restoreGState()
 
         case .mawlidNabi:
-            // 7. MAWLID AN-NABI (12 RABI' AL-AWWAL): Radiant 12th-Night Al-Badr Full Moon Rising Above 3D-Sculpted Misty Valley Slopes of Thaniyyatul Wada'
+            // 7. MAWLID AN-NABI (12 RABI' AL-AWWAL): Rule-of-Thirds Radiant Full Al-Badr Moon Over Smooth Emerald Valley Curves of Thaniyyatul Wada' & Calm Moonlit Wadi Mirror Pool
             if !isDark {
                 if let skyWash = CGGradient(
                     colorsSpace: space,
-                    colors: [c(0.74, 0.85, 0.74, 0.70), c(0.82, 0.90, 0.81, 0.46), c(1, 1, 1, 0)] as CFArray,
+                    colors: [c(0.68, 0.82, 0.71, 0.78), c(0.79, 0.89, 0.80, 0.52), c(1, 1, 1, 0)] as CFArray,
                     locations: [0.0, 0.68, 1.0]
                 ) {
-                    cg.drawLinearGradient(skyWash, start: CGPoint(x: cx, y: 0), end: CGPoint(x: cx, y: H * 0.64), options: [])
+                    cg.drawLinearGradient(skyWash, start: CGPoint(x: cx, y: 0), end: CGPoint(x: cx, y: H * 0.63), options: [])
                 }
             }
 
             drawFullScreenStarfield(
                 cg: cg,
                 width: W,
-                maxY: H * 0.56,
-                count: 90,
+                maxY: H * 0.59,
+                count: 118,
                 seed: 12,
                 isDark: isDark,
                 warmTint: (1.00, 0.93, 0.80),
                 coolTint: (0.88, 0.96, 0.90)
             )
 
-            // Photorealistic Full Al-Badr Moon Glowing Cleanly Between Crest Logo (<=0.32H) and Calligraphy (~0.57H)!
+            // Rule-of-Thirds Photorealistic 12th-Night Full Al-Badr Moon (43pt Clear Below Crest Logo, Balanced Off-Center!)
+            let badrPos = CGPoint(x: W * 0.29, y: H * 0.402)
             drawPhotorealisticMoonSphere(
                 cg: cg,
-                cx: cx,
-                cy: H * 0.415,
-                radius: 26.5,
+                cx: badrPos.x,
+                cy: badrPos.y,
+                radius: 25.5,
                 illumination: 1.0,
                 isDark: isDark,
                 warmTint: true
             )
 
-            // Distant soft Madinah ridge behind the valley pass
-            drawFullBleedMountainLayer(
+            // Soft warm pearl-emerald lunar horizon glow behind the valley pass
+            drawBacklitValleyHaze(
                 cg: cg,
                 width: W,
-                height: H,
-                baseY: H * 0.695,
-                relief: 14.0,
-                peakCenterX: cx,
-                peakProminence: 10.0,
-                peakWidth: W * 0.32,
-                seed: 569,
-                freq: 2.6,
-                topColor: isDark ? c(0.14, 0.24, 0.16, 0.54) : c(0.66, 0.78, 0.66, 0.68),
-                bottomColor: isDark ? c(0.06, 0.12, 0.08, 0.78) : c(0.76, 0.85, 0.75, 0.82)
+                baseY: H * 0.635,
+                riseHeight: H * 0.17,
+                centerX: W * 0.36,
+                spreadX: W * 0.65,
+                coreColor: isDark ? c(1.00, 0.92, 0.72, 0.26) : c(1.00, 0.93, 0.74, 0.46),
+                midColor: isDark ? c(0.42, 0.74, 0.52, 0.11) : c(0.86, 0.93, 0.84, 0.24)
             )
 
-            // Left & Right Framing 3D-Sculpted Valley Slopes of Thaniyyatul Wada'
-            drawFullBleedMountainLayer(
+            // Layer 1 (Distant Hazy Madinah Horizon Hills)
+            drawSmoothTelephotoRidgeLayer(
                 cg: cg,
                 width: W,
                 height: H,
-                baseY: H * 0.735,
-                relief: 22.0,
-                peakCenterX: W * 0.07,
-                peakProminence: 76.0,
-                peakWidth: W * 0.31,
-                seed: 570,
-                freq: 3.2,
-                topColor: isDark ? c(0.15, 0.27, 0.18, 0.92) : c(0.46, 0.62, 0.48, 0.89),
-                bottomColor: isDark ? c(0.04, 0.09, 0.06, 0.99) : c(0.32, 0.48, 0.35, 0.98),
-                spurLightColor: isDark ? c(1.00, 0.92, 0.70, 0.19) : c(1.00, 0.96, 0.80, 0.32),
-                lightFromRight: true,
-                rimColor: isDark ? c(1.00, 0.90, 0.66, 0.58) : c(0.96, 0.76, 0.34, 0.70)
-            )
-            drawFullBleedMountainLayer(
-                cg: cg,
-                width: W,
-                height: H,
-                baseY: H * 0.755,
-                relief: 22.0,
-                peakCenterX: W * 0.93,
-                peakProminence: 82.0,
-                peakWidth: W * 0.32,
-                seed: 571,
-                freq: 3.3,
-                topColor: isDark ? c(0.12, 0.22, 0.15, 0.96) : c(0.38, 0.54, 0.40, 0.94),
-                bottomColor: isDark ? c(0.03, 0.07, 0.045, 1.0) : c(0.26, 0.40, 0.29, 1.0),
-                spurLightColor: isDark ? c(1.00, 0.90, 0.66, 0.17) : c(1.00, 0.94, 0.78, 0.28),
-                lightFromRight: false,
-                rimColor: isDark ? c(1.00, 0.88, 0.64, 0.54) : c(0.94, 0.72, 0.32, 0.66)
+                anchors: [
+                    (-0.05, 0.634), (0.18, 0.622), (0.40, 0.638),
+                    (0.66, 0.614), (0.88, 0.606), (1.05, 0.620)
+                ],
+                microRelief: 1.2,
+                phase: 0.9,
+                topColor: isDark ? c(0.18, 0.32, 0.22, 0.76) : c(0.62, 0.76, 0.64, 0.80),
+                midColor: isDark ? c(0.11, 0.22, 0.15, 0.90) : c(0.55, 0.70, 0.57, 0.90),
+                bottomColor: isDark ? c(0.07, 0.15, 0.10, 0.96) : c(0.48, 0.64, 0.50, 0.96)
             )
 
-            // Organic Spring Morning Valley Dew-Mist Pooling Gently Through the Center Pass
-            drawOrganicValleyMist(
+            // Back-lit moonlit valley mist #1
+            drawBacklitValleyHaze(
                 cg: cg,
                 width: W,
-                centerY: H * 0.745,
-                spreadY: 44.0,
-                color: isDark ? c(1.00, 0.92, 0.74, 0.16) : c(1.00, 0.98, 0.92, 0.62),
-                seed: 577,
-                puffs: 8
+                baseY: H * 0.665,
+                riseHeight: 44.0,
+                centerX: W * 0.36,
+                spreadX: W * 0.62,
+                coreColor: isDark ? c(0.98, 0.94, 0.80, 0.20) : c(1.00, 0.98, 0.92, 0.72),
+                midColor: isDark ? c(0.56, 0.80, 0.64, 0.09) : c(0.90, 0.95, 0.88, 0.34)
+            )
+
+            // Layer 2 (Graceful Left Slope of Thaniyyatul Wada' Descending Into the Moonlit Pass)
+            drawSmoothTelephotoRidgeLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                anchors: [
+                    (-0.05, 0.612), (0.12, 0.624), (0.32, 0.666),
+                    (0.56, 0.694), (0.82, 0.702), (1.05, 0.696)
+                ],
+                microRelief: 1.5,
+                phase: 2.3,
+                topColor: isDark ? c(0.14, 0.26, 0.17, 0.95) : c(0.46, 0.62, 0.48, 0.94),
+                midColor: isDark ? c(0.08, 0.17, 0.11, 0.98) : c(0.39, 0.55, 0.41, 0.98),
+                bottomColor: isDark ? c(0.05, 0.11, 0.07, 1.00) : c(0.33, 0.48, 0.35, 1.00),
+                directionalGlowColor: isDark ? c(1.00, 0.92, 0.70, 0.20) : c(1.00, 0.95, 0.78, 0.28),
+                glowOrigin: CGPoint(x: W * 0.28, y: H * 0.62),
+                glowRadius: W * 0.40,
+                rimColor: isDark ? c(1.00, 0.93, 0.72, 0.74) : c(1.00, 0.90, 0.58, 0.84),
+                rimFocusX: 0.22,
+                rimSpanX: 0.26,
+                rimWidth: 1.15
+            )
+
+            // Back-lit moonlit valley mist #2
+            drawBacklitValleyHaze(
+                cg: cg,
+                width: W,
+                baseY: H * 0.722,
+                riseHeight: 46.0,
+                centerX: W * 0.44,
+                spreadX: W * 0.64,
+                coreColor: isDark ? c(0.96, 0.92, 0.78, 0.17) : c(1.00, 0.98, 0.93, 0.68),
+                midColor: isDark ? c(0.48, 0.74, 0.56, 0.08) : c(0.88, 0.94, 0.86, 0.30)
+            )
+
+            // Layer 3 (Sweeping Right Emerald-Cypress Slope Framing the Valley Basin)
+            drawSmoothTelephotoRidgeLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                anchors: [
+                    (-0.05, 0.748), (0.22, 0.742), (0.48, 0.716),
+                    (0.76, 0.668), (0.94, 0.652), (1.05, 0.660)
+                ],
+                microRelief: 1.4,
+                phase: 4.1,
+                topColor: isDark ? c(0.09, 0.19, 0.12, 0.97) : c(0.35, 0.51, 0.38, 0.96),
+                midColor: isDark ? c(0.05, 0.12, 0.08, 0.99) : c(0.29, 0.44, 0.32, 0.99),
+                bottomColor: isDark ? c(0.03, 0.08, 0.05, 1.00) : c(0.24, 0.38, 0.27, 1.00),
+                directionalGlowColor: isDark ? c(0.98, 0.90, 0.68, 0.16) : c(1.00, 0.94, 0.76, 0.22),
+                glowOrigin: CGPoint(x: W * 0.42, y: H * 0.68),
+                glowRadius: W * 0.42,
+                rimColor: isDark ? c(1.00, 0.90, 0.68, 0.62) : c(0.98, 0.86, 0.52, 0.74),
+                rimFocusX: 0.62,
+                rimSpanX: 0.30,
+                rimWidth: 1.05
+            )
+
+            // Tranquil Madinah Wadi / Oasis Mirror Water Basin in the Foreground (0.752H ... 1.00H) Reflecting Al-Badr!
+            let wadiY = H * 0.752
+            let wadiRect = CGRect(x: 0, y: wadiY, width: W, height: H - wadiY + 2)
+            cg.saveGState()
+            cg.clip(to: wadiRect)
+            let wadiCols: [CGColor] = isDark
+                ? [c(0.08, 0.17, 0.12, 0.96), c(0.04, 0.10, 0.07, 0.99), c(0.02, 0.05, 0.035, 1.0)]
+                : [c(0.60, 0.74, 0.63, 0.96), c(0.46, 0.62, 0.50, 0.98), c(0.34, 0.50, 0.38, 1.0)]
+            if let wg = CGGradient(colorsSpace: space, colors: wadiCols as CFArray, locations: [0.0, 0.46, 1.0]) {
+                cg.drawLinearGradient(wg, start: CGPoint(x: cx, y: wadiY), end: CGPoint(x: cx, y: H), options: [])
+            }
+
+            // Soft pearl-gold reflection column beneath the Full Al-Badr Moon
+            let wadiSpan = H - wadiY
+            if let bRef = CGGradient(
+                colorsSpace: space,
+                colors: [
+                    isDark ? c(1.00, 0.92, 0.70, 0.28) : c(1.00, 0.97, 0.86, 0.44),
+                    c(1, 1, 1, 0)
+                ] as CFArray,
+                locations: [0.0, 1.0]
+            ) {
+                cg.saveGState()
+                cg.translateBy(x: badrPos.x + 6.0, y: wadiY + wadiSpan * 0.34)
+                cg.scaleBy(x: 0.54, y: 1.25)
+                cg.drawRadialGradient(bRef, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: wadiSpan * 0.62, options: [.drawsBeforeStartLocation])
+                cg.restoreGState()
+            }
+
+            // 115 Delicate Fresnel Moonbeam Water-Ripple Shimmer Strokes Across the Calm Wadi Basin
+            for rIdx in 0..<115 {
+                let t = pow(CGFloat(rIdx) / 114.0, 1.42)
+                let ry = wadiY + 2.0 + t * (wadiSpan * 0.86)
+                let jitter = (hash01(rIdx * 41 + 9) - 0.5) * (18.0 + t * 56.0)
+                let rx = badrPos.x + 6.0 + t * 12.0 + jitter
+                let halfW = (3.6 + hash01(rIdx * 17 + 5) * 14.5) * (0.45 + t * 1.02)
+                let distAxis = abs(jitter) / max(1.0, 12.0 + t * 34.0)
+                let alpha = max(0.0, (0.66 - distAxis * 0.45) * (1.0 - t * 0.52))
+                guard alpha > 0.035 else { continue }
+                cg.setStrokeColor(
+                    isDark
+                        ? c(1.00, 0.93, 0.72, alpha)
+                        : c(1.00, 0.98, 0.90, alpha * 0.95)
+                )
+                cg.setLineWidth(0.55 + t * 0.92)
+                cg.setLineCap(.round)
+                cg.move(to: CGPoint(x: rx - halfW, y: ry))
+                cg.addLine(to: CGPoint(x: rx + halfW, y: ry))
+                cg.strokePath()
+            }
+            cg.restoreGState()
+
+            // Velvet Foreground Right-Bank Shoreline Framing the Calm Wadi Pool Behind the Liquid Glass Slider
+            drawSmoothTelephotoRidgeLayer(
+                cg: cg,
+                width: W,
+                height: H,
+                anchors: [
+                    (-0.05, 0.945), (0.34, 0.932), (0.64, 0.884),
+                    (0.88, 0.842), (1.05, 0.832)
+                ],
+                microRelief: 0.8,
+                phase: 5.8,
+                topColor: isDark ? c(0.03, 0.075, 0.048, 0.98) : c(0.22, 0.36, 0.25, 0.97),
+                midColor: isDark ? c(0.02, 0.05, 0.032, 1.00) : c(0.18, 0.30, 0.21, 1.00),
+                bottomColor: isDark ? c(0.012, 0.032, 0.020, 1.00) : c(0.15, 0.26, 0.18, 1.00)
             )
 
         case .israMiraj:
@@ -2564,16 +2935,16 @@ struct QuranSpecialStartCenterpieceView: View {
                 )
 
             case .nuzululQuran:
-                // Master Thuluth نزول القرآن Floating Cleanly Above the Summit of Jabal an-Noor
+                // Master Thuluth نزول القرآن Balanced Gracefully to the Right of the 17th-Night Gibbous Moon Above Jabal an-Noor
                 QuranSpecialArtGeometry.drawAtmosphericCalligraphy(
                     cg: cg,
                     occasion: .nuzululQuran,
-                    cx: cx,
-                    cy: 108.0,
+                    cx: cx + 10.0,
+                    cy: 132.0,
                     maxWidth: 166.0,
                     maxHeight: 40.0,
                     isDark: isDark,
-                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.02, 0.08, 0.16, 0.85) : QuranSpecialArtGeometry.c(1.0, 0.98, 0.93, 0.94),
+                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.02, 0.08, 0.16, 0.86) : QuranSpecialArtGeometry.c(0.96, 0.98, 1.0, 0.92),
                     topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.98, 0.88) : QuranSpecialArtGeometry.c(0.06, 0.22, 0.38),
                     midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.77, 0.36) : QuranSpecialArtGeometry.c(0.64, 0.42, 0.08),
                     botColor: isDark ? QuranSpecialArtGeometry.c(0.84, 0.94, 1.00) : QuranSpecialArtGeometry.c(0.08, 0.27, 0.45)
@@ -2664,14 +3035,14 @@ struct QuranSpecialStartCenterpieceView: View {
                     cg: cg,
                     occasion: .eidAlAdha,
                     cx: cx,
-                    cy: 126.0,
+                    cy: 128.0,
                     maxWidth: 204.0,
                     maxHeight: 35.0,
                     isDark: isDark,
-                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.05, 0.04, 0.04, 0.84) : QuranSpecialArtGeometry.c(1.0, 0.98, 0.94, 0.95),
-                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.98, 0.88) : QuranSpecialArtGeometry.c(0.12, 0.12, 0.13),
-                    midColor: isDark ? QuranSpecialArtGeometry.c(0.95, 0.77, 0.34) : QuranSpecialArtGeometry.c(0.66, 0.44, 0.08),
-                    botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.91, 0.68) : QuranSpecialArtGeometry.c(0.16, 0.15, 0.14)
+                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.10, 0.06, 0.03, 0.84) : QuranSpecialArtGeometry.c(1.0, 0.98, 0.92, 0.95),
+                    topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.98, 0.88) : QuranSpecialArtGeometry.c(0.32, 0.19, 0.06),
+                    midColor: isDark ? QuranSpecialArtGeometry.c(0.96, 0.77, 0.34) : QuranSpecialArtGeometry.c(0.68, 0.44, 0.08),
+                    botColor: isDark ? QuranSpecialArtGeometry.c(0.99, 0.90, 0.66) : QuranSpecialArtGeometry.c(0.38, 0.23, 0.08)
                 )
 
             case .islamicNewYear:
@@ -2708,12 +3079,12 @@ struct QuranSpecialStartCenterpieceView: View {
                 QuranSpecialArtGeometry.drawAtmosphericCalligraphy(
                     cg: cg,
                     occasion: .mawlidNabi,
-                    cx: cx,
-                    cy: 188.0,
+                    cx: cx + 10.0,
+                    cy: 142.0,
                     maxWidth: 182.0,
                     maxHeight: 38.0,
                     isDark: isDark,
-                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.03, 0.07, 0.04, 0.86) : QuranSpecialArtGeometry.c(0.99, 0.99, 0.96, 0.95),
+                    shadowGlowColor: isDark ? QuranSpecialArtGeometry.c(0.03, 0.07, 0.04, 0.86) : QuranSpecialArtGeometry.c(0.96, 0.99, 0.95, 0.92),
                     topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.98, 0.91) : QuranSpecialArtGeometry.c(0.13, 0.28, 0.17),
                     midColor: isDark ? QuranSpecialArtGeometry.c(0.94, 0.76, 0.48) : QuranSpecialArtGeometry.c(0.66, 0.38, 0.18),
                     botColor: isDark ? QuranSpecialArtGeometry.c(0.92, 0.96, 0.88) : QuranSpecialArtGeometry.c(0.17, 0.33, 0.20)

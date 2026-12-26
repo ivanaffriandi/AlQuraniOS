@@ -1494,6 +1494,7 @@ private struct FullscreenPhotoItem: Identifiable {
 private enum JournalNavRoute: Hashable {
     case editor(NoteEditorRoute)
     case highlights
+    case moodTracker
     case lockedVault
     case sharedRoute(HomeRoute)
 }
@@ -1757,6 +1758,24 @@ struct BookmarksView: View {
                     .toolbar(.hidden, for: .tabBar)
                     .quranEnableNativeSwipeBack()
 
+                case .moodTracker:
+                    JournalMoodTrackerSubpageView(
+                        onBack: {
+                            if !notesNavPath.isEmpty {
+                                notesNavPath.removeLast()
+                            }
+                        },
+                        onOpenNote: { targetNote in
+                            store.isEditingJournalNote = true
+                            notesNavPath.append(.editor(NoteEditorRoute(note: targetNote)))
+                        }
+                    )
+                    .environmentObject(repository)
+                    .environmentObject(store)
+                    .toolbar(.hidden, for: .navigationBar)
+                    .toolbar(.hidden, for: .tabBar)
+                    .quranEnableNativeSwipeBack()
+
                 case .lockedVault:
                     LockedJournalVaultSubpageView(
                         onBack: {
@@ -1861,6 +1880,7 @@ struct BookmarksView: View {
                 }
             }
             store.isInsideHighlightsSubpage = notesNavPath.contains(.highlights)
+            store.isInsideMoodTrackerSubpage = notesNavPath.contains(.moodTracker)
             store.isInsideLockedVaultSubpage = notesNavPath.contains(.lockedVault)
             store.isInsideJournalSharedSubpage = notesNavPath.contains {
                 if case .sharedRoute = $0 { return true }
@@ -1881,6 +1901,7 @@ struct BookmarksView: View {
                 return false
             }
             let inHighlights = newPath.contains(.highlights)
+            let inMoodTracker = newPath.contains(.moodTracker)
             let inVault = newPath.contains(.lockedVault)
             let inShared = newPath.contains {
                 if case .sharedRoute = $0 { return true }
@@ -1889,7 +1910,7 @@ struct BookmarksView: View {
             if !inVault && !editing {
                 vault.lockSession()
             }
-            if editing || inHighlights || inVault || inShared {
+            if editing || inHighlights || inMoodTracker || inVault || inShared {
                 scrollHideTask?.cancel()
                 isScrollingJournal = false
             }
@@ -1898,6 +1919,7 @@ struct BookmarksView: View {
             }
             if store.isEditingJournalNote != editing { store.isEditingJournalNote = editing }
             if store.isInsideHighlightsSubpage != inHighlights { store.isInsideHighlightsSubpage = inHighlights }
+            if store.isInsideMoodTrackerSubpage != inMoodTracker { store.isInsideMoodTrackerSubpage = inMoodTracker }
             if store.isInsideLockedVaultSubpage != inVault { store.isInsideLockedVaultSubpage = inVault }
             if store.isInsideJournalSharedSubpage != inShared { store.isInsideJournalSharedSubpage = inShared }
             if !oldPath.isEmpty && newPath.isEmpty {
@@ -2242,7 +2264,8 @@ struct BookmarksView: View {
                         tokens: t,
                         lang: lang,
                         isDark: isDarkResolved,
-                        liveValenceScrub: $liveMoodValenceScrub
+                        liveValenceScrub: $liveMoodValenceScrub,
+                        onOpenMoodTracker: { openMoodTrackerPage() }
                     )
 
                     VStack(spacing: 12) {
@@ -2283,7 +2306,8 @@ struct BookmarksView: View {
                         tokens: t,
                         lang: lang,
                         isDark: isDarkResolved,
-                        liveValenceScrub: $liveMoodValenceScrub
+                        liveValenceScrub: $liveMoodValenceScrub,
+                        onOpenMoodTracker: { openMoodTrackerPage() }
                     )
                     .padding(.top, pinned.isEmpty ? 0 : 2)
                 }
@@ -2303,6 +2327,15 @@ struct BookmarksView: View {
             withAnimation(.spring(response: 0.44, dampingFraction: 0.76)) {
                 isScrollingJournal = false
             }
+        }
+    }
+
+    private func openMoodTrackerPage() {
+        isSearchFocused = false
+        showSearchBar = false
+        store.isInsideMoodTrackerSubpage = true
+        if !notesNavPath.contains(.moodTracker) {
+            notesNavPath.append(.moodTracker)
         }
     }
 
@@ -9124,12 +9157,50 @@ private enum ContinuousMoodSpectrum {
     }
 }
 
+/// Minimalist native monoline smooth mood-wave icon with a luminous equilibrium node dot.
+private struct MoodTrackerWaveIcon: View {
+    var size: CGFloat = 16
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, canvasSize in
+            let w = canvasSize.width
+            let h = canvasSize.height
+            var wave = Path()
+            wave.move(to: CGPoint(x: w * 0.08, y: h * 0.62))
+            wave.addCurve(
+                to: CGPoint(x: w * 0.52, y: h * 0.44),
+                control1: CGPoint(x: w * 0.24, y: h * 0.20),
+                control2: CGPoint(x: w * 0.38, y: h * 0.78)
+            )
+            wave.addQuadCurve(
+                to: CGPoint(x: w * 0.92, y: h * 0.26),
+                control: CGPoint(x: w * 0.72, y: h * 0.14)
+            )
+            ctx.stroke(
+                wave,
+                with: .foreground,
+                style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round, lineJoin: .round)
+            )
+            let dotR = max(1.5, strokeWidth * 1.05)
+            let dotCenter = CGPoint(x: w * 0.90, y: h * 0.27)
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: dotCenter.x - dotR, y: dotCenter.y - dotR, width: dotR * 2, height: dotR * 2)),
+                with: .foreground
+            )
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+    }
+}
+
 private struct DailyMoodLiquidGlassBar: View {
     @EnvironmentObject private var store: QuranStore
     let tokens: QuranThemeTokens
     let lang: AppLanguage
     let isDark: Bool
     @Binding var liveValenceScrub: Double?
+    var onOpenMoodTracker: () -> Void = {}
 
     @Namespace private var moodLiquidNamespace
 
@@ -9141,15 +9212,17 @@ private struct DailyMoodLiquidGlassBar: View {
     @State private var lastHapticMicroBucket: Int? = nil
     @State private var lastHapticStageIndex: Int? = nil
 
-    // Right-Side Mood-Aware Calming Muhasabah Dzikir Pillbar State (5 Rhythmic Kenyal Taps Before Writing)
-    @State private var isDhikrExpanded: Bool = false
-    @State private var dhikrTapCount: Int = 0
-    @State private var dhikrCapsulePulse: CGFloat = 0
-    @State private var activePoppedDotIndex: Int? = nil
-    @State private var isCompletingDhikr: Bool = false
-    @State private var completedDhikrTodayOnce: Bool = false
-
-    private let targetDhikrTaps: Int = 5
+    // Right-Side Kenyal Slide-to-Open Mood Tracker Pillbar State
+    @State private var isTrackerSlideExpanded: Bool = false
+    @State private var trackerSlideDragX: CGFloat = 0
+    @State private var isDraggingTrackerSlide: Bool = false
+    @State private var didUnlockTrackerSlide: Bool = false
+    @State private var trackerVelocityStretch: CGFloat = 0
+    @State private var trackerEdgeRubberOffset: CGFloat = 0
+    @State private var trackerCompletionBounce: CGFloat = 0
+    @State private var trackerLastHapticNotch: Int = 0
+    @State private var trackerShimmerPhase: CGFloat = -0.85
+    @State private var trackerIdleCollapseTask: Task<Void, Never>? = nil
 
     private var kenyalGrabSpring: Animation {
         .interpolatingSpring(mass: 0.34, stiffness: 325, damping: 10.2)
@@ -9157,50 +9230,6 @@ private struct DailyMoodLiquidGlassBar: View {
 
     private var kenyalMoodSpring: Animation {
         .interpolatingSpring(mass: 0.36, stiffness: 292, damping: 10.8)
-    }
-
-    private var kenyalDotPopSpring: Animation {
-        .interpolatingSpring(mass: 0.28, stiffness: 360, damping: 9.2)
-    }
-
-    private struct CalmingDhikrPhrase {
-        let arabic: String
-        let transliteration: String
-    }
-
-    /// Selects a concise, authentic heart-calming Sunnah Dhikr tailored continuously to the user's current mood slider position.
-    private static func calmingDhikr(for valence: Double) -> CalmingDhikrPhrase {
-        if valence < -0.58 {
-            return CalmingDhikrPhrase(
-                arabic: "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ",
-                transliteration: "Lā ḥaula wa lā quwwata"
-            )
-        } else if valence < -0.24 {
-            return CalmingDhikrPhrase(
-                arabic: "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ",
-                transliteration: "Ḥasbunallāhu wa ni‘mal wakīl"
-            )
-        } else if valence < -0.05 {
-            return CalmingDhikrPhrase(
-                arabic: "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ",
-                transliteration: "Astaghfirullāh"
-            )
-        } else if valence <= 0.16 {
-            return CalmingDhikrPhrase(
-                arabic: "الْحَمْدُ لِلَّهِ عَلَىٰ كُلِّ حَالٍ",
-                transliteration: "Alḥamdulillāh ‘alā kulli ḥāl"
-            )
-        } else if valence < 0.62 {
-            return CalmingDhikrPhrase(
-                arabic: "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ",
-                transliteration: "Alḥamdulillāh"
-            )
-        } else {
-            return CalmingDhikrPhrase(
-                arabic: "مَا شَاءَ اللَّهُ ٠ الْحَمْدُ لِلَّهِ",
-                transliteration: "MāsyāAllāh · Alḥamdulillāh"
-            )
-        }
     }
 
     /// 9-stage continuous atmospheric mood progression across `-1.0 ... +1.0` so the thumb icon transforms smoothly while sliding and settles on the final mood icon.
@@ -9231,6 +9260,19 @@ private struct DailyMoodLiquidGlassBar: View {
         }
     }
 
+    private static func slideToMoodTrackerPrompt(for lang: AppLanguage) -> String {
+        L.m(
+            lang,
+            en: "Slide to Mood Tracker",
+            id: "Geser ke Mood Tracker",
+            nl: "Schuif naar Stemmingen",
+            fr: "Glisser vers Humeurs",
+            de: "Zu Stimmung schieben",
+            zh: "滑动打开心情追踪",
+            ja: "スライドして気分履歴へ"
+        )
+    }
+
     var body: some View {
         let today = Date()
         let persistedValence = store.dailyMoodValence(for: today)
@@ -9239,8 +9281,7 @@ private struct DailyMoodLiquidGlassBar: View {
         let isNeutral = abs(activeValence) < 0.09
         let moodStage = Self.moodStageIndex(for: activeValence)
         let moodSymbol = Self.moodSymbolName(for: moodStage)
-        let dhikrPhrase = Self.calmingDhikr(for: activeValence)
-        let dhikrTint: Color? = spectrum.intensity > 0.04
+        let trackerTint: Color? = spectrum.intensity > 0.04
             ? spectrum.mid.opacity((isDark ? 0.30 : 0.20) * spectrum.intensity)
             : nil
         let barH: CGFloat = 40
@@ -9248,9 +9289,9 @@ private struct DailyMoodLiquidGlassBar: View {
         HStack(spacing: 12) {
             // 1. LEFT ZONE: Continuous Native Liquid Glass Mood Slider Pillbar (Strictly Bounded Trailing Edge — Zero Overlap With Right Orb!)
             Group {
-                if isDhikrExpanded {
+                if isTrackerSlideExpanded {
                     Button {
-                        collapseDhikrBar()
+                        collapseTrackerSlideBar()
                     } label: {
                         ZStack {
                             Circle()
@@ -9469,7 +9510,6 @@ private struct DailyMoodLiquidGlassBar: View {
                                         return 0
                                     }()
 
-                                    // 120Hz zero-latency direct finger lock during active scrub
                                     var tx = Transaction()
                                     tx.disablesAnimations = true
                                     withTransaction(tx) {
@@ -9547,196 +9587,1596 @@ private struct DailyMoodLiquidGlassBar: View {
                 }
             }
 
-            // 2. RIGHT ZONE: Mood-Aware Calming Muhasabah Dzikir Pillbar (40×40 Beads Orb <-> Kenyal 5-Dot Heart-Calming Dhikr Capsule!)
-            let activeDotTint: Color = isNeutral ? tokens.accent : spectrum.accent
+            // 2. RIGHT ZONE: Mood Tracker Circular Orb <-> Extra-Kenyal Slide-to-Open Mood Tracker Pillbar!
+            let activeAccent: Color = isNeutral ? tokens.accent : spectrum.accent
 
-            ZStack {
-                // Expanded 5-Tap Calming Dhikr Interior (Tap Anywhere on Capsule to Fill Dots Kenyally with Gentle Haptics!)
-                HStack(spacing: 8) {
-                    QuranAdhkarBeadsIcon(size: 15, strokeWidth: 1.72)
-                        .foregroundStyle(activeDotTint)
+            Group {
+                if isTrackerSlideExpanded {
+                    GeometryReader { slideGeo in
+                        let trackW = max(120, slideGeo.size.width)
+                        let inset: CGFloat = 4
+                        let thumbSize: CGFloat = 32
+                        let maxTravel = max(1, trackW - thumbSize - inset * 2)
+                        let clampedX = didUnlockTrackerSlide ? maxTravel : min(maxTravel, max(0, trackerSlideDragX))
+                        let progress = min(1.0, max(0.0, clampedX / maxTravel))
+                        let promptText = Self.slideToMoodTrackerPrompt(for: lang)
 
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(dhikrPhrase.arabic)
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(tokens.primaryInk)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.80)
+                        // Subtle non-overlapping kenyal capsule rubber-band feel (never crosses into the 12pt gap on the left!)
+                        let leftRubber = max(0, -trackerEdgeRubberOffset)
+                        let rightRubber = max(0, trackerEdgeRubberOffset)
+                        let leadX: CGFloat = leftRubber > 0 ? min(1.5, -leftRubber * 0.20) : (rightRubber * 0.35)
+                        let capsuleW = max(108, trackW - abs(leadX) + rightRubber * 0.45)
+                        let verticalScale: CGFloat = 1.0
+                            + (isDraggingTrackerSlide ? 0.040 : 0.0)
+                            - trackerVelocityStretch * 0.11
+                            + trackerCompletionBounce * 0.045
 
-                        Text(dhikrPhrase.transliteration)
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundStyle(tokens.secondaryInk)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.80)
-                    }
-                    .id(dhikrPhrase.transliteration)
-                    .transition(.blurReplace)
+                        ZStack(alignment: .leading) {
+                            // Native iOS 26/27 Liquid Glass Slide Capsule Shell
+                            Capsule(style: .continuous)
+                                .fill(Color.clear)
+                                .modifier(MoodChipLiquidGlassModifier(prominentTint: trackerTint))
+                                .matchedGeometryEffect(id: "mood-tracker-right-shell", in: moodLiquidNamespace)
 
-                    Spacer(minLength: 4)
+                            // Viscous Liquid Progress Ribbon Following Thumb
+                            if clampedX > 2 {
+                                Capsule(style: .continuous)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [
+                                                activeAccent.opacity(isDark ? 0.14 : 0.10),
+                                                activeAccent.opacity(isDark ? 0.34 : 0.24)
+                                            ],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
+                                    .frame(width: min(capsuleW - inset * 2, thumbSize + clampedX), height: thumbSize)
+                                    .offset(x: inset)
+                                    .allowsHitTesting(false)
+                            }
 
-                    // 5 Kenyal Luminous Muhasabah Beads / Dots
-                    HStack(spacing: 6) {
-                        ForEach(0..<targetDhikrTaps, id: \.self) { dotIdx in
-                            let filled = dotIdx < dhikrTapCount
-                            let isPopping = (activePoppedDotIndex == dotIdx)
-                            let dotColor: Color = filled ? activeDotTint : tokens.strongHairline
+                            // Centered Shimmer Prompt + Subtle Destination Chevron
+                            HStack(spacing: 5) {
+                                Text(promptText)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .tracking(-0.1)
+                                    .foregroundStyle(tokens.primaryInk.opacity(isDark ? 0.86 : 0.78))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.84)
+                                    .overlay {
+                                        GeometryReader { lGeo in
+                                            let lw = max(48, lGeo.size.width)
+                                            LinearGradient(
+                                                stops: [
+                                                    .init(color: .clear, location: 0.0),
+                                                    .init(color: isDark ? Color.white.opacity(0.92) : tokens.primaryInk, location: 0.50),
+                                                    .init(color: .clear, location: 1.0)
+                                                ],
+                                                startPoint: .leading,
+                                                endPoint: .trailing
+                                            )
+                                            .frame(width: lw * 0.52)
+                                            .offset(x: trackerShimmerPhase * lw)
+                                        }
+                                        .mask {
+                                            Text(promptText)
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .tracking(-0.1)
+                                                .lineLimit(1)
+                                                .minimumScaleFactor(0.84)
+                                        }
+                                    }
 
-                            Circle()
-                                .fill(filled ? dotColor : Color.clear)
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(dotColor, lineWidth: filled ? 0 : 1.3)
-                                )
-                                .shadow(
-                                    color: filled ? activeDotTint.opacity(isDark ? 0.45 : 0.28) : .clear,
-                                    radius: isPopping ? 5 : 2.5,
-                                    x: 0,
-                                    y: 0
-                                )
-                                .frame(width: 8.5, height: 8.5)
-                                .scaleEffect(isPopping ? 1.38 : (isCompletingDhikr ? 1.15 : 1.0))
-                                .animation(kenyalDotPopSpring, value: filled)
-                                .animation(kenyalDotPopSpring, value: isPopping)
-                                .animation(kenyalDotPopSpring, value: isCompletingDhikr)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(activeAccent.opacity(0.82))
+                            }
+                            .padding(.leading, thumbSize + 10)
+                            .padding(.trailing, 14)
+                            .frame(maxWidth: .infinity)
+                            .opacity(max(0, 1.0 - progress * 1.65))
+                            .allowsHitTesting(false)
+
+                            // Extra-Kenyal 32×32 Draggable Satin + Liquid Droplet Knob
+                            ZStack {
+                                Circle()
+                                    .fill(isDark ? Color.white.opacity(0.96) : Color.white)
+                                    .overlay(
+                                        Circle()
+                                            .fill(isNeutral ? Color.clear : spectrum.glow.opacity(isDark ? 0.16 : 0.13))
+                                    )
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(
+                                                isDark ? Color.white.opacity(0.46) : Color.black.opacity(0.08),
+                                                lineWidth: 0.75
+                                            )
+                                    )
+                                    .shadow(
+                                        color: (isNeutral ? Color.black : spectrum.mid).opacity(isDark ? 0.34 : 0.18),
+                                        radius: isDraggingTrackerSlide ? 8 : 4,
+                                        x: 0,
+                                        y: 2
+                                    )
+
+                                Image(systemName: "arrow.right")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(
+                                        isNeutral
+                                            ? (isDark ? Color(white: 0.14) : tokens.primaryInk)
+                                            : (isDark ? spectrum.mid : spectrum.accent)
+                                    )
+                                    .offset(x: progress * 1.2)
+                            }
+                            .frame(width: thumbSize, height: thumbSize)
+                            .scaleEffect(
+                                x: (isDraggingTrackerSlide ? (1.15 + trackerVelocityStretch) : 1.0) - trackerCompletionBounce * 0.085,
+                                y: (isDraggingTrackerSlide ? (0.90 - trackerVelocityStretch * 0.36) : 1.0) + trackerCompletionBounce * 0.095
+                            )
+                            .animation(kenyalGrabSpring, value: isDraggingTrackerSlide)
+                            .animation(kenyalMoodSpring, value: trackerCompletionBounce)
+                            .offset(x: inset + clampedX)
+                            .allowsHitTesting(false)
                         }
-                    }
+                        .frame(width: capsuleW, height: barH)
+                        .scaleEffect(x: 1.0, y: verticalScale, anchor: .center)
+                        .offset(x: max(0, leadX))
+                        .animation(kenyalGrabSpring, value: isDraggingTrackerSlide)
+                        .animation(kenyalMoodSpring, value: trackerCompletionBounce)
+                        .frame(width: trackW, height: barH, alignment: .leading)
+                        .contentShape(Capsule(style: .continuous))
+                        .gesture(
+                            DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                                .onChanged { value in
+                                    guard !didUnlockTrackerSlide else { return }
+                                    cancelTrackerIdleTimer()
 
+                                    if !isDraggingTrackerSlide {
+                                        isDraggingTrackerSlide = true
+                                        QuranHaptics.prepareSlider()
+                                        QuranHaptics.slideTrackTick(progress: 0.14)
+                                    }
+
+                                    let rawTx = value.location.x - inset - thumbSize * 0.5
+                                    let clamped = min(maxTravel, max(0, rawTx))
+                                    let speed = abs(value.velocity.width)
+                                    let stretch = min(0.18, CGFloat(tanh(Double(speed) / 1180.0)) * 0.18)
+                                    let rubber: CGFloat = {
+                                        if rawTx < 0 {
+                                            return -min(5.5, log1p(abs(rawTx) * 0.36) * 2.1)
+                                        } else if rawTx > maxTravel {
+                                            return min(6.0, log1p((rawTx - maxTravel) * 0.36) * 2.2)
+                                        }
+                                        return 0
+                                    }()
+
+                                    var tx = Transaction()
+                                    tx.disablesAnimations = true
+                                    withTransaction(tx) {
+                                        trackerSlideDragX = clamped
+                                        trackerVelocityStretch = stretch
+                                        trackerEdgeRubberOffset = rubber
+                                    }
+
+                                    let pct = clamped / maxTravel
+                                    let notch = min(10, max(0, Int((pct * 10.0).rounded())))
+                                    if notch != trackerLastHapticNotch {
+                                        trackerLastHapticNotch = notch
+                                        if notch > 0 {
+                                            QuranHaptics.slideTrackTick(progress: pct)
+                                        }
+                                    }
+
+                                    if pct >= 0.90 {
+                                        completeTrackerSlideUnlock(maxTravel: maxTravel)
+                                    }
+                                }
+                                .onEnded { value in
+                                    guard !didUnlockTrackerSlide else { return }
+                                    let travel = hypot(value.translation.width, value.translation.height)
+                                    let startOnKnob = value.startLocation.x <= (inset + thumbSize + 10)
+                                    let currentPct = trackerSlideDragX / maxTravel
+                                    let projectedPct = (trackerSlideDragX + (value.predictedEndTranslation.width - value.translation.width)) / maxTravel
+
+                                    if travel < 4.5 && startOnKnob {
+                                        // Gentle tap on the knob folds the pillbar back cleanly into the circular orb
+                                        isDraggingTrackerSlide = false
+                                        collapseTrackerSlideBar()
+                                    } else if currentPct >= 0.75 || (currentPct >= 0.48 && projectedPct >= 0.90) {
+                                        completeTrackerSlideUnlock(maxTravel: maxTravel)
+                                    } else {
+                                        trackerLastHapticNotch = 0
+                                        QuranHaptics.soft()
+                                        withAnimation(kenyalMoodSpring) {
+                                            isDraggingTrackerSlide = false
+                                            trackerSlideDragX = 0
+                                            trackerVelocityStretch = 0
+                                            trackerEdgeRubberOffset = 0
+                                            trackerCompletionBounce = 0.7
+                                        }
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
+                                            withAnimation(kenyalMoodSpring) {
+                                                trackerCompletionBounce = 0
+                                            }
+                                        }
+                                        scheduleTrackerIdleCollapse(after: 4.0)
+                                    }
+                                }
+                        )
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: barH)
+                } else {
                     Button {
-                        collapseDhikrBar()
+                        openTrackerSlideBar()
                     } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(tokens.secondaryInk)
-                            .frame(width: 24, height: 24)
-                            .background(tokens.insetSurface.opacity(0.75), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.leading, 12)
-                .padding(.trailing, 8)
-                .opacity(isDhikrExpanded ? 1.0 : 0.0)
-                .scaleEffect(isDhikrExpanded ? 1.0 : 0.72, anchor: .trailing)
-                .blur(radius: isDhikrExpanded ? 0.0 : 4.0)
-                .allowsHitTesting(isDhikrExpanded)
-
-                // Collapsed 40×40 Circular Tasbih / Muhasabah Icon Centered Inside the Exact Same Native Liquid Glass Shell
-                Button {
-                    openDhikrBar()
-                } label: {
-                    ZStack(alignment: .topTrailing) {
-                        QuranAdhkarBeadsIcon(size: 16, strokeWidth: 1.75)
-                            .foregroundStyle(isNeutral ? tokens.primaryInk : spectrum.accent)
-                            .scaleEffect(isDhikrExpanded ? 0.5 : 1.0)
-                            .frame(width: barH, height: barH)
-
-                        if completedDhikrTodayOnce && !isDhikrExpanded {
+                        ZStack {
                             Circle()
-                                .fill(activeDotTint)
-                                .frame(width: 5, height: 5)
-                                .offset(x: -9, y: 9)
-                                .transition(.scale.combined(with: .opacity))
+                                .fill(Color.clear)
+                                .frame(width: barH, height: barH)
+                                .modifier(MoodChipLiquidGlassModifier(prominentTint: trackerTint))
+                                .matchedGeometryEffect(id: "mood-tracker-right-shell", in: moodLiquidNamespace)
+
+                            MoodTrackerWaveIcon(size: 16, strokeWidth: 1.75)
+                                .foregroundStyle(isNeutral ? tokens.primaryInk.opacity(0.84) : spectrum.accent)
                         }
+                        .frame(width: barH, height: barH)
+                        .contentShape(Circle())
                     }
-                    .contentShape(Circle())
-                }
-                .quranLiquidPress(intensity: 1.18)
-                .opacity(isDhikrExpanded ? 0.0 : 1.0)
-                .blur(radius: isDhikrExpanded ? 4.0 : 0.0)
-                .allowsHitTesting(!isDhikrExpanded)
-                .accessibilityLabel(
-                    L.m(
-                        lang,
-                        en: "Calming Dhikr Before Writing",
-                        id: "Dzikir Penenang Sebelum Menulis",
-                        nl: "Kalmerende Dhikr",
-                        fr: "Dhikr apaisant",
-                        de: "Beruhigender Dhikr",
-                        zh: "静心赞念",
-                        ja: "心を鎮めるズィクル"
+                    .quranLiquidPress(intensity: 1.18)
+                    .accessibilityLabel(
+                        L.m(
+                            lang,
+                            en: "Mood Tracker",
+                            id: "Mood Tracker",
+                            nl: "Stemmingen",
+                            fr: "Suivi d’humeur",
+                            de: "Stimmungsverlauf",
+                            zh: "心情追踪",
+                            ja: "気分トラッカー"
+                        )
                     )
-                )
-            }
-            .frame(width: isDhikrExpanded ? nil : barH, height: barH)
-            .frame(maxWidth: isDhikrExpanded ? .infinity : nil)
-            .scaleEffect(
-                x: 1.0 + dhikrCapsulePulse * 0.020,
-                y: 1.0 - dhikrCapsulePulse * 0.036,
-                anchor: .center
-            )
-            .animation(kenyalDotPopSpring, value: dhikrCapsulePulse)
-            .clipShape(Capsule(style: .continuous))
-            .contentShape(Capsule(style: .continuous))
-            .modifier(MoodChipLiquidGlassModifier(prominentTint: isDhikrExpanded ? dhikrTint : nil))
-            .onTapGesture {
-                if isDhikrExpanded {
-                    handleDhikrCapsuleTap()
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(kenyalMoodSpring, value: isDhikrExpanded)
-    }
-
-    private func openDhikrBar() {
-        QuranHaptics.selection()
-        dhikrTapCount = 0
-        activePoppedDotIndex = nil
-        isCompletingDhikr = false
-        dhikrCapsulePulse = 0
-        withAnimation(kenyalMoodSpring) {
-            isDhikrExpanded = true
+        .animation(kenyalMoodSpring, value: isTrackerSlideExpanded)
+        .onDisappear {
+            cancelTrackerIdleTimer()
         }
     }
 
-    private func collapseDhikrBar() {
+    private func cancelTrackerIdleTimer() {
+        trackerIdleCollapseTask?.cancel()
+        trackerIdleCollapseTask = nil
+    }
+
+    private func scheduleTrackerIdleCollapse(after seconds: Double = 4.2) {
+        cancelTrackerIdleTimer()
+        trackerIdleCollapseTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled, isTrackerSlideExpanded, !isDraggingTrackerSlide, !didUnlockTrackerSlide else { return }
+            withAnimation(kenyalMoodSpring) {
+                isTrackerSlideExpanded = false
+                trackerSlideDragX = 0
+                trackerVelocityStretch = 0
+                trackerEdgeRubberOffset = 0
+            }
+        }
+    }
+
+    private func openTrackerSlideBar() {
+        QuranHaptics.prepareSlider()
+        QuranHaptics.selection()
+        didUnlockTrackerSlide = false
+        isDraggingTrackerSlide = false
+        trackerSlideDragX = 0
+        trackerVelocityStretch = 0
+        trackerEdgeRubberOffset = 0
+        trackerCompletionBounce = 0
+        trackerLastHapticNotch = 0
+        trackerShimmerPhase = -0.85
+
+        withAnimation(kenyalMoodSpring) {
+            isTrackerSlideExpanded = true
+        }
+        withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) {
+            trackerShimmerPhase = 1.35
+        }
+        scheduleTrackerIdleCollapse(after: 4.5)
+    }
+
+    private func collapseTrackerSlideBar() {
+        cancelTrackerIdleTimer()
         QuranHaptics.light()
         withAnimation(kenyalMoodSpring) {
-            isDhikrExpanded = false
-            dhikrTapCount = 0
-            activePoppedDotIndex = nil
-            isCompletingDhikr = false
-            dhikrCapsulePulse = 0
+            isTrackerSlideExpanded = false
+            isDraggingTrackerSlide = false
+            didUnlockTrackerSlide = false
+            trackerSlideDragX = 0
+            trackerVelocityStretch = 0
+            trackerEdgeRubberOffset = 0
+            trackerCompletionBounce = 0
         }
     }
 
-    private func handleDhikrCapsuleTap() {
-        guard isDhikrExpanded, !isCompletingDhikr, dhikrTapCount < targetDhikrTaps else { return }
-        let filledIdx = dhikrTapCount
-        let nextCount = dhikrTapCount + 1
+    private func completeTrackerSlideUnlock(maxTravel: CGFloat) {
+        guard !didUnlockTrackerSlide else { return }
+        cancelTrackerIdleTimer()
+        didUnlockTrackerSlide = true
+        QuranHaptics.slideUnlockSuccess()
 
-        withAnimation(kenyalDotPopSpring) {
-            dhikrTapCount = nextCount
-            activePoppedDotIndex = filledIdx
-            dhikrCapsulePulse = 1.0
+        withAnimation(kenyalGrabSpring) {
+            isDraggingTrackerSlide = false
+            trackerSlideDragX = maxTravel
+            trackerVelocityStretch = 0
+            trackerEdgeRubberOffset = 0
+            trackerCompletionBounce = 1.0
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            withAnimation(kenyalDotPopSpring) {
-                dhikrCapsulePulse = 0.0
-                if activePoppedDotIndex == filledIdx {
-                    activePoppedDotIndex = nil
-                }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            onOpenMoodTracker()
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                isTrackerSlideExpanded = false
+                didUnlockTrackerSlide = false
+                trackerSlideDragX = 0
+                trackerCompletionBounce = 0
             }
         }
+    }
+}
 
-        if nextCount >= targetDhikrTaps {
-            isCompletingDhikr = true
-            completedDhikrTodayOnce = true
-            QuranHaptics.success()
-            store.recordHabitActivity()
+// MARK: - Native Minimalist Interactive Mood Tracker Subpage (Apple Health State-of-Mind Valence Chart + Monthly Calendar + Kenyal Day Slider)
 
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.44) {
-                withAnimation(kenyalMoodSpring) {
-                    isDhikrExpanded = false
-                    dhikrTapCount = 0
-                    activePoppedDotIndex = nil
-                    isCompletingDhikr = false
-                    dhikrCapsulePulse = 0
-                }
+private enum MoodTrackerRangeOption: String, CaseIterable, Identifiable {
+    case week
+    case month
+    case quarter
+    case allTime
+
+    var id: String { rawValue }
+
+    var dayCount: Int? {
+        switch self {
+        case .week: return 7
+        case .month: return 30
+        case .quarter: return 90
+        case .allTime: return nil
+        }
+    }
+
+    func title(for lang: AppLanguage) -> String {
+        switch self {
+        case .week:
+            return L.m(lang, en: "7 Days", id: "7 Hari", nl: "7 dagen", fr: "7 jours", de: "7 Tage", zh: "7天", ja: "7日間")
+        case .month:
+            return L.m(lang, en: "30 Days", id: "30 Hari", nl: "30 dagen", fr: "30 jours", de: "30 Tage", zh: "30天", ja: "30日間")
+        case .quarter:
+            return L.m(lang, en: "90 Days", id: "90 Hari", nl: "90 dagen", fr: "90 jours", de: "90 Tage", zh: "90天", ja: "90日間")
+        case .allTime:
+            return L.m(lang, en: "All Time", id: "Semua", nl: "Alles", fr: "Tout", de: "Gesamt", zh: "全部", ja: "全期間")
+        }
+    }
+}
+
+private struct JournalMoodTrackerSubpageView: View {
+    @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var repository: QuranRepository
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+
+    let onBack: () -> Void
+    let onOpenNote: (QuranJournalNote) -> Void
+
+    @Namespace private var rangePillNamespace
+
+    @State private var selectedRange: MoodTrackerRangeOption = .month
+    @State private var scrubbedChartDateKey: String? = nil
+    @State private var displayedMonthStart: Date = {
+        let cal = Calendar.current
+        let comps = cal.dateComponents([.year, .month], from: Date())
+        return cal.date(from: comps) ?? Date()
+    }()
+    @State private var selectedCalendarDate: Date = Calendar.current.startOfDay(for: Date())
+    @State private var liveDayValenceScrub: Double? = nil
+    @State private var isDraggingDaySlider: Bool = false
+    @State private var daySliderStretch: CGFloat = 0
+    @State private var daySliderBounce: CGFloat = 0
+    @State private var lastDaySliderStage: Int? = nil
+    @State private var lastDaySliderBucket: Int? = nil
+    @State private var lastDayThumbTapTs: TimeInterval = 0
+
+    private var isDarkResolved: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    private var kenyalGrabSpring: Animation {
+        .interpolatingSpring(mass: 0.34, stiffness: 325, damping: 10.2)
+    }
+
+    private var kenyalReleaseSpring: Animation {
+        .interpolatingSpring(mass: 0.36, stiffness: 292, damping: 10.8)
+    }
+
+    @ViewBuilder
+    private func headerGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 8) {
+                content()
             }
         } else {
-            QuranHaptics.soft()
+            content()
         }
+        #else
+        content()
+        #endif
+    }
+
+    private struct ChartSlot: Identifiable {
+        let id: String
+        let date: Date
+        let valence: Double?
+    }
+
+    private func buildChartSlots(allEntries: [(key: String, date: Date, valence: Double)]) -> [ChartSlot] {
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: Date())
+        var byKey: [String: Double] = [:]
+        for item in allEntries {
+            byKey[item.key] = item.valence
+        }
+
+        let startDate: Date = {
+            if let count = selectedRange.dayCount {
+                return cal.date(byAdding: .day, value: -(count - 1), to: todayStart) ?? todayStart
+            } else if let earliest = allEntries.first?.date {
+                let earliestDay = cal.startOfDay(for: earliest)
+                let minSpanStart = cal.date(byAdding: .day, value: -13, to: todayStart) ?? todayStart
+                return min(earliestDay, minSpanStart)
+            } else {
+                return cal.date(byAdding: .day, value: -29, to: todayStart) ?? todayStart
+            }
+        }()
+
+        let totalDays = max(1, (cal.dateComponents([.day], from: startDate, to: todayStart).day ?? 0) + 1)
+        // Cap slot count to <= 92 for All Time by sampling daily up to 92 days or binning smoothly if years of history exist
+        if totalDays <= 92 {
+            return (0..<totalDays).compactMap { offset in
+                guard let d = cal.date(byAdding: .day, value: offset, to: startDate) else { return nil }
+                let key = QuranStore.dateKey(for: d)
+                return ChartSlot(id: key, date: d, valence: byKey[key])
+            }
+        } else {
+            let bucketCount = 60
+            let step = Double(totalDays) / Double(bucketCount)
+            return (0..<bucketCount).compactMap { b in
+                let startOff = Int((Double(b) * step).rounded(.down))
+                let endOff = max(startOff + 1, Int((Double(b + 1) * step).rounded(.down)))
+                var vals: [Double] = []
+                var repDate: Date? = nil
+                for off in startOff..<min(totalDays, endOff) {
+                    if let d = cal.date(byAdding: .day, value: off, to: startDate) {
+                        if repDate == nil { repDate = d }
+                        let k = QuranStore.dateKey(for: d)
+                        if let v = byKey[k] {
+                            vals.append(v)
+                            repDate = d
+                        }
+                    }
+                }
+                guard let finalDate = repDate else { return nil }
+                let avg: Double? = vals.isEmpty ? nil : (vals.reduce(0, +) / Double(vals.count))
+                return ChartSlot(id: QuranStore.dateKey(for: finalDate), date: finalDate, valence: avg)
+            }
+        }
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let isDark = isDarkResolved
+        let allEntries = store.sortedRecordedMoodValences
+        let slots = buildChartSlots(allEntries: allEntries)
+        let loggedSlots = slots.compactMap { s -> (date: Date, valence: Double)? in
+            guard let v = s.valence else { return nil }
+            return (s.date, v)
+        }
+        let activeDayValence = liveDayValenceScrub ?? store.existingDailyMoodValence(for: selectedCalendarDate)
+        let ambientValence: Double = {
+            if let scrubKey = scrubbedChartDateKey,
+               let slot = slots.first(where: { $0.id == scrubKey }),
+               let sv = slot.valence {
+                return sv
+            }
+            return activeDayValence ?? store.dailyMoodValence(for: Date())
+        }()
+
+        ZStack(alignment: .top) {
+            QuranLiquidCanvas()
+
+            if abs(ambientValence) > 0.015 {
+                JournalContinuousMoodAtmosphereBackdrop(
+                    valence: ambientValence,
+                    isDark: isDark
+                )
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            }
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    // 1. Native Segmented Period Pillbar (Identical Clean Rhythm to Me Page!)
+                    periodSegmentedControl(tokens: t, isDark: isDark, lang: lang)
+
+                    // 2. Interactive Scrubbable Continuous Mood Spectrum Chart Card
+                    valenceChartCard(
+                        slots: slots,
+                        loggedSlots: loggedSlots,
+                        tokens: t,
+                        isDark: isDark,
+                        lang: lang
+                    )
+
+                    // 3. Interactive Monthly Mood Calendar + Any-Day Extra-Kenyal Mood Slider + Linked Notes
+                    monthlyCalendarAndDayInspectorCard(
+                        tokens: t,
+                        isDark: isDark,
+                        lang: lang
+                    )
+
+                    // 4. Clean Minimalist Mood Distribution Breakdown Card
+                    if !loggedSlots.isEmpty {
+                        moodBalanceDistributionCard(
+                            loggedSlots: loggedSlots,
+                            tokens: t,
+                            isDark: isDark,
+                            lang: lang
+                        )
+                    }
+                }
+                .padding(.horizontal, 18)
+                .quranSmartBottomClearance(hasNavbar: false)
+                .quranAdaptiveCanvasColumn()
+            }
+            .ignoresSafeArea(.container, edges: .bottom)
+            .quranSubpageScrollTopClearance()
+            .quranStatusBarScrollBlur()
+
+            // Floating Native iOS 26/27 Liquid Glass Header
+            headerGlassContainer {
+                HStack(spacing: 8) {
+                    Button {
+                        QuranHaptics.light()
+                        onBack()
+                    } label: {
+                        QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.m(lang, en: "Back", id: "Kembali", nl: "Terug", fr: "Retour", de: "Zurück", zh: "返回", ja: "戻る"))
+
+                    HStack(spacing: 7) {
+                        MoodTrackerWaveIcon(size: 15, strokeWidth: 1.75)
+                            .foregroundStyle(t.primaryInk)
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Moods",
+                                id: "Mood Tracker",
+                                nl: "Stemmingen",
+                                fr: "Humeurs",
+                                de: "Stimmung",
+                                zh: "心情记录",
+                                ja: "気分ログ"
+                            )
+                        )
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+                    }
+                    .padding(.horizontal, 15)
+                    .frame(height: 40)
+                    .quranGlassCapsule(interactive: false)
+
+                    Spacer()
+                }
+            }
+            .quranSubpageFloatingHeaderAnchor()
+            .zIndex(20)
+        }
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    // MARK: 1. Segmented Period Pillbar
+
+    private func periodSegmentedControl(tokens t: QuranThemeTokens, isDark: Bool, lang: AppLanguage) -> some View {
+        HStack(spacing: 4) {
+            ForEach(MoodTrackerRangeOption.allCases) { option in
+                let isSelected = (selectedRange == option)
+                Button {
+                    guard selectedRange != option else { return }
+                    QuranHaptics.selection()
+                    scrubbedChartDateKey = nil
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                        selectedRange = option
+                    }
+                } label: {
+                    Text(option.title(for: lang))
+                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? t.primaryInk : t.secondaryInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 32)
+                        .background {
+                            if isSelected {
+                                Capsule(style: .continuous)
+                                    .fill(isDark ? t.elevatedSurface : Color.white)
+                                    .shadow(color: Color.black.opacity(isDark ? 0.28 : 0.06), radius: 4, x: 0, y: 1.5)
+                                    .matchedGeometryEffect(id: "moodRangeActiveSegment", in: rangePillNamespace)
+                            }
+                        }
+                        .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(t.insetSurface.opacity(isDark ? 0.78 : 0.72), in: Capsule(style: .continuous))
+    }
+
+    // MARK: 2. Interactive Apple Health State-of-Mind Valence Spectrum Chart Card
+
+    private func valenceChartCard(
+        slots: [ChartSlot],
+        loggedSlots: [(date: Date, valence: Double)],
+        tokens t: QuranThemeTokens,
+        isDark: Bool,
+        lang: AppLanguage
+    ) -> some View {
+        let inspectedSlot: ChartSlot? = {
+            guard let key = scrubbedChartDateKey else { return nil }
+            return slots.first(where: { $0.id == key })
+        }()
+        let avgValence: Double = loggedSlots.isEmpty
+            ? 0.0
+            : (loggedSlots.reduce(0.0) { $0 + $1.valence } / Double(loggedSlots.count))
+        let displayValence: Double? = inspectedSlot != nil ? inspectedSlot?.valence : (loggedSlots.isEmpty ? nil : avgValence)
+        let sample = ContinuousMoodSpectrum.sample(valence: displayValence ?? 0.0, isDark: isDark)
+        let isNeutralDisplay = abs(displayValence ?? 0.0) < 0.09
+
+        let rangeHeaderText: String = {
+            if let inspectedSlot {
+                return inspectedSlot.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
+            }
+            guard let first = slots.first?.date, let last = slots.last?.date else { return "" }
+            let fStr = first.formatted(.dateTime.day().month(.abbreviated))
+            let lStr = last.formatted(.dateTime.day().month(.abbreviated).year())
+            return "\(fStr) – \(lStr)"
+        }()
+
+        let headlineTitle: String = {
+            if let v = displayValence {
+                return DailyJournalMood.gentleNuanceLabel(for: v, lang: lang)
+            }
+            if inspectedSlot != nil {
+                return L.m(lang, en: "Not Logged", id: "Belum Diisi", nl: "Niet ingevuld", fr: "Non renseigné", de: "Nicht erfasst", zh: "未记录", ja: "未記録")
+            }
+            return L.m(lang, en: "No Moods Logged", id: "Belum Ada Riwayat", nl: "Nog geen stemming", fr: "Aucune humeur", de: "Noch keine Einträge", zh: "暂无心情记录", ja: "記録はまだありません")
+        }()
+
+        let subtitleLine: String = {
+            let count = loggedSlots.count
+            if let inspectedSlot {
+                let dayNotes = notesForCalendarDay(inspectedSlot.date).count
+                if dayNotes > 0 {
+                    let noteWord = L.m(lang, en: "\(dayNotes) journal entry", id: "\(dayNotes) catatan jurnal", nl: "\(dayNotes) notitie", fr: "\(dayNotes) note", de: "\(dayNotes) Eintrag", zh: "\(dayNotes) 篇日记", ja: "\(dayNotes) 件のノート")
+                    return noteWord
+                }
+                return L.m(lang, en: "Tap or drag across chart to inspect", id: "Geser grafik untuk melihat hari lain", nl: "Sleep over grafiek", fr: "Glissez sur le graphique", de: "Über Diagramm streichen", zh: "滑动图表查看每日状态", ja: "グラフをなぞって日別に確認")
+            }
+            if count == 0 {
+                return L.m(lang, en: "Slide the mood bar in Journal or below to start tracking", id: "Geser pillbar mood di Jurnal atau kalender di bawah untuk mulai mencatat", nl: "Gebruik de schuifbalk om te beginnen", fr: "Utilisez le curseur pour commencer", de: "Schieberegler nutzen, um zu starten", zh: "滑动心情条即可开始记录", ja: "スライダーを動かして記録を始めましょう")
+            }
+            let daysWord = L.m(lang, en: "\(count) days logged", id: "\(count) hari tercatat", nl: "\(count) dagen", fr: "\(count) jours", de: "\(count) Tage erfasst", zh: "已记录 \(count) 天", ja: "\(count) 日記録済み")
+            return daysWord
+        }()
+
+        return VStack(alignment: .leading, spacing: 14) {
+            // Card Summary Header
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(rangeHeaderText)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(t.secondaryInk)
+
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(headlineTitle)
+                            .font(.system(size: 26, weight: .bold))
+                            .tracking(-0.4)
+                            .foregroundStyle(
+                                displayValence == nil
+                                    ? t.primaryInk
+                                    : (isNeutralDisplay ? t.primaryInk : sample.accent)
+                            )
+                            .contentTransition(.interpolate)
+
+                        if let v = displayValence {
+                            let stage = DailyMoodLiquidGlassBar.moodStageIndex(for: v)
+                            Image(systemName: DailyMoodLiquidGlassBar.moodSymbolName(for: stage))
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(isNeutralDisplay ? t.secondaryInk : sample.accent)
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                    }
+
+                    Text(subtitleLine)
+                        .font(.system(size: 12))
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(2)
+                }
+
+                Spacer(minLength: 0)
+
+                if scrubbedChartDateKey != nil {
+                    Button {
+                        QuranHaptics.light()
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            scrubbedChartDateKey = nil
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(t.secondaryInk)
+                            .frame(width: 26, height: 26)
+                            .background(t.insetSurface, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            // Interactive Valence Spectrum Plot (-1.0 bottom ... 0.0 middle ... +1.0 top)
+            GeometryReader { geo in
+                let fullW = max(120, geo.size.width)
+                let axisTrailW: CGFloat = 22
+                let plotW = max(80, fullW - axisTrailW)
+                let plotH: CGFloat = 152
+                let topPad: CGFloat = 12
+                let botPad: CGFloat = 12
+                let usableH = plotH - topPad - botPad
+                let midY = topPad + usableH * 0.5
+                let stepX = slots.count > 1 ? plotW / CGFloat(slots.count - 1) : plotW * 0.5
+
+                ZStack(alignment: .topLeading) {
+                    // Top (+1), Center (0 Neutral), Bottom (-1) Horizontal Guides
+                    Canvas { ctx, _ in
+                        for frac in [0.0, 1.0] {
+                            let y = topPad + CGFloat(frac) * usableH
+                            var line = Path()
+                            line.move(to: CGPoint(x: 0, y: y))
+                            line.addLine(to: CGPoint(x: plotW, y: y))
+                            ctx.stroke(line, with: .color(t.hairline.opacity(0.65)), lineWidth: 0.65)
+                        }
+
+                        // Dashed Neutral Equilibrium Baseline (0.0)
+                        var zeroLine = Path()
+                        zeroLine.move(to: CGPoint(x: 0, y: midY))
+                        zeroLine.addLine(to: CGPoint(x: plotW, y: midY))
+                        ctx.stroke(
+                            zeroLine,
+                            with: .color(t.strongHairline.opacity(0.85)),
+                            style: StrokeStyle(lineWidth: 0.9, lineCap: .round, dash: [4, 4])
+                        )
+
+                        // Collect plotted coordinates for logged slots
+                        var plotted: [(idx: Int, slot: ChartSlot, pt: CGPoint, valence: Double)] = []
+                        for (idx, slot) in slots.enumerated() {
+                            guard let v = slot.valence else { continue }
+                            let x = slots.count > 1 ? CGFloat(idx) * stepX : plotW * 0.5
+                            let norm = CGFloat((1.0 - min(1.0, max(-1.0, v))) * 0.5)
+                            let y = topPad + norm * usableH
+                            plotted.append((idx, slot, CGPoint(x: x, y: y), v))
+                        }
+
+                        // Smooth Catmull-Rom / Monotone Bezier Curve + Soft Area Wash Toward Neutral Baseline
+                        if plotted.count >= 2 {
+                            var curve = Path()
+                            curve.move(to: plotted[0].pt)
+                            for i in 0..<(plotted.count - 1) {
+                                let p0 = plotted[i].pt
+                                let p1 = plotted[i + 1].pt
+                                let midX = (p0.x + p1.x) * 0.5
+                                curve.addCurve(
+                                    to: p1,
+                                    control1: CGPoint(x: midX, y: p0.y),
+                                    control2: CGPoint(x: midX, y: p1.y)
+                                )
+                            }
+
+                            var area = curve
+                            if let lastPt = plotted.last?.pt, let firstPt = plotted.first?.pt {
+                                area.addLine(to: CGPoint(x: lastPt.x, y: midY))
+                                area.addLine(to: CGPoint(x: firstPt.x, y: midY))
+                                area.closeSubpath()
+                            }
+
+                            let topSpec = ContinuousMoodSpectrum.sample(valence: 0.72, isDark: isDark)
+                            let botSpec = ContinuousMoodSpectrum.sample(valence: -0.72, isDark: isDark)
+                            ctx.fill(
+                                area,
+                                with: .linearGradient(
+                                    Gradient(stops: [
+                                        .init(color: topSpec.glow.opacity(isDark ? 0.24 : 0.18), location: 0.0),
+                                        .init(color: Color.clear, location: 0.50),
+                                        .init(color: botSpec.glow.opacity(isDark ? 0.24 : 0.18), location: 1.0)
+                                    ]),
+                                    startPoint: CGPoint(x: 0, y: topPad),
+                                    endPoint: CGPoint(x: 0, y: topPad + usableH)
+                                )
+                            )
+
+                            ctx.stroke(
+                                curve,
+                                with: .linearGradient(
+                                    Gradient(stops: [
+                                        .init(color: topSpec.accent, location: 0.0),
+                                        .init(color: t.accent.opacity(0.75), location: 0.50),
+                                        .init(color: botSpec.accent, location: 1.0)
+                                    ]),
+                                    startPoint: CGPoint(x: 0, y: topPad),
+                                    endPoint: CGPoint(x: 0, y: topPad + usableH)
+                                ),
+                                style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round)
+                            )
+                        }
+
+                        // Active Scrubbing Vertical Hairline
+                        if let scrubKey = scrubbedChartDateKey,
+                           let sIdx = slots.firstIndex(where: { $0.id == scrubKey }) {
+                            let sx = slots.count > 1 ? CGFloat(sIdx) * stepX : plotW * 0.5
+                            var vGuide = Path()
+                            vGuide.move(to: CGPoint(x: sx, y: 4))
+                            vGuide.addLine(to: CGPoint(x: sx, y: plotH - 4))
+                            ctx.stroke(vGuide, with: .color(t.primaryInk.opacity(0.26)), lineWidth: 1.0)
+                        }
+
+                        // Luminous Mood Spectrum Droplets
+                        let dense = slots.count > 36
+                        for item in plotted {
+                            let isScrubbed = (scrubbedChartDateKey == item.slot.id)
+                            let sp = ContinuousMoodSpectrum.sample(valence: item.valence, isDark: isDark)
+                            let dotCol = abs(item.valence) < 0.09 ? t.secondaryInk : sp.accent
+                            let r: CGFloat = isScrubbed ? 5.6 : (dense ? 2.8 : 4.0)
+
+                            if isScrubbed {
+                                let halo = CGRect(x: item.pt.x - 10, y: item.pt.y - 10, width: 20, height: 20)
+                                ctx.fill(Path(ellipseIn: halo), with: .color(dotCol.opacity(isDark ? 0.28 : 0.20)))
+                            }
+                            let bgR = r + 1.4
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: item.pt.x - bgR, y: item.pt.y - bgR, width: bgR * 2, height: bgR * 2)),
+                                with: .color(t.elevatedSurface)
+                            )
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: item.pt.x - r, y: item.pt.y - r, width: r * 2, height: r * 2)),
+                                with: .color(dotCol)
+                            )
+                        }
+                    }
+                    .frame(width: plotW, height: plotH)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                guard !slots.isEmpty else { return }
+                                let clampedX = min(plotW, max(0, value.location.x))
+                                let idx: Int = slots.count > 1
+                                    ? min(slots.count - 1, max(0, Int((clampedX / stepX).rounded())))
+                                    : 0
+                                let targetSlot = slots[idx]
+                                if scrubbedChartDateKey != targetSlot.id {
+                                    scrubbedChartDateKey = targetSlot.id
+                                    selectedCalendarDate = Calendar.current.startOfDay(for: targetSlot.date)
+                                    let comps = Calendar.current.dateComponents([.year, .month], from: targetSlot.date)
+                                    if let mStart = Calendar.current.date(from: comps), mStart != displayedMonthStart {
+                                        displayedMonthStart = mStart
+                                    }
+                                    QuranHaptics.selection()
+                                }
+                            }
+                    )
+
+                    // Minimalist Right-Axis Horizon Icons (Sun, Equilibrium Dot, Cloud)
+                    VStack {
+                        Image(systemName: "sun.max")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk.opacity(0.75))
+                        Spacer()
+                        Circle()
+                            .fill(t.secondaryInk.opacity(0.55))
+                            .frame(width: 4, height: 4)
+                        Spacer()
+                        Image(systemName: "cloud")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(t.secondaryInk.opacity(0.75))
+                    }
+                    .frame(width: axisTrailW, height: usableH + 8)
+                    .offset(x: plotW + 2, y: topPad - 4)
+                    .allowsHitTesting(false)
+
+                    // Clean X-Axis Date Labels
+                    HStack {
+                        ForEach(xAxisIndices(count: slots.count), id: \.self) { idx in
+                            Text(xAxisLabel(for: slots[idx].date))
+                                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk.opacity(0.78))
+                            if idx != xAxisIndices(count: slots.count).last {
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                    .frame(width: plotW)
+                    .offset(y: plotH + 4)
+                    .allowsHitTesting(false)
+                }
+            }
+            .frame(height: 174)
+        }
+        .padding(16)
+        .quranEditorialSurface(cornerRadius: 20)
+    }
+
+    private func xAxisIndices(count: Int) -> [Int] {
+        guard count > 1 else { return count == 1 ? [0] : [] }
+        if count <= 7 {
+            return Array(0..<count)
+        }
+        let ticks = 5
+        return (0..<ticks).map { i in
+            min(count - 1, Int((Double(i) / Double(ticks - 1) * Double(count - 1)).rounded()))
+        }
+    }
+
+    private func xAxisLabel(for date: Date) -> String {
+        switch selectedRange {
+        case .week:
+            return date.formatted(.dateTime.weekday(.narrow))
+        case .month, .quarter:
+            return date.formatted(.dateTime.day())
+        case .allTime:
+            return date.formatted(.dateTime.month(.abbreviated))
+        }
+    }
+
+    // MARK: 3. Monthly Mood Rhythm Calendar + Inline Extra-Kenyal Any-Day Mood Slider + Linked Notes
+
+    private func monthlyCalendarAndDayInspectorCard(
+        tokens t: QuranThemeTokens,
+        isDark: Bool,
+        lang: AppLanguage
+    ) -> some View {
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: Date())
+        let currentMonthStart = cal.date(from: cal.dateComponents([.year, .month], from: todayStart)) ?? todayStart
+        let canAdvanceMonth = displayedMonthStart < currentMonthStart
+        let monthTitle = displayedMonthStart.formatted(.dateTime.month(.wide).year())
+        let weekdaySymbols = orderedWeekdayShortSymbols(calendar: cal)
+        let dayCells = calendarCellsForDisplayedMonth(calendar: cal)
+
+        let persistedDayVal = store.existingDailyMoodValence(for: selectedCalendarDate)
+        let activeDayVal = liveDayValenceScrub ?? persistedDayVal
+        let sliderVal = activeDayVal ?? 0.0
+        let daySpectrum = ContinuousMoodSpectrum.sample(valence: sliderVal, isDark: isDark)
+        let isDayNeutral = abs(sliderVal) < 0.09
+        let dayStage = DailyMoodLiquidGlassBar.moodStageIndex(for: sliderVal)
+        let daySymbol = DailyMoodLiquidGlassBar.moodSymbolName(for: dayStage)
+        let matchingNotes = notesForCalendarDay(selectedCalendarDate)
+
+        return VStack(alignment: .leading, spacing: 14) {
+            // Month Navigation Header
+            HStack(spacing: 8) {
+                Text(monthTitle)
+                    .font(.system(size: 15.5, weight: .bold))
+                    .foregroundStyle(t.primaryInk)
+
+                Spacer()
+
+                if !cal.isDate(selectedCalendarDate, inSameDayAs: todayStart) || displayedMonthStart != currentMonthStart {
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                            displayedMonthStart = currentMonthStart
+                            selectedCalendarDate = todayStart
+                            scrubbedChartDateKey = nil
+                        }
+                    } label: {
+                        Text(L.m(lang, en: "Today", id: "Hari Ini", nl: "Vandaag", fr: "Aujourd’hui", de: "Heute", zh: "今天", ja: "今日"))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                            .padding(.horizontal, 10)
+                            .frame(height: 26)
+                            .background(t.accent.opacity(isDark ? 0.18 : 0.11), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                HStack(spacing: 4) {
+                    Button {
+                        QuranHaptics.light()
+                        if let prev = cal.date(byAdding: .month, value: -1, to: displayedMonthStart) {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                                displayedMonthStart = prev
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 30, height: 30)
+                            .background(t.insetSurface.opacity(0.8), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        guard canAdvanceMonth else { return }
+                        QuranHaptics.light()
+                        if let next = cal.date(byAdding: .month, value: 1, to: displayedMonthStart) {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                                displayedMonthStart = min(next, currentMonthStart)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(canAdvanceMonth ? t.primaryInk : t.secondaryInk.opacity(0.32))
+                            .frame(width: 30, height: 30)
+                            .background(t.insetSurface.opacity(canAdvanceMonth ? 0.8 : 0.35), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canAdvanceMonth)
+                }
+            }
+
+            // 7-Column Weekday Header
+            HStack(spacing: 0) {
+                ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, sym in
+                    Text(sym)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(t.secondaryInk.opacity(0.72))
+                        .frame(maxWidth: .infinity)
+                }
+            }
+
+            // 7-Column Mood Droplet Calendar Grid
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 7) {
+                ForEach(Array(dayCells.enumerated()), id: \.offset) { _, cellDate in
+                    if let d = cellDate {
+                        let isFuture = d > todayStart
+                        let isSelected = cal.isDate(d, inSameDayAs: selectedCalendarDate)
+                        let isToday = cal.isDate(d, inSameDayAs: todayStart)
+                        let loggedVal: Double? = cal.isDate(d, inSameDayAs: selectedCalendarDate)
+                            ? activeDayVal
+                            : store.existingDailyMoodValence(for: d)
+                        let dayNum = cal.component(.day, from: d)
+
+                        Button {
+                            guard !isFuture else { return }
+                            QuranHaptics.selection()
+                            liveDayValenceScrub = nil
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                                selectedCalendarDate = d
+                                scrubbedChartDateKey = QuranStore.dateKey(for: d)
+                            }
+                        } label: {
+                            ZStack {
+                                if let v = loggedVal {
+                                    let sp = ContinuousMoodSpectrum.sample(valence: v, isDark: isDark)
+                                    let neutralDay = abs(v) < 0.09
+                                    Circle()
+                                        .fill(
+                                            neutralDay
+                                                ? t.insetSurface
+                                                : sp.glow.opacity(isDark ? 0.38 : 0.26)
+                                        )
+                                        .overlay(
+                                            Circle()
+                                                .strokeBorder(
+                                                    neutralDay ? t.strongHairline : sp.accent.opacity(isDark ? 0.65 : 0.45),
+                                                    lineWidth: 0.85
+                                                )
+                                        )
+                                } else if isToday {
+                                    Circle()
+                                        .fill(t.insetSurface.opacity(0.65))
+                                }
+
+                                if isSelected {
+                                    Circle()
+                                        .strokeBorder(
+                                            loggedVal != nil && !isDayNeutral ? daySpectrum.accent : t.accent,
+                                            lineWidth: 1.85
+                                        )
+                                        .padding(-1.5)
+                                }
+
+                                Text("\(dayNum)")
+                                    .font(.system(size: 13, weight: (isSelected || isToday || loggedVal != nil) ? .semibold : .regular).monospacedDigit())
+                                    .foregroundStyle(
+                                        isFuture
+                                            ? t.secondaryInk.opacity(0.28)
+                                            : (loggedVal != nil && abs(loggedVal!) >= 0.09
+                                                ? ContinuousMoodSpectrum.sample(valence: loggedVal!, isDark: isDark).accent
+                                                : (isSelected || isToday ? t.primaryInk : t.primaryInk.opacity(0.80)))
+                                    )
+                            }
+                            .frame(width: 36, height: 36)
+                            .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isFuture)
+                    } else {
+                        Color.clear
+                            .frame(width: 36, height: 36)
+                    }
+                }
+            }
+
+            Divider()
+                .overlay(t.hairline)
+                .padding(.vertical, 2)
+
+            // Selected Day Header + Inline Extra-Kenyal Mood Slider (Log or Edit Any Day's Mood!)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(selectedCalendarDate.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+
+                        Text(
+                            activeDayVal != nil
+                                ? DailyJournalMood.gentleNuanceLabel(for: sliderVal, lang: lang)
+                                : L.m(lang, en: "Slide below to log this day’s mood", id: "Geser di bawah untuk mencatat mood hari ini", nl: "Schuif hieronder om stemming vast te leggen", fr: "Glissez ci-dessous pour noter l’humeur", de: "Unten schieben, um Stimmung zu erfassen", zh: "在下方滑动记录当日心情", ja: "下のスライダーでこの日の気分を記録")
+                        )
+                        .font(.system(size: 12, weight: activeDayVal != nil ? .semibold : .regular))
+                        .foregroundStyle(
+                            activeDayVal != nil
+                                ? (isDayNeutral ? t.secondaryInk : daySpectrum.accent)
+                                : t.secondaryInk
+                        )
+                    }
+
+                    Spacer()
+
+                    if persistedDayVal != nil {
+                        Button {
+                            QuranHaptics.light()
+                            withAnimation(kenyalReleaseSpring) {
+                                liveDayValenceScrub = nil
+                                store.clearDailyMood(for: selectedCalendarDate)
+                            }
+                        } label: {
+                            Text(L.m(lang, en: "Clear", id: "Reset", nl: "Wis", fr: "Effacer", de: "Löschen", zh: "清除", ja: "リセット"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(t.secondaryInk)
+                                .padding(.horizontal, 10)
+                                .frame(height: 25)
+                                .background(t.insetSurface, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // Inline Extra-Kenyal Continuous Mood Slider for Selected Calendar Day
+                GeometryReader { sGeo in
+                    let barW = max(140, sGeo.size.width)
+                    let barH: CGFloat = 40
+                    let inset: CGFloat = 4
+                    let knobSize: CGFloat = 32
+                    let halfTravel = max(1, (barW - inset * 2 - knobSize) * 0.5)
+                    let midCenter = barW * 0.5
+                    let clamped = min(1.0, max(-1.0, sliderVal))
+                    let knobX = midCenter + CGFloat(clamped) * halfTravel
+                    let ribLeft = min(midCenter, knobX)
+                    let ribW = abs(knobX - midCenter)
+                    let tint: Color? = daySpectrum.intensity > 0.04
+                        ? daySpectrum.mid.opacity((isDark ? 0.34 : 0.24) * daySpectrum.intensity)
+                        : nil
+
+                    ZStack(alignment: .leading) {
+                        Capsule(style: .continuous)
+                            .fill(Color.clear)
+                            .modifier(MoodChipLiquidGlassModifier(prominentTint: tint))
+
+                        if ribW > 1.5 && activeDayVal != nil {
+                            Capsule(style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: clamped >= 0
+                                            ? [daySpectrum.mid.opacity(0.10), daySpectrum.glow.opacity(isDark ? 0.44 : 0.34)]
+                                            : [daySpectrum.glow.opacity(isDark ? 0.44 : 0.34), daySpectrum.mid.opacity(0.10)],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: ribW + knobSize * 0.45, height: knobSize)
+                                .offset(x: ribLeft - (clamped < 0 ? 0 : knobSize * 0.22))
+                                .allowsHitTesting(false)
+                        }
+
+                        Capsule(style: .continuous)
+                            .fill(t.primaryInk.opacity(0.20))
+                            .frame(width: 1.5, height: 11)
+                            .position(x: midCenter, y: barH * 0.5)
+                            .allowsHitTesting(false)
+
+                        HStack {
+                            Image(systemName: "cloud")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(clamped < -0.08 ? daySpectrum.accent : t.primaryInk.opacity(0.68))
+                                .opacity(clamped < -0.66 ? 0 : 1)
+                            Spacer()
+                            Image(systemName: "sun.max")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(clamped > 0.08 ? daySpectrum.accent : t.primaryInk.opacity(0.70))
+                                .opacity(clamped > 0.66 ? 0 : 1)
+                        }
+                        .padding(.horizontal, 13.5)
+                        .allowsHitTesting(false)
+
+                        ZStack {
+                            Circle()
+                                .fill(isDark ? Color.white.opacity(0.95) : Color.white)
+                                .overlay(
+                                    Circle()
+                                        .fill(isDayNeutral || activeDayVal == nil ? Color.clear : daySpectrum.glow.opacity(isDark ? 0.20 : 0.16))
+                                )
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(isDark ? Color.white.opacity(0.45) : Color.black.opacity(0.08), lineWidth: 0.75)
+                                )
+                                .shadow(
+                                    color: (isDayNeutral ? Color.black : daySpectrum.mid).opacity(isDark ? 0.36 : 0.20),
+                                    radius: isDraggingDaySlider ? 8.5 : 4.5,
+                                    x: 0,
+                                    y: 2
+                                )
+
+                            Image(systemName: daySymbol)
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .foregroundStyle(
+                                    isDayNeutral || activeDayVal == nil
+                                        ? (isDark ? Color(white: 0.20) : t.primaryInk.opacity(0.76))
+                                        : (isDark ? daySpectrum.mid : daySpectrum.accent)
+                                )
+                                .contentTransition(.symbolEffect(.replace))
+                                .animation(.spring(response: 0.20, dampingFraction: 0.72), value: dayStage)
+                        }
+                        .frame(width: knobSize, height: knobSize)
+                        .scaleEffect(
+                            x: (isDraggingDaySlider ? (1.16 + daySliderStretch) : 1.0) - daySliderBounce * 0.085,
+                            y: (isDraggingDaySlider ? (0.90 - daySliderStretch * 0.36) : 1.0) + daySliderBounce * 0.095
+                        )
+                        .animation(kenyalGrabSpring, value: isDraggingDaySlider)
+                        .animation(kenyalReleaseSpring, value: daySliderBounce)
+                        .position(x: knobX, y: barH * 0.5)
+                        .allowsHitTesting(false)
+                    }
+                    .frame(width: barW, height: barH)
+                    .scaleEffect(
+                        x: 1.0,
+                        y: 1.0 + (isDraggingDaySlider ? 0.038 : 0) - daySliderStretch * 0.10 + daySliderBounce * 0.034
+                    )
+                    .animation(kenyalGrabSpring, value: isDraggingDaySlider)
+                    .animation(kenyalReleaseSpring, value: daySliderBounce)
+                    .contentShape(Capsule(style: .continuous))
+                    .gesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                            .onChanged { val in
+                                let raw = Double((val.location.x - midCenter) / halfTravel)
+                                let nextVal = min(1.0, max(-1.0, raw))
+                                let nextStage = DailyMoodLiquidGlassBar.moodStageIndex(for: nextVal)
+                                let nextBucket = Int((nextVal * 10.0).rounded())
+
+                                if !isDraggingDaySlider {
+                                    isDraggingDaySlider = true
+                                    lastDaySliderStage = nextStage
+                                    lastDaySliderBucket = nextBucket
+                                    QuranHaptics.prepareSlider()
+                                    QuranHaptics.light()
+                                }
+
+                                let speed = abs(val.velocity.width)
+                                let stretch = min(0.18, CGFloat(tanh(Double(speed) / 1150.0)) * 0.18)
+                                var tx = Transaction()
+                                tx.disablesAnimations = true
+                                withTransaction(tx) {
+                                    liveDayValenceScrub = nextVal
+                                    daySliderStretch = stretch
+                                }
+
+                                if lastDaySliderStage != nextStage {
+                                    lastDaySliderStage = nextStage
+                                    lastDaySliderBucket = nextBucket
+                                    if nextStage == 4 {
+                                        QuranHaptics.selection()
+                                    } else if nextStage == 0 || nextStage == 8 {
+                                        QuranHaptics.themeSliderDetent()
+                                    } else {
+                                        QuranHaptics.slideTrackTick(progress: CGFloat(abs(nextVal)))
+                                    }
+                                } else if lastDaySliderBucket != nextBucket {
+                                    lastDaySliderBucket = nextBucket
+                                    QuranHaptics.slideTrackTick(progress: CGFloat(abs(nextVal) * 0.65))
+                                }
+                            }
+                            .onEnded { val in
+                                let travel = hypot(val.translation.width, val.translation.height)
+                                let nowTs = Date().timeIntervalSinceReferenceDate
+                                let startedNearKnob = abs(val.startLocation.x - knobX) <= knobSize * 0.85
+                                lastDaySliderStage = nil
+                                lastDaySliderBucket = nil
+
+                                withAnimation(kenyalReleaseSpring) {
+                                    isDraggingDaySlider = false
+                                    daySliderStretch = 0
+                                    daySliderBounce = 1.0
+                                }
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
+                                    withAnimation(kenyalReleaseSpring) {
+                                        daySliderBounce = 0
+                                    }
+                                }
+
+                                if travel < 4.5 && startedNearKnob && (nowTs - lastDayThumbTapTs) < 0.36 {
+                                    lastDayThumbTapTs = 0
+                                    QuranHaptics.selection()
+                                    withAnimation(kenyalReleaseSpring) {
+                                        liveDayValenceScrub = nil
+                                        store.clearDailyMood(for: selectedCalendarDate)
+                                    }
+                                } else {
+                                    lastDayThumbTapTs = (travel < 4.5 && startedNearKnob) ? nowTs : 0
+                                    let rawFinal = Double((val.location.x - midCenter) / halfTravel)
+                                    let clampedFinal = min(1.0, max(-1.0, rawFinal))
+                                    let finalVal = abs(clampedFinal) < 0.035 ? 0.0 : clampedFinal
+                                    if abs(finalVal) > 0.82 {
+                                        QuranHaptics.themeSliderDetent()
+                                    } else {
+                                        QuranHaptics.soft()
+                                    }
+                                    withAnimation(kenyalReleaseSpring) {
+                                        store.setDailyMoodValence(finalVal, for: selectedCalendarDate)
+                                        liveDayValenceScrub = nil
+                                    }
+                                }
+                            }
+                    )
+                }
+                .frame(height: 40)
+
+                // Linked Journal Entries Authored on Selected Calendar Day
+                if !matchingNotes.isEmpty {
+                    VStack(spacing: 7) {
+                        ForEach(matchingNotes) { note in
+                            Button {
+                                QuranHaptics.selection()
+                                onOpenNote(note)
+                            } label: {
+                                HStack(spacing: 9) {
+                                    QuranFeatherQuillIcon(size: 13.5, strokeWidth: 1.7)
+                                        .foregroundStyle(t.accent)
+                                        .frame(width: 28, height: 28)
+                                        .background(t.accent.opacity(isDark ? 0.18 : 0.10), in: Circle())
+
+                                    VStack(alignment: .leading, spacing: 1.5) {
+                                        Text(summaryTitle(for: note, lang: lang))
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(t.primaryInk)
+                                            .lineLimit(1)
+
+                                        Text(note.createdAt.formatted(date: .omitted, time: .shortened))
+                                            .font(.system(size: 11).monospacedDigit())
+                                            .foregroundStyle(t.secondaryInk)
+                                    }
+
+                                    Spacer(minLength: 4)
+
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(t.secondaryInk.opacity(0.6))
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 8.5)
+                                .background(t.insetSurface.opacity(isDark ? 0.72 : 0.68), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+            }
+        }
+        .padding(16)
+        .quranEditorialSurface(cornerRadius: 20)
+    }
+
+    // MARK: 4. Minimalist Mood Rhythm Breakdown Card
+
+    private struct MoodBandSummary: Identifiable {
+        let id: String
+        let label: String
+        let icon: String
+        let repValence: Double
+        let count: Int
+    }
+
+    private func moodBalanceDistributionCard(
+        loggedSlots: [(date: Date, valence: Double)],
+        tokens t: QuranThemeTokens,
+        isDark: Bool,
+        lang: AppLanguage
+    ) -> some View {
+        let total = max(1, loggedSlots.count)
+        let bands: [MoodBandSummary] = [
+            MoodBandSummary(
+                id: "grateful",
+                label: DailyJournalMood.gentleNuanceLabel(for: 0.88, lang: lang),
+                icon: "sun.max.fill",
+                repValence: 0.88,
+                count: loggedSlots.filter { $0.valence >= 0.74 }.count
+            ),
+            MoodBandSummary(
+                id: "bright",
+                label: DailyJournalMood.gentleNuanceLabel(for: 0.52, lang: lang),
+                icon: "sun.max",
+                repValence: 0.52,
+                count: loggedSlots.filter { $0.valence >= 0.38 && $0.valence < 0.74 }.count
+            ),
+            MoodBandSummary(
+                id: "calm",
+                label: DailyJournalMood.gentleNuanceLabel(for: 0.20, lang: lang),
+                icon: "cloud.sun",
+                repValence: 0.20,
+                count: loggedSlots.filter { $0.valence >= 0.06 && $0.valence < 0.38 }.count
+            ),
+            MoodBandSummary(
+                id: "neutral",
+                label: DailyJournalMood.gentleNuanceLabel(for: 0.0, lang: lang),
+                icon: "sun.haze",
+                repValence: 0.0,
+                count: loggedSlots.filter { abs($0.valence) < 0.06 }.count
+            ),
+            MoodBandSummary(
+                id: "quiet",
+                label: DailyJournalMood.gentleNuanceLabel(for: -0.52, lang: lang),
+                icon: "cloud",
+                repValence: -0.52,
+                count: loggedSlots.filter { $0.valence <= -0.06 }.count
+            )
+        ]
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(
+                    L.m(
+                        lang,
+                        en: "Mood Balance",
+                        id: "Sebaran Suasana Hati",
+                        nl: "Stemmingsbalans",
+                        fr: "Répartition",
+                        de: "Stimmungsverteilung",
+                        zh: "心情分布",
+                        ja: "気分の内訳"
+                    )
+                )
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(t.primaryInk)
+
+                Spacer()
+
+                Text("\(loggedSlots.count) \(L.m(lang, en: "days", id: "hari", nl: "dgn", fr: "j.", de: "Tage", zh: "天", ja: "日"))")
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk)
+            }
+
+            VStack(spacing: 10) {
+                ForEach(bands) { band in
+                    let sp = ContinuousMoodSpectrum.sample(valence: band.repValence, isDark: isDark)
+                    let barColor = abs(band.repValence) < 0.06 ? t.secondaryInk.opacity(0.62) : sp.accent
+                    let frac = CGFloat(band.count) / CGFloat(total)
+
+                    HStack(spacing: 10) {
+                        Image(systemName: band.icon)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(barColor)
+                            .frame(width: 18)
+
+                        Text(band.label)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 96, alignment: .leading)
+                            .lineLimit(1)
+
+                        GeometryReader { bGeo in
+                            let w = max(12, bGeo.size.width)
+                            ZStack(alignment: .leading) {
+                                Capsule(style: .continuous)
+                                    .fill(t.insetSurface.opacity(isDark ? 0.85 : 0.78))
+                                    .frame(height: 7)
+
+                                if band.count > 0 {
+                                    Capsule(style: .continuous)
+                                        .fill(barColor)
+                                        .frame(width: max(7, w * frac), height: 7)
+                                }
+                            }
+                            .frame(maxHeight: .infinity)
+                        }
+                        .frame(height: 18)
+
+                        Text("\(band.count)")
+                            .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(band.count > 0 ? t.primaryInk : t.secondaryInk.opacity(0.55))
+                            .frame(width: 26, alignment: .trailing)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .quranEditorialSurface(cornerRadius: 20)
+    }
+
+    // MARK: Calendar & Note Helpers
+
+    private func orderedWeekdayShortSymbols(calendar cal: Calendar) -> [String] {
+        let raw = cal.veryShortStandaloneWeekdaySymbols
+        guard raw.count == 7 else { return ["M", "T", "W", "T", "F", "S", "S"] }
+        let startIdx = max(0, min(6, cal.firstWeekday - 1))
+        return Array(raw[startIdx...]) + Array(raw[..<startIdx])
+    }
+
+    private func calendarCellsForDisplayedMonth(calendar cal: Calendar) -> [Date?] {
+        guard let range = cal.range(of: .day, in: .month, for: displayedMonthStart) else { return [] }
+        let firstWeekdayOfMonth = cal.component(.weekday, from: displayedMonthStart)
+        let leadingBlanks = (firstWeekdayOfMonth - cal.firstWeekday + 7) % 7
+        var cells: [Date?] = Array(repeating: nil, count: leadingBlanks)
+        for day in range {
+            if let d = cal.date(byAdding: .day, value: day - 1, to: displayedMonthStart) {
+                cells.append(cal.startOfDay(for: d))
+            }
+        }
+        return cells
+    }
+
+    private func notesForCalendarDay(_ day: Date) -> [QuranJournalNote] {
+        let cal = Calendar.current
+        return store.journalNotes
+            .filter { cal.isDate($0.createdAt, inSameDayAs: day) }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
+    private func summaryTitle(for note: QuranJournalNote, lang: AppLanguage) -> String {
+        let cleanTitle = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanTitle.isEmpty { return cleanTitle }
+        let cleanBody = note.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanBody.isEmpty {
+            return String(cleanBody.split(whereSeparator: \.isNewline).first ?? Substring(cleanBody))
+        }
+        if let q = note.quotedVerses.first {
+            return "QS. \(q.surahName) · \(q.referenceBadge)"
+        }
+        return L.m(lang, en: "Journal Entry", id: "Catatan Jurnal", nl: "Notitie", fr: "Note", de: "Eintrag", zh: "日记", ja: "ジャーナル")
     }
 }
 
