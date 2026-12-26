@@ -469,7 +469,7 @@ struct HijriCalendarSettingsPageView: View {
     }
 }
 
-// MARK: - 2. Native iOS 26 Liquid Glass Special-Day Welcome Screen (Zero Top Badge, Zero X, Zero Icon Clutter!)
+// MARK: - 2. Unified Start-Page-Twin Special-Day Welcome Screen (Identical Poised Crest Logo, Distinct @3x Masterpiece & Extra-Kenyal Liquid Glass Slide!)
 
 struct RamadanWelcomeCelebrationView: View {
     let onDismiss: () -> Void
@@ -486,14 +486,31 @@ struct SpecialOccasionWelcomeView: View {
     let occasion: IslamicSpecialOccasion
     let onDismiss: () -> Void
 
-    @State private var revealTitle: Bool = false
-    @State private var revealDetails: Bool = false
-    @State private var isSlidingIn: Bool = false
+    @State private var showCalligraphy: Bool = false
+    @State private var morphToSpecialStage: Bool = false
+    @State private var showBottomControls: Bool = false
+    @State private var floatCalligraphy: Bool = false
+    @State private var isLaunching: Bool = false
     @State private var showBismillahInterlude: Bool = false
-    @State private var breatheHorizon: Bool = false
+    @State private var fadeOutBismillah: Bool = false
 
     private var isDarkResolved: Bool {
         (store.appearanceMode.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    @ViewBuilder
+    private func welcomeBottomGlassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 10) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
     }
 
     var body: some View {
@@ -504,310 +521,125 @@ struct SpecialOccasionWelcomeView: View {
         let hijriStr = store.hijriDateString()
 
         ZStack {
-            // Pure Native Theme Canvas
-            QuranLiquidCanvas(readingFocus: false)
-
-            // Distinct Natural Optical Horizon Landscape for Each of the 11 Islamic Occasions (0.0% Continuous CPU!)
-            ZStack {
-                Canvas { ctx, size in
-                    let w = size.width
-                    let h = size.height
-                    guard w > 30, h > 30 else { return }
-
-                    let sunU: Double
-                    let seed: Double
-                    let roughness: Double
-                    let crease: Double
-                    let isWaterScene: Bool
-                    let isDesertScene: Bool
-                    let showsHilal: Bool
-                    let starCount: Int
-                    let farTint: Color
-                    let nearTint: Color
-
-                    switch occasion {
-                    case .jumuah:
-                        sunU = 0.72; seed = 2.1; roughness = 0.56; crease = 0.10
-                        isWaterScene = false; isDesertScene = false; showsHilal = false; starCount = 0
-                        farTint = t.accent; nearTint = t.primaryInk
-                    case .ramadan:
-                        sunU = 0.76; seed = 3.7; roughness = 0.56; crease = 0.14
-                        isWaterScene = false; isDesertScene = false; showsHilal = true; starCount = isDark ? 10 : 6
-                        farTint = t.softGold; nearTint = t.primaryInk
-                    case .laylatulQadr:
-                        sunU = 0.50; seed = 5.9; roughness = 0.62; crease = 0.22
-                        isWaterScene = true; isDesertScene = false; showsHilal = false; starCount = isDark ? 16 : 8
-                        farTint = t.softGold; nearTint = isDark ? Color(red: 0.14, green: 0.22, blue: 0.38) : t.primaryInk
-                    case .nuzululQuran:
-                        sunU = 0.68; seed = 7.3; roughness = 0.80; crease = 0.46
-                        isWaterScene = false; isDesertScene = false; showsHilal = true; starCount = isDark ? 14 : 7
-                        farTint = t.softGold; nearTint = t.primaryInk
-                    case .eidAlFitr:
-                        sunU = 0.64; seed = 9.1; roughness = 0.52; crease = 0.08
-                        isWaterScene = false; isDesertScene = false; showsHilal = false; starCount = 0
-                        farTint = t.accent; nearTint = t.primaryInk
-                    case .dayOfArafah:
-                        sunU = 0.30; seed = 11.4; roughness = 0.28; crease = 0.28
-                        isWaterScene = false; isDesertScene = true; showsHilal = false; starCount = 0
-                        farTint = t.softGold; nearTint = t.accent
-                    case .eidAlAdha:
-                        sunU = 0.70; seed = 13.8; roughness = 0.64; crease = 0.20
-                        isWaterScene = false; isDesertScene = false; showsHilal = false; starCount = 0
-                        farTint = t.softGold; nearTint = t.accent
-                    case .islamicNewYear:
-                        sunU = 0.74; seed = 15.2; roughness = 0.42; crease = 0.18
-                        isWaterScene = false; isDesertScene = true; showsHilal = true; starCount = isDark ? 12 : 6
-                        farTint = t.accent; nearTint = t.primaryInk
-                    case .dayOfAshura:
-                        sunU = 0.62; seed = 17.6; roughness = 0.46; crease = 0.06
-                        isWaterScene = true; isDesertScene = false; showsHilal = false; starCount = 0
-                        farTint = t.accent; nearTint = t.primaryInk
-                    case .mawlidNabi:
-                        sunU = 0.56; seed = 19.3; roughness = 0.50; crease = 0.08
-                        isWaterScene = false; isDesertScene = false; showsHilal = false; starCount = 0
-                        farTint = t.accent; nearTint = t.softGold
-                    case .israMiraj:
-                        sunU = 0.52; seed = 21.7; roughness = 0.68; crease = 0.28
-                        isWaterScene = false; isDesertScene = false; showsHilal = false; starCount = isDark ? 18 : 9
-                        farTint = Color(red: 0.48, green: 0.62, blue: 0.88); nearTint = t.primaryInk
-                    }
-
-                    // 1. Soft atmospheric horizon glow rising from lower third
-                    let horizonCenter = CGPoint(x: w * CGFloat(sunU), y: h * 0.86)
-                    let horizonR = max(w, h) * 0.68
-                    ctx.fill(
-                        Path(ellipseIn: CGRect(x: horizonCenter.x - horizonR, y: horizonCenter.y - horizonR * 0.65, width: horizonR * 2, height: horizonR * 1.3)),
-                        with: .radialGradient(
-                            Gradient(colors: [
-                                t.softGold.opacity(isDark ? 0.16 : 0.13),
-                                t.accent.opacity(isDark ? 0.06 : 0.05),
-                                Color.clear
-                            ]),
-                            center: horizonCenter,
-                            startRadius: 8,
-                            endRadius: horizonR
-                        )
-                    )
-
-                    // 2. Subtle high-altitude sky depth + pinpoint stars + optional razor-thin astronomical Hilal
-                    if starCount > 0 {
-                        if isDark {
-                            let skyR = max(w, h) * 0.56
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: w * CGFloat(sunU) - skyR, y: h * 0.14 - skyR * 0.6, width: skyR * 2, height: skyR * 1.2)),
-                                with: .radialGradient(
-                                    Gradient(colors: [
-                                        Color(red: 0.14, green: 0.25, blue: 0.48).opacity(0.20),
-                                        .clear
-                                    ]),
-                                    center: CGPoint(x: w * CGFloat(sunU), y: h * 0.14),
-                                    startRadius: 6,
-                                    endRadius: skyR
-                                )
-                            )
-                        }
-
-                        QuranHorizonOptics.drawPinpointStars(
-                            ctx: &ctx,
-                            w: w,
-                            h: h,
-                            seed: seed,
-                            color: isDark ? Color(red: 0.96, green: 0.95, blue: 0.91) : t.primaryInk.opacity(0.45),
-                            count: starCount,
-                            maxYFrac: 0.38,
-                            baseAlpha: isDark ? 0.66 : 0.22
-                        )
-                    }
-
-                    if showsHilal {
-                        QuranHorizonOptics.drawAstronomicalHilal(
-                            ctx: &ctx,
-                            center: CGPoint(x: w * 0.76, y: h * 0.16),
-                            radius: 16,
-                            tiltRadians: -0.52,
-                            litColor: isDark ? Color(red: 0.97, green: 0.93, blue: 0.83) : t.softGold.opacity(0.86),
-                            earthshineOpacity: isDark ? 0.035 : 0.02,
-                            haloOpacity: isDark ? 0.20 : 0.14
-                        )
-                    }
-
-                    // 3. Occasion-specific natural horizon silhouette along bottom 22% (zero clip-art!)
-                    if isWaterScene {
-                        let farPts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: 0.82, amplitudeFrac: 0.032, seed: seed, roughness: roughness, crease: crease)
-                        ctx.fill(
-                            QuranHorizonOptics.closedTerrainPolygon(from: farPts, w: w, h: h),
-                            with: .linearGradient(
-                                Gradient(colors: [farTint.opacity(isDark ? 0.14 : 0.09), .clear]),
-                                startPoint: CGPoint(x: w * 0.5, y: h * 0.78),
-                                endPoint: CGPoint(x: w * 0.5, y: h * 0.88)
-                            )
-                        )
-                        let wy = h * 0.84
-                        ctx.fill(
-                            Path(CGRect(x: 0, y: wy, width: w, height: h - wy + 2)),
-                            with: .linearGradient(
-                                Gradient(colors: [t.softGold.opacity(isDark ? 0.12 : 0.10), nearTint.opacity(isDark ? 0.16 : 0.06)]),
-                                startPoint: CGPoint(x: w * 0.5, y: wy),
-                                endPoint: CGPoint(x: w * 0.5, y: h)
-                            )
-                        )
-                        let gx = w * CGFloat(sunU)
-                        for i in 0..<5 {
-                            let u = Double(i) / 4.0
-                            let sy = wy + (h - wy) * CGFloat(0.14 + u * u * 0.72)
-                            let hw = w * CGFloat(0.03 + u * 0.08)
-                            ctx.fill(
-                                Path(ellipseIn: CGRect(x: gx - hw, y: sy, width: hw * 2, height: 1.0)),
-                                with: .color(Color.white.opacity((isDark ? 0.16 : 0.28) * (1.0 - u * 0.5)))
-                            )
-                        }
-                    } else if isDesertScene {
-                        for (idx, by) in [CGFloat(0.84), CGFloat(0.89)].enumerated() {
-                            let pts = QuranHorizonOptics.sampleRidgePoints(w: w, h: h, baseYFrac: by, amplitudeFrac: idx == 0 ? 0.044 : 0.034, seed: seed + Double(idx) * 2.6, roughness: roughness, crease: crease)
-                            ctx.fill(
-                                QuranHorizonOptics.closedTerrainPolygon(from: pts, w: w, h: h),
-                                with: .linearGradient(
-                                    Gradient(stops: [
-                                        .init(color: nearTint.opacity(isDark ? 0.14 : 0.08), location: 0.0),
-                                        .init(color: farTint.opacity(isDark ? 0.16 : 0.11), location: sunU)
-                                    ]),
-                                    startPoint: CGPoint(x: 0, y: h * by),
-                                    endPoint: CGPoint(x: w, y: h)
-                                )
-                            )
-                            ctx.stroke(
-                                QuranHorizonOptics.smoothOpenContour(from: pts),
-                                with: .color(t.softGold.opacity(isDark ? 0.18 : 0.16)),
-                                style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
-                            )
-                        }
-                    } else {
-                        let farPts = QuranHorizonOptics.sampleRidgePoints(
-                            w: w, h: h, baseYFrac: 0.84, amplitudeFrac: 0.050, seed: seed, roughness: roughness, crease: crease
-                        )
-                        ctx.fill(
-                            QuranHorizonOptics.closedTerrainPolygon(from: farPts, w: w, h: h),
-                            with: .linearGradient(
-                                Gradient(stops: [
-                                    .init(color: farTint.opacity(isDark ? 0.14 : 0.10), location: 0.0),
-                                    .init(color: t.canvas.opacity(0.0), location: 1.0)
-                                ]),
-                                startPoint: CGPoint(x: w * 0.5, y: h * 0.78),
-                                endPoint: CGPoint(x: w * 0.5, y: h)
-                            )
-                        )
-                        let nearPts = QuranHorizonOptics.sampleRidgePoints(
-                            w: w, h: h, baseYFrac: 0.89, amplitudeFrac: 0.036, seed: seed + 3.4, roughness: max(0.38, roughness - 0.1), crease: max(0.0, crease - 0.1)
-                        )
-                        ctx.fill(
-                            QuranHorizonOptics.closedTerrainPolygon(from: nearPts, w: w, h: h),
-                            with: .linearGradient(
-                                Gradient(stops: [
-                                    .init(color: nearTint.opacity(isDark ? 0.10 : 0.05), location: 0.0),
-                                    .init(color: nearTint.opacity(isDark ? 0.04 : 0.02), location: 1.0)
-                                ]),
-                                startPoint: CGPoint(x: w * 0.5, y: h * 0.84),
-                                endPoint: CGPoint(x: w * 0.5, y: h)
-                            )
-                        )
-                        ctx.stroke(
-                            QuranHorizonOptics.smoothOpenContour(from: farPts),
-                            with: .color(t.softGold.opacity(isDark ? 0.16 : 0.14)),
-                            style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
-                        )
-                    }
-                }
-
-                // Gentle CoreAnimation horizon breath (0.0% App CPU)
-                GeometryReader { geo in
-                    let r = max(geo.size.width * 0.85, geo.size.height * 0.45)
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    t.softGold.opacity(isDark ? 0.12 : 0.09),
-                                    .clear
-                                ],
-                                center: .center,
-                                startRadius: 8,
-                                endRadius: r * 0.5
-                            )
-                        )
-                        .frame(width: r, height: r)
-                        .position(x: geo.size.width * 0.5, y: geo.size.height * 0.86)
-                        .scaleEffect(breatheHorizon ? 1.08 : 0.94)
-                        .opacity(breatheHorizon ? 0.90 : 0.52)
-                }
-            }
+            // Identical 120fps Zero-CPU Perceptual Silk Backdrop as Start Page
+            QuranStartSanctuaryMeshBackdrop(
+                edition: occasionTheme,
+                tokens: t,
+                isDark: isDark,
+                isPaused: isLaunching
+            )
             .ignoresSafeArea()
             .allowsHitTesting(false)
 
-            VStack(spacing: 20) {
-                Spacer(minLength: 48)
+            VStack(spacing: 0) {
+                // Top safe-area balance matching Start Page top utility bar slot (36pt + 10pt top padding)
+                Color.clear
+                    .frame(height: 36)
+                    .padding(.top, 10)
+                    .allowsHitTesting(false)
 
-                // Authentic DecoType Diwan Thuluth Calligraphy Centerpiece
+                // Identical Stage Choreography as Start Page: Gliding Unobstructed Crest Logo + Distinct Special-Day Masterpiece
+                GeometryReader { stageGeo in
+                    let stageH = max(300, stageGeo.size.height)
+                    let isCompactStage = stageH < 470
+                    let logoScale: CGFloat = morphToSpecialStage ? (isCompactStage ? 0.43 : 0.49) : 1.0
+                    let logoYOffset: CGFloat = morphToSpecialStage ? -min(188, max(116, stageH * 0.31)) : 0
+                    let centerpieceScale: CGFloat = isCompactStage ? 0.80 : 1.0
+                    let centerpieceYOffset: CGFloat = isCompactStage ? 26 : 36
+
+                    ZStack {
+                        if morphToSpecialStage {
+                            QuranSpecialStartCenterpieceView(
+                                edition: occasionTheme,
+                                isDark: isDark,
+                                activeEidHoliday: occasion
+                            )
+                            .scaleEffect(centerpieceScale)
+                            .offset(y: centerpieceYOffset + (floatCalligraphy ? -2.2 : 2.2))
+                            .transition(
+                                .asymmetric(
+                                    insertion: AnyTransition(.blurReplace)
+                                        .combined(with: .scale(scale: 0.90))
+                                        .combined(with: .opacity),
+                                    removal: AnyTransition(.blurReplace)
+                                        .combined(with: .scale(scale: 0.93))
+                                        .combined(with: .opacity)
+                                )
+                            )
+                        }
+
+                        Image("ThuluthCalligraphyMark")
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: 176)
+                            .foregroundStyle(
+                                QuranSpecialTazhibPalette.crestCalligraphyGradient(
+                                    for: occasionTheme,
+                                    tokens: t,
+                                    isDark: isDark
+                                )
+                            )
+                            .shadow(
+                                color: QuranSpecialTazhibPalette.crestCalligraphyGlow(
+                                    for: occasionTheme,
+                                    tokens: t,
+                                    isDark: isDark
+                                ),
+                                radius: 18,
+                                x: 0,
+                                y: 4
+                            )
+                            .padding(.vertical, 6)
+                            .drawingGroup()
+                            .scaleEffect(logoScale)
+                            .offset(y: logoYOffset + (floatCalligraphy ? -2.6 : 2.6))
+                            .accessibilityLabel("Al-Qur'an al-Karim")
+                    }
+                    .offset(y: showCalligraphy ? 0 : 16)
+                    .scaleEffect(showCalligraphy ? (isLaunching ? 1.04 : 1.0) : 0.91)
+                    .blur(radius: showCalligraphy ? (isLaunching ? 4 : 0) : 14)
+                    .opacity(showCalligraphy ? (isLaunching ? 0 : 1) : 0)
+                    .frame(width: stageGeo.size.width, height: stageGeo.size.height)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                // Identical Extra-Kenyal Native Liquid Glass Slide Pillbar + Minimalist Footer Slot as Start Page!
                 VStack(spacing: 14) {
-                    if !occasion.showsHilalAdjuster {
-                        Text(hijriStr)
-                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                            .tracking(0.6)
-                            .foregroundStyle(t.secondaryInk.opacity(0.86))
+                    welcomeBottomGlassContainer {
+                        QuranLiquidSlideControl(
+                            title: occasion.slideTitle(for: lang),
+                            labelColor: t.secondaryInk.opacity(isDark ? 0.92 : 0.88),
+                            shimmerColor: isDark ? Color.white.opacity(0.95) : t.primaryInk.opacity(0.78),
+                            knobFill: isDark ? Color.white.opacity(0.96) : Color.white,
+                            knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
+                            progressFill: t.primaryInk.opacity(isDark ? 0.13 : 0.06)
+                        ) {
+                            triggerOccasionSlideLaunch()
+                        }
                     }
 
-                    QuranOccasionCalligraphyView(
-                        occasion: occasion,
-                        color: t.primaryInk,
-                        gradientColors: isDark
-                            ? [t.primaryInk, t.softGold.opacity(0.92), t.primaryInk]
-                            : [t.primaryInk, t.primaryInk.opacity(0.86)]
-                    )
-                    .frame(maxWidth: 236, maxHeight: 84)
-                    .shadow(color: t.softGold.opacity(isDark ? 0.16 : 0.06), radius: 14, x: 0, y: 3)
-                    .accessibilityLabel(occasion.arabicCalligraphy)
-                    .opacity(revealTitle ? 1 : 0)
-                    .scaleEffect(revealTitle ? 1.0 : 0.94)
-                    .blur(radius: revealTitle ? 0 : 8)
-
-                    Text(occasion.headline(for: lang))
-                        .font(.system(size: 16.5, weight: .semibold))
-                        .tracking(-0.25)
-                        .foregroundStyle(t.primaryInk)
-                        .multilineTextAlignment(.center)
-
-                    Text(occasion.message(for: lang, hijriDate: hijriStr))
-                        .font(.system(size: 13.5, weight: .regular))
-                        .foregroundStyle(t.secondaryInk)
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(4.0)
-                        .frame(maxWidth: 296)
-                }
-                .opacity(revealDetails && !isSlidingIn ? 1 : 0)
-                .offset(y: revealDetails ? 0 : 10)
-
-                Spacer()
-
-                VStack(spacing: 16) {
-                    // Minimalist Symmetrical Hilal Date Stepper Pill (Ramadan Only)
                     if occasion.showsHilalAdjuster {
-                        HStack(spacing: 14) {
+                        HStack(spacing: 12) {
                             Button {
                                 guard store.hijriDayOffset > -2 else { return }
                                 QuranHaptics.selection()
                                 store.hijriDayOffset -= 1
                             } label: {
                                 Text("−")
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(store.hijriDayOffset > -2 ? t.primaryInk : t.secondaryInk.opacity(0.35))
-                                    .frame(width: 26, height: 26)
-                                    .background(t.insetSurface.opacity(isDark ? 0.85 : 0.92), in: Circle())
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk.opacity(store.hijriDayOffset > -2 ? (isDark ? 0.82 : 0.72) : 0.30))
+                                    .frame(width: 24, height: 18)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .disabled(store.hijriDayOffset <= -2)
                             .accessibilityLabel(L.m(lang, en: "Previous day", id: "Mundur 1 hari", nl: "Vorige dag", fr: "Jour précédent", de: "Vorheriger Tag", zh: "减一天", ja: "前日"))
 
                             Text(hijriStr)
-                                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.primaryInk)
+                                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                                .tracking(0.15)
+                                .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.72 : 0.60))
                                 .contentTransition(.numericText())
 
                             Button {
@@ -816,84 +648,96 @@ struct SpecialOccasionWelcomeView: View {
                                 store.hijriDayOffset += 1
                             } label: {
                                 Text("+")
-                                    .font(.system(size: 14.5, weight: .medium))
-                                    .foregroundStyle(store.hijriDayOffset < 2 ? t.primaryInk : t.secondaryInk.opacity(0.35))
-                                    .frame(width: 26, height: 26)
-                                    .background(t.insetSurface.opacity(isDark ? 0.85 : 0.92), in: Circle())
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk.opacity(store.hijriDayOffset < 2 ? (isDark ? 0.82 : 0.72) : 0.30))
+                                    .frame(width: 24, height: 18)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .disabled(store.hijriDayOffset >= 2)
                             .accessibilityLabel(L.m(lang, en: "Next day", id: "Maju 1 hari", nl: "Volgende dag", fr: "Jour suivant", de: "Nächster Tag", zh: "加一天", ja: "翌日"))
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .quranGlassCapsule(interactive: true)
-                    }
-
-                    // Native Liquid Glass Slide Control (Reveals localized Bismillah then enters app / suggested Surah!)
-                    QuranLiquidSlideControl(
-                        title: occasion.slideTitle(for: lang),
-                        labelColor: t.secondaryInk,
-                        shimmerColor: t.primaryInk,
-                        knobFill: isDark ? Color.white.opacity(0.95) : Color.white,
-                        knobIconColor: isDark ? Color(white: 0.10) : t.primaryInk,
-                        progressFill: t.accent.opacity(0.12)
-                    ) {
-                        guard !isSlidingIn else { return }
-                        withAnimation(.easeInOut(duration: 0.28)) {
-                            isSlidingIn = true
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
-                            withAnimation(.spring(duration: 0.58, bounce: 0.0)) {
-                                showBismillahInterlude = true
-                            }
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.38) {
-                            onDismiss()
-                            if let suggested = occasion.suggestedReading {
-                                let targetAyah: Int
-                                if occasion == .jumuah {
-                                    targetAyah = store.recentPositions.first(where: { $0.surahNumber == suggested.surah })?.ayahNumber ?? suggested.ayah
-                                } else {
-                                    targetAyah = suggested.ayah
-                                }
-                                let page = repository.ayah(surah: suggested.surah, ayah: targetAyah)?.page
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-                                    store.openSurah(suggested.surah, ayah: targetAyah, page: page)
-                                }
-                            }
-                        }
+                    } else {
+                        Text(hijriStr)
+                            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                            .tracking(0.15)
+                            .foregroundStyle(t.secondaryInk.opacity(isDark ? 0.68 : 0.56))
                     }
                 }
-                .padding(.bottom, 28)
-                .opacity(revealDetails && !isSlidingIn ? 1 : 0)
+                .padding(.bottom, 16)
+                .opacity(showBottomControls && !isLaunching ? 1 : 0)
+                .offset(y: showBottomControls ? 0 : 16)
             }
             .padding(.horizontal, 26)
-            .allowsHitTesting(!isSlidingIn)
+            .allowsHitTesting(!isLaunching)
 
+            // Post-Slide Official Localized Basmalah Greeting (Identical to Start Page!)
             if showBismillahInterlude {
-                Text(L.startBismillahTranslated(store.language))
+                Text(L.startBismillahTranslated(lang))
                     .font(.system(size: 16, weight: .regular))
                     .tracking(0.1)
-                    .lineSpacing(4.5)
+                    .lineSpacing(4.8)
                     .foregroundStyle(t.primaryInk.opacity(isDark ? 0.94 : 0.88))
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 292)
-                    .padding(.horizontal, 28)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)).combined(with: AnyTransition(.blurReplace)))
+                    .frame(maxWidth: 312)
+                    .padding(.horizontal, 26)
+                    .opacity(fadeOutBismillah ? 0 : 1)
+                    .scaleEffect(fadeOutBismillah ? 1.02 : 1.0)
+                    .blur(radius: fadeOutBismillah ? 4 : 0)
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity.combined(with: .scale(scale: 0.96)).combined(with: AnyTransition(.blurReplace)),
+                            removal: .opacity
+                        )
+                    )
                     .allowsHitTesting(false)
             }
         }
         .quranThemeRoot(occasionTheme, appearance: store.appearanceMode)
         .onAppear {
-            withAnimation(.easeInOut(duration: 8.5).repeatForever(autoreverses: true)) {
-                breatheHorizon = true
+            withAnimation(.spring(duration: 0.72, bounce: 0.04).delay(0.04)) {
+                showCalligraphy = true
             }
-            withAnimation(.spring(duration: 0.72, bounce: 0.0).delay(0.08)) {
-                revealTitle = true
+            withAnimation(.spring(response: 0.60, dampingFraction: 0.83).delay(0.18)) {
+                morphToSpecialStage = true
             }
-            withAnimation(.spring(duration: 0.65, bounce: 0.0).delay(0.22)) {
-                revealDetails = true
+            withAnimation(QuranLiquidSpring.startReveal.delay(0.28)) {
+                showBottomControls = true
+            }
+            withAnimation(.easeInOut(duration: 3.6).repeatForever(autoreverses: true)) {
+                floatCalligraphy = true
+            }
+        }
+    }
+
+    private func triggerOccasionSlideLaunch() {
+        guard !isLaunching else { return }
+        withAnimation(.easeInOut(duration: 0.32)) {
+            isLaunching = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+            withAnimation(.spring(duration: 0.65, bounce: 0.0)) {
+                showBismillahInterlude = true
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.48) {
+            withAnimation(.easeInOut(duration: 0.28)) {
+                fadeOutBismillah = true
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.74) {
+            onDismiss()
+            if let suggested = occasion.suggestedReading {
+                let targetAyah: Int
+                if occasion == .jumuah {
+                    targetAyah = store.recentPositions.first(where: { $0.surahNumber == suggested.surah })?.ayahNumber ?? suggested.ayah
+                } else {
+                    targetAyah = suggested.ayah
+                }
+                let page = repository.ayah(surah: suggested.surah, ayah: targetAyah)?.page
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                    store.openSurah(suggested.surah, ayah: targetAyah, page: page)
+                }
             }
         }
     }

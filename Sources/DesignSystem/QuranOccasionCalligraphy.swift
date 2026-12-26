@@ -178,13 +178,59 @@ struct QuranSpecialTazhibPalette: Sendable {
                     goldRich: Color(red: 0.72, green: 0.44, blue: 0.15),
                     auraGlow: Color(red: 0.84, green: 0.52, blue: 0.32)
                 )
-        default:
+                default:
             return QuranSpecialTazhibPalette(
                 goldHighlight: Color(red: 0.95, green: 0.82, blue: 0.52),
                 goldMid: Color(red: 0.80, green: 0.62, blue: 0.26),
                 goldRich: Color(red: 0.90, green: 0.74, blue: 0.40),
                 auraGlow: Color(red: 0.88, green: 0.70, blue: 0.32)
             )
+        }
+    }
+
+    static func crestCalligraphyGradient(for edition: QuranAppTheme, tokens t: QuranThemeTokens, isDark: Bool) -> LinearGradient {
+        switch edition {
+        case .ramadan:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color(red: 1.00, green: 0.97, blue: 0.88), Color(red: 0.96, green: 0.78, blue: 0.40), Color(red: 0.99, green: 0.92, blue: 0.74)]
+                    : [Color(red: 0.11, green: 0.20, blue: 0.42), Color(red: 0.62, green: 0.41, blue: 0.10)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .jumuah:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color(red: 0.97, green: 0.98, blue: 0.93), Color(red: 0.92, green: 0.79, blue: 0.45), Color(red: 0.88, green: 0.96, blue: 0.90)]
+                    : [Color(red: 0.07, green: 0.34, blue: 0.24), Color(red: 0.56, green: 0.41, blue: 0.11)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .eid:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color(red: 1.00, green: 0.96, blue: 0.90), Color(red: 0.95, green: 0.77, blue: 0.48), Color(red: 0.98, green: 0.88, blue: 0.78)]
+                    : [Color(red: 0.50, green: 0.11, blue: 0.24), Color(red: 0.74, green: 0.48, blue: 0.14)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        default:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color.white, t.primaryInk, t.softGold.opacity(0.95)]
+                    : [t.primaryInk, t.primaryInk.opacity(0.88)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+    }
+
+    static func crestCalligraphyGlow(for edition: QuranAppTheme, tokens t: QuranThemeTokens, isDark: Bool) -> Color {
+        switch edition {
+        case .ramadan, .jumuah, .eid:
+            return t.softGold.opacity(isDark ? 0.34 : 0.16)
+        default:
+            return t.softGold.opacity(isDark ? 0.24 : 0.08)
         }
     }
 }
@@ -580,6 +626,9 @@ struct QuranSpecialStartCenterpieceView: View {
     }
 
     private var accessibilityTitle: String {
+        if let activeEidHoliday {
+            return activeEidHoliday.arabicCalligraphy
+        }
         switch edition {
         case .ramadan: return "Ramadan Karim"
         case .jumuah: return "Jumu'ah Mubarakah"
@@ -714,7 +763,13 @@ struct QuranSpecialStartCenterpieceView: View {
                 }
                 cg.restoreGState()
 
-                let ramadanGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: .ramadan)
+                let ramadanOccasion: IslamicSpecialOccasion = {
+                    if let activeEidHoliday, (activeEidHoliday == .laylatulQadr || activeEidHoliday == .nuzululQuran || activeEidHoliday == .ramadan) {
+                        return activeEidHoliday
+                    }
+                    return .ramadan
+                }()
+                let ramadanGlyph = QuranOccasionCalligraphyView.normalizedGlyph(for: ramadanOccasion)
                 QuranSpecialArtGeometry.drawNormalizedGlyph(
                     cg: cg,
                     item: ramadanGlyph,
@@ -934,7 +989,7 @@ struct QuranSpecialStartCenterpieceView: View {
                     item: cartoucheGlyph,
                     cx: cx,
                     cy: cy,
-                    height: 110.0,
+                    height: 116.0,
                     topColor: isDark ? QuranSpecialArtGeometry.c(1.00, 0.93, 0.76, 0.72) : QuranSpecialArtGeometry.c(0.72, 0.44, 0.14, 0.58),
                     midColor: isDark ? QuranSpecialArtGeometry.c(0.91, 0.69, 0.36, 0.72) : QuranSpecialArtGeometry.c(0.54, 0.14, 0.26, 0.58),
                     botColor: isDark ? QuranSpecialArtGeometry.c(0.98, 0.86, 0.66, 0.72) : QuranSpecialArtGeometry.c(0.72, 0.44, 0.14, 0.58)
@@ -942,13 +997,13 @@ struct QuranSpecialStartCenterpieceView: View {
 
                 // Master Thuluth Greeting (Active Hijri Major Holiday or Default عيد مبارك)
                 let greetingGlyph: (aspect: CGFloat, path: CGPath) = {
-                    if let specific = activeEidHoliday {
+                    if let specific = activeEidHoliday, specific.recommendedTheme == .eid {
                         return QuranOccasionCalligraphyView.normalizedGlyph(for: specific)
                     }
                     return QuranMushafIlluminationView.normalizedGlyph(for: .eidMubarakThuluth)
                 }()
-                let maxCalligW: CGFloat = 76.0
-                let targetH = min(26.5, maxCalligW / max(1.0, greetingGlyph.aspect))
+                let maxCalligW: CGFloat = 94.0
+                let targetH = min(27.0, maxCalligW / max(1.0, greetingGlyph.aspect))
                 QuranSpecialArtGeometry.drawNormalizedGlyph(
                     cg: cg,
                     item: greetingGlyph,

@@ -1463,14 +1463,15 @@ struct QuranLiquidSlideControl: View {
     @State private var lastHapticNotch: Int = 0
     @State private var velocityJellyStretch: CGFloat = 0
     @State private var edgeRubberStretch: CGFloat = 0
+    @State private var completionBounce: CGFloat = 0
     @State private var shimmerOffset: CGFloat = -1.0
 
     private var kenyalGrabSpring: Animation {
-        .interpolatingSpring(mass: 0.36, stiffness: 300, damping: 11.6)
+        .interpolatingSpring(mass: 0.34, stiffness: 320, damping: 10.4)
     }
 
     private var kenyalSnapBackSpring: Animation {
-        .interpolatingSpring(mass: 0.44, stiffness: 235, damping: 11.8)
+        .interpolatingSpring(mass: 0.42, stiffness: 240, damping: 10.8)
     }
 
     var body: some View {
@@ -1546,14 +1547,14 @@ struct QuranLiquidSlideControl: View {
                 }
                 .frame(width: thumbSize, height: thumbSize)
                 .scaleEffect(
-                    x: isDragging ? (1.10 + velocityJellyStretch) : 1.0,
-                    y: isDragging ? (0.94 - velocityJellyStretch * 0.36) : 1.0
+                    x: (isDragging ? (1.12 + velocityJellyStretch) : 1.0) - completionBounce * 0.08,
+                    y: (isDragging ? (0.93 - velocityJellyStretch * 0.38) : 1.0) + completionBounce * 0.09
                 )
                 .animation(kenyalGrabSpring, value: isDragging)
                 .contentShape(Circle())
                 .offset(x: inset + clampedX)
                 .gesture(
-                    DragGesture(minimumDistance: 1, coordinateSpace: .local)
+                    DragGesture(minimumDistance: 0, coordinateSpace: .local)
                         .onChanged { value in
                             guard !didComplete else { return }
                             if !isDragging {
@@ -1565,13 +1566,13 @@ struct QuranLiquidSlideControl: View {
                             let rawTranslation = value.translation.width
                             let nextX = min(maxTravel, max(0, rawTranslation))
                             let speed = abs(value.velocity.width)
-                            let nextStretch = min(0.15, CGFloat(tanh(Double(speed) / 1500.0)) * 0.15)
+                            let nextStretch = min(0.17, CGFloat(tanh(Double(speed) / 1400.0)) * 0.17)
                             let nextRubber: CGFloat = {
                                 if rawTranslation < 0 {
-                                    return -min(8.0, log1p(abs(rawTranslation) * 0.35) * 2.6)
-                                } else if rawTranslation > maxTravel * 0.78 {
-                                    let over = rawTranslation - maxTravel * 0.78
-                                    return min(8.5, log1p(over * 0.32) * 2.8)
+                                    return -min(9.0, log1p(abs(rawTranslation) * 0.38) * 2.8)
+                                } else if rawTranslation > maxTravel * 0.76 {
+                                    let over = rawTranslation - maxTravel * 0.76
+                                    return min(9.5, log1p(over * 0.35) * 3.0)
                                 }
                                 return 0
                             }()
@@ -1627,11 +1628,11 @@ struct QuranLiquidSlideControl: View {
                 )
             }
             .scaleEffect(
-                x: 1.0 + abs(edgeRubberStretch) * 0.0052,
-                y: 1.0 - abs(edgeRubberStretch) * 0.0034,
+                x: 1.0 + abs(edgeRubberStretch) * 0.0056 + completionBounce * 0.022,
+                y: 1.0 - abs(edgeRubberStretch) * 0.0038 - completionBounce * 0.018,
                 anchor: edgeRubberStretch >= 0 ? .leading : .trailing
             )
-            .offset(x: edgeRubberStretch * 0.48)
+            .offset(x: edgeRubberStretch * 0.52)
         }
         .frame(maxWidth: maxWidth)
         .frame(height: trackHeight)
@@ -1674,12 +1675,18 @@ struct QuranLiquidSlideControl: View {
         withAnimation(kenyalGrabSpring) {
             isDragging = false
             velocityJellyStretch = 0
+            completionBounce = 1.0
         }
-        withAnimation(.interpolatingSpring(mass: 0.38, stiffness: 290, damping: 12.6)) {
+        withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 310, damping: 11.4)) {
             dragX = maxTravel
             edgeRubberStretch = 0
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
+            withAnimation(.interpolatingSpring(mass: 0.38, stiffness: 280, damping: 12.2)) {
+                completionBounce = 0
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
             onUnlocked()
         }
     }

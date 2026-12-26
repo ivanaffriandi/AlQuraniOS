@@ -455,49 +455,11 @@ struct QuranStartView: View {
     }
 
     private func calligraphyForegroundGradient(tokens t: QuranThemeTokens, isDark: Bool) -> LinearGradient {
-        switch store.selectedTheme {
-        case .ramadan:
-            return LinearGradient(
-                colors: isDark
-                    ? [Color(red: 1.00, green: 0.97, blue: 0.88), Color(red: 0.96, green: 0.78, blue: 0.40), Color(red: 0.99, green: 0.92, blue: 0.74)]
-                    : [Color(red: 0.11, green: 0.20, blue: 0.42), Color(red: 0.62, green: 0.41, blue: 0.10)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        case .jumuah:
-            return LinearGradient(
-                colors: isDark
-                    ? [Color(red: 0.97, green: 0.98, blue: 0.93), Color(red: 0.92, green: 0.79, blue: 0.45), Color(red: 0.88, green: 0.96, blue: 0.90)]
-                    : [Color(red: 0.07, green: 0.34, blue: 0.24), Color(red: 0.56, green: 0.41, blue: 0.11)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        case .eid:
-            return LinearGradient(
-                colors: isDark
-                    ? [Color(red: 1.00, green: 0.96, blue: 0.90), Color(red: 0.95, green: 0.77, blue: 0.48), Color(red: 0.98, green: 0.88, blue: 0.78)]
-                    : [Color(red: 0.50, green: 0.11, blue: 0.24), Color(red: 0.74, green: 0.48, blue: 0.14)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        default:
-            return LinearGradient(
-                colors: isDark
-                    ? [Color.white, t.primaryInk, t.softGold.opacity(0.95)]
-                    : [t.primaryInk, t.primaryInk.opacity(0.88)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
+        QuranSpecialTazhibPalette.crestCalligraphyGradient(for: store.selectedTheme, tokens: t, isDark: isDark)
     }
 
     private func calligraphyGlowColor(tokens t: QuranThemeTokens, isDark: Bool) -> Color {
-        switch store.selectedTheme {
-        case .ramadan, .jumuah, .eid:
-            return t.softGold.opacity(isDark ? 0.34 : 0.16)
-        default:
-            return t.softGold.opacity(isDark ? 0.24 : 0.08)
-        }
+        QuranSpecialTazhibPalette.crestCalligraphyGlow(for: store.selectedTheme, tokens: t, isDark: isDark)
     }
 
     private func handleSlideUnlocked() {
@@ -692,7 +654,7 @@ struct QuranStartView: View {
 
 // MARK: - 120fps Zero-CPU Static Metal Perceptual Silk Backdrop (Zero Circles/Ellipses, Zero Grain/Pattern, Distinct Ramadan & Jumu'ah Atmospheres!)
 
-private struct QuranStartSanctuaryMeshBackdrop: View {
+struct QuranStartSanctuaryMeshBackdrop: View {
     let edition: QuranAppTheme
     let tokens: QuranThemeTokens
     let isDark: Bool
