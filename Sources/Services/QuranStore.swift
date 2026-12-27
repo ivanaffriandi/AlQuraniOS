@@ -1915,6 +1915,13 @@ final class QuranStore: ObservableObject {
         selectedTab = .settings
     }
 
+    func openFaithCirclePage() {
+        if selectedTab != .settings {
+            selectedTab = .settings
+        }
+        pendingSettingsSubpageRaw = "faithCircle"
+    }
+
     func openThemePage() {
         if selectedTab == .settings {
             pendingSettingsSubpageRaw = "themeAtelier"

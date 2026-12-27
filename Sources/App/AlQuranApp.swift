@@ -720,13 +720,14 @@ private struct AlQuranRootView: View {
                     .environmentObject(repository)
                     .environmentObject(store)
             }
-            .sheet(isPresented: $faithCircle.showFaithCircleSheet) {
-                FaithCircleDashboardView(manager: faithCircle, isModalSheet: true)
-                    .environmentObject(repository)
-                    .environmentObject(store)
-                    .quranThemeRoot(store.effectiveTheme, appearance: store.appearanceMode)
+            .quranDrawer(isPresented: $faithCircle.showJoinSheetFromDeepLink) {
+                FaithCircleJoinConfirmationSheet(
+                    manager: faithCircle,
+                    defaultDisplayName: store.userDisplayName,
+                    lang: store.language
+                )
             }
-            .sheet(
+            .quranDrawer(
                 isPresented: Binding(
                     get: { faithCircle.pendingShareAyahTarget != nil },
                     set: { if !$0 { faithCircle.pendingShareAyahTarget = nil } }
@@ -740,8 +741,6 @@ private struct AlQuranRootView: View {
                     )
                     .environmentObject(repository)
                     .environmentObject(store)
-                    .quranThemeRoot(store.effectiveTheme, appearance: store.appearanceMode)
-                    .presentationDetents([.height(370), .medium])
                 }
             }
             .animation(QuranLiquidSpring.viscous, value: repository.isLoaded)
@@ -870,7 +869,7 @@ private struct AlQuranRootView: View {
         let parts = url.pathComponents.filter { $0 != "/" }
         switch host {
         case "circle", "halaqah", "faithcircle":
-            faithCircle.showFaithCircleSheet = true
+            store.openFaithCirclePage()
         case "lastread":
             store.openLastRead()
         case "prayer":

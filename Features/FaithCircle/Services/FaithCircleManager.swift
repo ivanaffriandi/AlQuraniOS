@@ -12,11 +12,12 @@ final class FaithCircleManager: ObservableObject {
     @Published private(set) var isSyncing: Bool = false
     @Published var lastErrorMessage: String? = nil
 
-    // Navigation & Deep-Link Sheets
+    // Navigation & Deep-Link Drawers
     @Published var showFaithCircleSheet: Bool = false
     @Published var pendingJoinInviteCode: String? = nil
     @Published var showJoinSheetFromDeepLink: Bool = false
     @Published var pendingShareAyahTarget: (surahNumber: Int, ayahNumber: Int)? = nil
+    @Published private(set) var isSampleModeActive: Bool
 
     @Published var privacySettings: FaithCirclePrivacySettings {
         didSet {
@@ -25,7 +26,12 @@ final class FaithCircleManager: ObservableObject {
         }
     }
 
-    private let service: CircleServiceProtocol
+    private let primaryService: CircleServiceProtocol
+    private let sampleService: MockCircleService = MockCircleService()
+    private var service: CircleServiceProtocol {
+        isSampleModeActive ? sampleService : primaryService
+    }
+
     private let pushNotifier: FaithCirclePushNotifying = NoOpFaithCirclePushNotifier()
     private weak var attachedStore: QuranStore?
     private weak var attachedRepository: QuranRepository?
@@ -35,13 +41,21 @@ final class FaithCircleManager: ObservableObject {
     private var cooldownMap: [UUID: Date] = [:]
 
     private static let privacyDefaultsKey = "faithcircle.privacy.settings.v1"
+    private static let sampleModeDefaultsKey = "faithcircle.sample_mode.active.v1"
 
     var isLiveSupabaseMode: Bool {
-        service.isLiveBackend
+        primaryService.isLiveBackend && !isSampleModeActive
+    }
+
+    var hasLiveBackendConfigured: Bool {
+        primaryService.isLiveBackend
     }
 
     private init(service: CircleServiceProtocol = CircleServiceFactory.makeDefault()) {
-        self.service = service
+        self.primaryService = service
+        self.isSampleModeActive = service.isLiveBackend
+            ? UserDefaults.standard.bool(forKey: Self.sampleModeDefaultsKey)
+            : false
         self.privacySettings = Self.loadPrivacySettings()
         self.snapshot = FaithCircleDashboardSnapshot(
             profile: FaithCircleProfile(id: UUID(), displayName: "Sahabat", avatarHue: 162),
@@ -146,9 +160,12 @@ final class FaithCircleManager: ObservableObject {
         let scheme = url.scheme?.lowercased() ?? ""
         if scheme == CircleConfig.urlScheme {
             if let code = CircleConfig.extractInviteCode(from: url.absoluteString) {
+                if isSampleModeActive {
+                    Task { await exitSamplePreviewMode() }
+                }
                 pendingJoinInviteCode = code
                 showJoinSheetFromDeepLink = true
-                showFaithCircleSheet = true
+                attachedStore?.openFaithCirclePage()
                 return true
             }
             let host = url.host?.lowercased() ?? ""
@@ -160,7 +177,7 @@ final class FaithCircleManager: ObservableObject {
                     return true
                 }
             }
-            showFaithCircleSheet = true
+            attachedStore?.openFaithCirclePage()
             return true
         }
         return false
@@ -309,10 +326,56 @@ final class FaithCircleManager: ObservableObject {
     }
 
     func restoreDemoCircle() async {
-        let name = attachedStore?.userDisplayName ?? snapshot.profile.displayName
-        if let next = try? await service.loadDemoPreviewCircle(displayName: name) {
+        await enterSamplePreviewMode()
+    }
+
+    func enterSamplePreviewMode() async {
+        lastErrorMessage = nil
+        if primaryService.isLiveBackend {
+            await primaryService.unsubscribeRealtime()
+            isSampleModeActive = true
+            UserDefaults.standard.set(true, forKey: Self.sampleModeDefaultsKey)
+        }
+        let rawName = (attachedStore?.userDisplayName ?? snapshot.profile.displayName)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = rawName.isEmpty ? "Sahabat" : rawName
+        if let next = try? await sampleService.loadDemoPreviewCircle(displayName: name) {
             applySnapshot(next)
+            scheduleBackgroundProgressSync(delayNanoseconds: 120_000_000)
+        }
+    }
+
+    func exitSamplePreviewMode() async {
+        lastErrorMessage = nil
+        isSampleModeActive = false
+        UserDefaults.standard.set(false, forKey: Self.sampleModeDefaultsKey)
+        isSyncing = true
+        defer { isSyncing = false }
+        let preferredName = (attachedStore?.userDisplayName ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let liveSnap = try? await primaryService.bootstrapSession(preferredDisplayName: preferredName) {
+            applySnapshot(liveSnap)
             scheduleBackgroundProgressSync(delayNanoseconds: 150_000_000)
+            await primaryService.subscribeRealtime { [weak self] in
+                Task { @MainActor [weak self] in
+                    await self?.refreshSilently()
+                }
+            }
+        } else {
+            applySnapshot(
+                FaithCircleDashboardSnapshot(
+                    profile: FaithCircleProfile(id: snapshot.profile.id, displayName: preferredName.isEmpty ? "Sahabat" : preferredName, avatarHue: 162),
+                    circle: nil,
+                    members: [],
+                    khatamPlan: nil,
+                    latestSharedAyah: nil,
+                    recentSharedAyahs: [],
+                    prayerRequests: [],
+                    recentNudges: [],
+                    liveReaders: [],
+                    updatedAt: Date()
+                )
+            )
         }
     }
 
@@ -395,6 +458,15 @@ final class FaithCircleManager: ObservableObject {
 
     func shareAyah(surahNumber: Int, ayahNumber: Int, tag: FaithCircleReflectionTag?) async -> Bool {
         do {
+            if snapshot.circle == nil {
+                let fallbackName = (attachedStore?.userDisplayName ?? snapshot.profile.displayName)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let created = try await service.createCircle(
+                    name: "Personal",
+                    displayName: fallbackName.isEmpty ? "Sahabat" : fallbackName
+                )
+                applySnapshot(created)
+            }
             let shared = try await service.shareAyahOfTheMoment(
                 surahNumber: surahNumber,
                 ayahNumber: ayahNumber,

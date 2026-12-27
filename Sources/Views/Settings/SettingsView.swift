@@ -20,6 +20,10 @@ enum SettingsSubpage: String, Hashable, Identifiable {
     case reportIssue
     case about
     case developerPreview
+    case faithCircle
+    case faithCircleInvite
+    case faithCirclePortions
+    case faithCirclePrivacy
 
     var id: String { rawValue }
 
@@ -57,6 +61,14 @@ enum SettingsSubpage: String, Hashable, Identifiable {
             return L.m(lang, en: "About", id: "Tentang", nl: "Over", fr: "À propos", de: "Über", zh: "关于", ja: "情報")
         case .developerPreview:
             return L.m(lang, en: "Developer", id: "Pengembangan", nl: "Ontwikkeling", fr: "Développement", de: "Entwicklung", zh: "开发测试", ja: "開発・試用")
+        case .faithCircle:
+            return L.m(lang, en: "Circle", id: "Halaqah", nl: "Kring", fr: "Cercle", de: "Kreis", zh: "共修圈", ja: "サークル")
+        case .faithCircleInvite:
+            return L.m(lang, en: "Invite", id: "Undang", nl: "Uitnodigen", fr: "Inviter", de: "Einladen", zh: "邀请", ja: "招待")
+        case .faithCirclePortions:
+            return L.m(lang, en: "Portions", id: "Bagian Bacaan", nl: "Delen", fr: "Portions", de: "Abschnitte", zh: "分段认领", ja: "読書分担")
+        case .faithCirclePrivacy:
+            return L.m(lang, en: "Circle & Privacy", id: "Halaqah & Privasi", nl: "Kring & Privacy", fr: "Confidentialité", de: "Kreis & Datenschutz", zh: "共修与隐私", ja: "設定とプライバシー")
         }
     }
 }
@@ -197,6 +209,14 @@ struct SettingsView: View {
         }
         store.isInsideSettingsSubpage = true
         settingsPath = [.allSettings]
+    }
+
+    private func openFaithCircle() {
+        if isEditingProfileName {
+            commitProfileNameEdit()
+        }
+        store.isInsideSettingsSubpage = true
+        settingsPath = [.faithCircle]
     }
 
     private func beginProfileNameEdit() {
@@ -430,7 +450,9 @@ struct SettingsView: View {
                                     tokens: t,
                                     isDark: isDarkResolved,
                                     lang: lang
-                                )
+                                ) {
+                                    openFaithCircle()
+                                }
 
                                 // 2. Inline Interactive Native iOS Habit Summary (SwiftCharts + Prayer Progress + Highlights)
                                 HabitJourneySummaryPageView(isInlineEmbedded: true)
@@ -566,7 +588,7 @@ struct SettingsView: View {
 
                             Button {
                                 QuranHaptics.selection()
-                                FaithCircleManager.shared.showFaithCircleSheet = true
+                                openFaithCircle()
                             } label: {
                                 Image(systemName: "person.2")
                                     .font(.system(size: 15, weight: .medium))
@@ -617,6 +639,31 @@ struct SettingsView: View {
                         QuranRingtonePickerPageView(kind: .prayerTime)
                     case .reminderTone:
                         QuranRingtonePickerPageView(kind: .otherReminders)
+                    case .faithCircle:
+                        FaithCirclePageView(
+                            manager: FaithCircleManager.shared,
+                            onOpenInvitePage: {
+                                if settingsPath.last != .faithCircleInvite {
+                                    settingsPath.append(.faithCircleInvite)
+                                }
+                            },
+                            onOpenPortionsPage: {
+                                if settingsPath.last != .faithCirclePortions {
+                                    settingsPath.append(.faithCirclePortions)
+                                }
+                            },
+                            onOpenPrivacyPage: {
+                                if settingsPath.last != .faithCirclePrivacy {
+                                    settingsPath.append(.faithCirclePrivacy)
+                                }
+                            }
+                        )
+                    case .faithCircleInvite:
+                        FaithCircleInvitePageView(manager: FaithCircleManager.shared)
+                    case .faithCirclePortions:
+                        FaithCirclePortionsPageView(manager: FaithCircleManager.shared)
+                    case .faithCirclePrivacy:
+                        FaithCirclePrivacyPageView(manager: FaithCircleManager.shared)
                     default:
                         SettingsSubpageHostView(
                             subpage: subpage,
@@ -836,7 +883,8 @@ private struct SettingsSubpageHostView: View {
                         aboutCard(lang: lang)
                     case .developerPreview:
                         developerPreviewCard(lang: lang)
-                    case .journalLock, .themeAtelier, .tajwidGuide, .prayerTone, .reminderTone, .hijriCalendar:
+                    case .journalLock, .themeAtelier, .tajwidGuide, .prayerTone, .reminderTone, .hijriCalendar,
+                         .faithCircle, .faithCircleInvite, .faithCirclePortions, .faithCirclePrivacy:
                         EmptyView()
                     }
                 }
