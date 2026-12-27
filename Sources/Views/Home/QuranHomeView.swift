@@ -1852,6 +1852,9 @@ struct QuranHomeView: View {
             return
         }
         switch kind {
+        case .prayerSky:
+            QuranHaptics.selection()
+            store.openPrayerTimesPage(focusFasting: false)
         case .dailyVerse:
             QuranHaptics.light()
             let ref = QuranDailyMuslimLibrary.verseOfTheDay()
@@ -1884,6 +1887,8 @@ struct QuranHomeView: View {
         lang: AppLanguage
     ) -> some View {
         switch kind {
+        case .prayerSky:
+            prayerSkyWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
         case .dailyVerse:
             dailyVerseWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
         case .adhkar:
@@ -1891,9 +1896,180 @@ struct QuranHomeView: View {
         case .fasting:
             fastingWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
         case .qibla:
-            qiblaWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
+            QuranLiveInAppQiblaWidgetView(
+                isSquare: isSquare,
+                tokens: t,
+                lang: lang,
+                presetID: store.prayerCityPresetID,
+                timeZone: currentTimeZone
+            )
         case .khatam:
             khatamWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
+        }
+    }
+
+    private func prayerSkyWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let now = Date()
+        let snap = QuranPrayerCalculator.snapshot(now: now, presetID: store.prayerCityPresetID, deviceTimeZone: currentTimeZone)
+        let skyPrimary = Color.white
+        let skySecondary = Color.white.opacity(0.82)
+        let skyGold = Color(red: 1.00, green: 0.90, blue: 0.66)
+        let pearlInk = Color(red: 0.08, green: 0.11, blue: 0.18)
+        let obligatory: [PrayerKind] = [.fajr, .dhuhr, .asr, .maghrib, .isha]
+        let nextKind = snap.nextPrayer.kind
+        let completedToday = store.worshipEntry(for: now).completedPrayers
+        let nextDone = completedToday.contains(nextKind.rawValue)
+
+        return Group {
+            if isSquare {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .center, spacing: 6) {
+                        Text(snap.preset.cityName)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(skySecondary)
+                            .lineLimit(1)
+
+                        Spacer(minLength: 4)
+
+                        if !isEditingWidgets {
+                            Button {
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.toggleWorshipPrayer(nextKind.rawValue, for: now)
+                                }
+                            } label: {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundStyle(nextDone ? pearlInk : skyPrimary.opacity(0.88))
+                                    .frame(width: 24, height: 22)
+                                    .background(
+                                        nextDone ? Color.white.opacity(0.92) : Color.white.opacity(0.18),
+                                        in: Capsule(style: .continuous)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    Spacer(minLength: 6)
+
+                    Text(nextKind.title(for: lang))
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(skyGold)
+                        .lineLimit(1)
+
+                    Text(snap.formattedTime(snap.nextPrayer.time))
+                        .font(.system(size: 29, weight: .bold).monospacedDigit())
+                        .tracking(-0.9)
+                        .foregroundStyle(skyPrimary)
+
+                    Text(snap.formattedCountdown)
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(skySecondary)
+                        .lineLimit(1)
+
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.20))
+                            Capsule()
+                                .fill(skyGold)
+                                .frame(width: max(8, geo.size.width * min(1.0, max(0.06, snap.progress))))
+                        }
+                    }
+                    .frame(height: 3.5)
+                    .padding(.top, 2)
+                }
+                .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(snap.preset.cityName)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(skySecondary)
+
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(nextKind.title(for: lang))
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(skyGold)
+
+                                Text(snap.formattedTime(snap.nextPrayer.time))
+                                    .font(.system(size: 26, weight: .bold).monospacedDigit())
+                                    .tracking(-0.8)
+                                    .foregroundStyle(skyPrimary)
+                            }
+                        }
+                        .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
+
+                        Spacer(minLength: 8)
+
+                        Text(snap.formattedCountdown)
+                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(skyGold)
+                            .padding(.horizontal, 9.5)
+                            .frame(height: 24)
+                            .background(Color.white.opacity(0.14), in: Capsule(style: .continuous))
+                    }
+
+                    Spacer(minLength: 0)
+
+                    HStack(spacing: 4) {
+                        ForEach(obligatory) { pKind in
+                            let done = completedToday.contains(pKind.rawValue)
+                            let isNext = (pKind == nextKind)
+
+                            Button {
+                                guard !isEditingWidgets else { return }
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.toggleWorshipPrayer(pKind.rawValue, for: now)
+                                }
+                            } label: {
+                                VStack(spacing: 3.5) {
+                                    ZStack {
+                                        if done {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 8.5, weight: .black))
+                                                .foregroundStyle(pearlInk)
+                                        } else {
+                                            Circle()
+                                                .fill(isNext ? skyGold : skyPrimary.opacity(0.34))
+                                                .frame(width: isNext ? 4.5 : 3.8, height: isNext ? 4.5 : 3.8)
+                                        }
+                                    }
+                                    .frame(height: 10)
+
+                                    Text(pKind.shortLabel(for: lang))
+                                        .font(.system(size: 10.5, weight: (done || isNext) ? .semibold : .medium))
+                                        .foregroundStyle(done ? pearlInk : (isNext ? skyPrimary : skySecondary))
+                                        .lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 40)
+                                .background(
+                                    Group {
+                                        if done {
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .fill(Color.white.opacity(0.92))
+                                        } else if isNext {
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .fill(Color.white.opacity(0.14))
+                                        }
+                                    }
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .fill(Color.white.opacity(0.12))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6)
+                    )
+                }
+            }
         }
     }
 
@@ -2197,219 +2373,170 @@ struct QuranHomeView: View {
         let fasted = store.isDateFasted(now)
         let dayProg = snap.fastingDayProgress(at: now) ?? 0.0
         let fastingWord = L.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
+        let skyPrimary = Color.white
+        let skySecondary = Color.white.opacity(0.82)
+        let skyGold = Color(red: 1.00, green: 0.90, blue: 0.66)
+        let pearlInk = Color(red: 0.08, green: 0.11, blue: 0.18)
 
         return Group {
             if isSquare {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Image(systemName: "moon.stars.fill")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(t.softGold)
-                            .frame(width: 28, height: 28)
-                            .background(t.softGold.opacity(0.14), in: Circle())
-
-                        Spacer()
-
-                        Text(fasted ? fastingWord : "\(L.imsakLabel(lang)) \(snap.formattedTime(snap.imsakTime))")
-                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(fasted ? t.accent : t.secondaryInk)
-                            .padding(.horizontal, 7.5)
-                            .frame(height: 21)
-                            .background(fasted ? t.accent.opacity(0.12) : t.insetSurface, in: Capsule())
-                    }
-
-                    Spacer(minLength: 0)
-
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(t.insetSurface)
-                            Capsule()
-                                .fill(LinearGradient(colors: [t.accent, t.softGold], startPoint: .leading, endPoint: .trailing))
-                                .frame(width: max(dayProg > 0 ? 8 : 4, geo.size.width * max(0.08, dayProg)))
-                        }
-                    }
-                    .frame(height: 4)
-
-                    VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .center, spacing: 6) {
                         Text(
                             inRamadan
-                                ? L.m(
-                                    lang,
-                                    en: "Day \(store.hijriDayNumber(date: now))",
-                                    id: "Hari ke-\(store.hijriDayNumber(date: now))",
-                                    nl: "Dag \(store.hijriDayNumber(date: now))",
-                                    fr: "Jour \(store.hijriDayNumber(date: now))",
-                                    de: "Tag \(store.hijriDayNumber(date: now))",
-                                    zh: "第 \(store.hijriDayNumber(date: now)) 天",
-                                    ja: "\(store.hijriDayNumber(date: now))日目"
-                                )
+                                ? L.ramadanTitle(lang)
                                 : (ctx?.isSunnahFast == true
                                     ? L.m(lang, en: "Sunnah Fast", id: "Puasa Sunnah", nl: "Sunnah-vasten", fr: "Jeûne Sunnah", de: "Sunnah-Fasten", zh: "圣行斋", ja: "スンナ断食")
                                     : fastingWord)
                         )
-                        .font(.system(size: 16, weight: .bold))
-                        .tracking(-0.3)
-                        .foregroundStyle(t.primaryInk)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(skyGold)
                         .lineLimit(1)
-
-                        Text("\(L.maghribLabel(lang)) \(snap.formattedTime(snap.maghribTime))")
-                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.accent)
-                            .lineLimit(1)
-                    }
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        HStack(spacing: 6) {
-                            Image(systemName: "moon.stars.fill")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.softGold)
-                            Text(
-                                inRamadan
-                                    ? L.ramadanTitle(lang)
-                                    : L.m(lang, en: "Fasting Schedule", id: "Jadwal Puasa", nl: "Vastenschema", fr: "Horaires de jeûne", de: "Fastenplan", zh: "斋戒时间表", ja: "断食スケジュール")
-                            )
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                        }
-                        Spacer()
-                        Text("\(L.imsakLabel(lang)) \(snap.formattedTime(snap.imsakTime)) · \(L.maghribLabel(lang)) \(snap.formattedTime(snap.maghribTime))")
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.accent)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 0)
-
-                    Text(
-                        inRamadan
-                            ? L.m(
-                                lang,
-                                en: "Ramadan Day \(store.hijriDayNumber(date: now))",
-                                id: "Ramadhan Hari ke-\(store.hijriDayNumber(date: now))",
-                                nl: "Ramadan dag \(store.hijriDayNumber(date: now))",
-                                fr: "Ramadan jour \(store.hijriDayNumber(date: now))",
-                                de: "Ramadan Tag \(store.hijriDayNumber(date: now))",
-                                zh: "斋月第 \(store.hijriDayNumber(date: now)) 天",
-                                ja: "ラマダン\(store.hijriDayNumber(date: now))日目"
-                            )
-                            : (ctx?.label
-                                ?? L.m(
-                                    lang,
-                                    en: "Monday–Thursday · Ayyamul Bidh",
-                                    id: "Senin–Kamis · Ayyamul Bidh",
-                                    nl: "Maandag–Donderdag · Ayyamul Bidh",
-                                    fr: "Lundi–Jeudi · Ayyamul Bidh",
-                                    de: "Montag–Donnerstag · Ayyamul Bidh",
-                                    zh: "周一与周四 · 白昼斋",
-                                    ja: "月曜・木曜 · 白き日々の断食"
-                                ))
-                    )
-                    .font(.system(size: 16.5, weight: .bold))
-                    .foregroundStyle(t.primaryInk)
-                    .lineLimit(1)
-
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(t.insetSurface)
-                            Capsule()
-                                .fill(LinearGradient(colors: [t.accent, t.softGold], startPoint: .leading, endPoint: .trailing))
-                                .frame(width: max(8, geo.size.width * max(0.08, dayProg)))
-                        }
-                    }
-                    .frame(height: 4.5)
-                }
-            }
-        }
-    }
-
-    private func qiblaWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let snap = QuranPrayerCalculator.snapshot(presetID: store.prayerCityPresetID, deviceTimeZone: currentTimeZone)
-        let bearing = snap.qiblaBearingDegrees
-
-        return Group {
-            if isSquare {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(L.qiblaTitle(lang))
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                            Text("\(Int(bearing.rounded()))° \(snap.qiblaCardinalLabel)")
-                                .font(.system(size: 17, weight: .bold).monospacedDigit())
-                                .tracking(-0.4)
-                                .foregroundStyle(t.primaryInk)
-                        }
-                        Spacer()
-                    }
-
-                    Spacer(minLength: 0)
-
-                    HStack(alignment: .bottom) {
-                        Text(snap.preset.cityName)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(t.secondaryInk)
-                            .lineLimit(1)
 
                         Spacer(minLength: 4)
 
-                        miniCompassDial(bearing: bearing, size: 46, tokens: t)
+                        if !isEditingWidgets && ctx?.isFastingForbidden != true {
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.toggleFastLogged(for: now)
+                                }
+                            } label: {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .foregroundStyle(fasted ? pearlInk : skyPrimary.opacity(0.86))
+                                    .frame(width: 24, height: 22)
+                                    .background(
+                                        fasted ? Color.white.opacity(0.92) : Color.white.opacity(0.17),
+                                        in: Capsule(style: .continuous)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
+
+                    Spacer(minLength: 6)
+
+                    Text(snap.formattedTime(snap.maghribTime))
+                        .font(.system(size: 28, weight: .bold).monospacedDigit())
+                        .tracking(-0.8)
+                        .foregroundStyle(skyPrimary)
+
+                    Text("\(L.imsakLabel(lang)) \(snap.formattedTime(snap.imsakTime)) · \(L.maghribLabel(lang))")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(skySecondary)
+                        .lineLimit(1)
+
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.20))
+                            Capsule()
+                                .fill(fasted ? Color.white : skyGold)
+                                .frame(width: max(8, geo.size.width * max(0.08, dayProg)))
+                        }
+                    }
+                    .frame(height: 3.5)
+                    .padding(.top, 2)
                 }
+                .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
             } else {
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "location.north.line")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.accent)
-                            Text(L.qiblaTitle(lang))
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center) {
+                        Text(
+                            inRamadan
+                                ? L.m(
+                                    lang,
+                                    en: "Ramadan Day \(store.hijriDayNumber(date: now))",
+                                    id: "Ramadhan Hari ke-\(store.hijriDayNumber(date: now))",
+                                    nl: "Ramadan dag \(store.hijriDayNumber(date: now))",
+                                    fr: "Ramadan jour \(store.hijriDayNumber(date: now))",
+                                    de: "Ramadan Tag \(store.hijriDayNumber(date: now))",
+                                    zh: "斋月第 \(store.hijriDayNumber(date: now)) 天",
+                                    ja: "ラマダン\(store.hijriDayNumber(date: now))日目"
+                                )
+                                : (ctx?.label
+                                    ?? L.m(
+                                        lang,
+                                        en: "Fasting Schedule",
+                                        id: "Jadwal Puasa",
+                                        nl: "Vastenschema",
+                                        fr: "Horaires de jeûne",
+                                        de: "Fastenplan",
+                                        zh: "斋戒时间表",
+                                        ja: "断食スケジュール"
+                                    ))
+                        )
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(skyGold)
+                        .lineLimit(1)
+                        .shadow(color: Color.black.opacity(0.36), radius: 3, x: 0, y: 1)
+
+                        Spacer(minLength: 8)
+
+                        if !isEditingWidgets && ctx?.isFastingForbidden != true {
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.toggleFastLogged(for: now)
+                                }
+                            } label: {
+                                HStack(spacing: 4.5) {
+                                    Image(systemName: fasted ? "checkmark" : "moon.stars")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                    Text(fasted ? fastingWord : L.m(lang, en: "Mark Fast", id: "Tandai", nl: "Vast", fr: "Noter", de: "Fasten", zh: "记录", ja: "記録"))
+                                        .font(.system(size: 11, weight: .semibold))
+                                }
+                                .foregroundStyle(fasted ? pearlInk : skyPrimary)
+                                .padding(.horizontal, 11)
+                                .frame(height: 24)
+                                .background(
+                                    fasted ? Color.white.opacity(0.92) : Color.white.opacity(0.16),
+                                    in: Capsule(style: .continuous)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    Spacer(minLength: 0)
+
+                    HStack(alignment: .firstTextBaseline, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(L.imsakLabel(lang))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(skySecondary)
+                            Text(snap.formattedTime(snap.imsakTime))
+                                .font(.system(size: 22, weight: .bold).monospacedDigit())
+                                .tracking(-0.6)
+                                .foregroundStyle(skyPrimary)
                         }
 
-                        Spacer(minLength: 0)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(L.maghribLabel(lang))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(skyGold)
+                            Text(snap.formattedTime(snap.maghribTime))
+                                .font(.system(size: 22, weight: .bold).monospacedDigit())
+                                .tracking(-0.6)
+                                .foregroundStyle(skyPrimary)
+                        }
 
-                        Text("\(Int(bearing.rounded()))° \(snap.qiblaCardinalLabel)")
-                            .font(.system(size: 20, weight: .bold).monospacedDigit())
-                            .tracking(-0.4)
-                            .foregroundStyle(t.primaryInk)
-
-                        Text("\(snap.preset.cityName) · \(snap.distanceToMakkahKm.formatted()) km")
-                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
-                            .lineLimit(1)
+                        Spacer()
                     }
+                    .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
 
-                    Spacer(minLength: 4)
-
-                    miniCompassDial(bearing: bearing, size: 58, tokens: t)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.20))
+                            Capsule()
+                                .fill(fasted ? Color.white : skyGold)
+                                .frame(width: max(8, geo.size.width * max(0.08, dayProg)))
+                        }
+                    }
+                    .frame(height: 4)
                 }
             }
         }
-    }
-
-    private func miniCompassDial(bearing: Double, size: CGFloat, tokens t: QuranThemeTokens) -> some View {
-        ZStack {
-            Circle()
-                .fill(t.insetSurface)
-                .overlay(Circle().strokeBorder(t.strongHairline, lineWidth: 0.85))
-
-            ForEach(0..<12, id: \.self) { i in
-                Rectangle()
-                    .fill(i == 0 ? Color.red.opacity(0.8) : t.secondaryInk.opacity(0.4))
-                    .frame(width: i % 3 == 0 ? 1.4 : 0.9, height: i % 3 == 0 ? 4.5 : 2.8)
-                    .offset(y: -(size * 0.5 - 4.5))
-                    .rotationEffect(.degrees(Double(i) * 30.0))
-            }
-
-            Image(systemName: "location.north.fill")
-                .font(.system(size: size * 0.34, weight: .semibold))
-                .foregroundStyle(t.accent)
-                .rotationEffect(.degrees(bearing))
-        }
-        .frame(width: size, height: size)
     }
 
     private func khatamWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
@@ -2664,6 +2791,8 @@ struct HomeWidgetAtmosphericBackdrop: View {
     let kind: HomeSmartWidgetKind
     let tokens: QuranThemeTokens
     let isDark: Bool
+    var isSquare: Bool = false
+    var presetID: String = "jakarta"
 
     private static func mix(_ base: Color, with tint: Color, amount: CGFloat, isDark: Bool) -> Color {
         let trait = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
@@ -2700,9 +2829,22 @@ struct HomeWidgetAtmosphericBackdrop: View {
         let canvas = tokens.canvas
         let accent = tokens.accent
         let gold = tokens.softGold
+        let now = Date()
+        let isCelestialSky = (kind == .prayerSky || kind == .fasting)
 
         ZStack {
             switch kind {
+            case .prayerSky, .fasting:
+                let snap = QuranPrayerCalculator.snapshot(now: now, presetID: presetID)
+                let hijriCal = Calendar(identifier: .islamicUmmAlQura)
+                let hDay = hijriCal.component(.day, from: now)
+                QuranInAppCelestialSkyBackdrop(
+                    date: now,
+                    snapshot: snap,
+                    hijriDay: hDay,
+                    isSquare: isSquare
+                )
+
             case .dailyVerse:
                 LinearGradient(
                     colors: [
@@ -2779,42 +2921,21 @@ struct HomeWidgetAtmosphericBackdrop: View {
                     )
                 }
 
-            case .fasting:
-                LinearGradient(
-                    colors: [
-                        Self.mix(surface, with: accent, amount: isDark ? 0.12 : 0.075, isDark: isDark),
-                        Self.mix(surface, with: inset, amount: isDark ? 0.34 : 0.26, isDark: isDark),
-                        Self.mix(surface, with: gold, amount: isDark ? 0.11 : 0.085, isDark: isDark)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                RadialGradient(
-                    colors: [
-                        gold.opacity(isDark ? 0.22 : 0.18),
-                        accent.opacity(isDark ? 0.09 : 0.05),
-                        .clear
-                    ],
-                    center: UnitPoint(x: 0.84, y: 0.22),
-                    startRadius: 4,
-                    endRadius: 104
-                )
-
             case .qibla:
                 LinearGradient(
                     colors: [
-                        Self.mix(surface, with: accent, amount: isDark ? 0.09 : 0.06, isDark: isDark),
-                        Self.mix(surface, with: inset, amount: isDark ? 0.44 : 0.34, isDark: isDark)
+                        Self.mix(surface, with: accent, amount: isDark ? 0.08 : 0.05, isDark: isDark),
+                        Self.mix(surface, with: inset, amount: isDark ? 0.42 : 0.30, isDark: isDark)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 Canvas { ctx, sz in
-                    let center = CGPoint(x: sz.width * 0.82, y: sz.height * 0.78)
-                    let lineColor = accent.opacity(isDark ? 0.12 : 0.10)
-                    for r in [sz.width * 0.28, sz.width * 0.48, sz.width * 0.68] {
+                    let center = CGPoint(x: sz.width * 0.80, y: sz.height * 0.62)
+                    let lineColor = accent.opacity(isDark ? 0.11 : 0.09)
+                    for r in [sz.width * 0.24, sz.width * 0.42, sz.width * 0.62] {
                         let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
-                        ctx.stroke(Path(ellipseIn: rect), with: .color(lineColor), lineWidth: 0.8)
+                        ctx.stroke(Path(ellipseIn: rect), with: .color(lineColor), lineWidth: 0.75)
                     }
                 }
 
@@ -2839,20 +2960,28 @@ struct HomeWidgetAtmosphericBackdrop: View {
                 )
             }
 
+            if !isCelestialSky {
+                QuranTactileGrainOverlay(
+                    isDark: isDark,
+                    intensity: isDark ? 0.82 : 0.78
+                )
+                .blendMode(isDark ? .overlay : .multiply)
+            }
+
             // Subtle top optical specular edge so every widget matches native iOS surface elevation
             LinearGradient(
                 colors: [
-                    Color.white.opacity(isDark ? 0.045 : 0.42),
+                    Color.white.opacity(isCelestialSky ? 0.14 : (isDark ? 0.045 : 0.42)),
                     .clear
                 ],
                 startPoint: .top,
-                endPoint: UnitPoint(x: 0.5, y: 0.38)
+                endPoint: UnitPoint(x: 0.5, y: 0.34)
             )
         }
         .clipShape(shape)
         .overlay(
             shape.strokeBorder(
-                tokens.hairline.opacity(isDark ? 0.95 : 0.90),
+                isCelestialSky ? Color.white.opacity(0.18) : tokens.hairline.opacity(isDark ? 0.95 : 0.90),
                 lineWidth: 0.75
             )
         )
@@ -2866,6 +2995,7 @@ struct HomeWidgetAtmosphericBackdrop: View {
 }
 
 private struct IOSJiggleWidgetContainer<Content: View>: View {
+    @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -2914,7 +3044,13 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
                     }
                 }
                 .background(
-                    HomeWidgetAtmosphericBackdrop(kind: slot.kind, tokens: t, isDark: isDark)
+                    HomeWidgetAtmosphericBackdrop(
+                        kind: slot.kind,
+                        tokens: t,
+                        isDark: isDark,
+                        isSquare: isSquare,
+                        presetID: store.prayerCityPresetID
+                    )
                 )
                 .frame(width: isSquare ? squareSide : nil, height: isSquare ? squareSide : wideHeight)
                     .scaleEffect(isPressing ? 0.972 : 1.0)

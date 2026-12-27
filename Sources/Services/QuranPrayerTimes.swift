@@ -360,6 +360,18 @@ struct PrayerSnapshot: Equatable, Sendable {
         todayEntries.first(where: { $0.kind == .sunrise })?.time ?? dhuhaTime.addingTimeInterval(-15 * 60)
     }
 
+    var dhuhrTime: Date {
+        todayEntries.first(where: { $0.kind == .dhuhr })?.time ?? sunriseTime.addingTimeInterval(6 * 3600)
+    }
+
+    var asrTime: Date {
+        todayEntries.first(where: { $0.kind == .asr })?.time ?? maghribTime.addingTimeInterval(-2.75 * 3600)
+    }
+
+    var ishaTime: Date {
+        todayEntries.first(where: { $0.kind == .isha })?.time ?? maghribTime.addingTimeInterval(75 * 60)
+    }
+
     /// True during the first 10 minutes right after an obligatory prayer time enters.
     var activeJustEnteredPrayer: PrayerEntry? {
         let elapsedSincePrev = Date().timeIntervalSince(previousPrayer.time)

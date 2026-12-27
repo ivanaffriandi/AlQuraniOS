@@ -2428,6 +2428,7 @@ enum HijriCalendarMethod: String, CaseIterable, Identifiable, Codable, Sendable 
 }
 
 enum HomeSmartWidgetKind: String, CaseIterable, Identifiable, Codable, Sendable {
+    case prayerSky
     case dailyVerse
     case adhkar
     case fasting
@@ -2438,6 +2439,7 @@ enum HomeSmartWidgetKind: String, CaseIterable, Identifiable, Codable, Sendable 
 
     var systemIcon: String {
         switch self {
+        case .prayerSky: return "sun.max.fill"
         case .dailyVerse: return "quote.opening"
         case .adhkar: return "circle.dotted"
         case .fasting: return "moon.stars"
@@ -2448,6 +2450,14 @@ enum HomeSmartWidgetKind: String, CaseIterable, Identifiable, Codable, Sendable 
 
     func title(for lang: AppLanguage, isRamadan: Bool = false) -> String {
         switch (self, lang) {
+        case (.prayerSky, .indonesian): return "Waktu Sholat"
+        case (.prayerSky, .dutch): return "Gebedstijden"
+        case (.prayerSky, .french): return "Heures de prière"
+        case (.prayerSky, .german): return "Gebetszeiten"
+        case (.prayerSky, .chinese): return "礼拜时间"
+        case (.prayerSky, .japanese): return "礼拝時刻"
+        case (.prayerSky, _): return "Prayer Times"
+
         case (.dailyVerse, .indonesian): return "Ayat Hari Ini"
         case (.dailyVerse, .dutch): return "Vers van de dag"
         case (.dailyVerse, .french): return "Verset du jour"

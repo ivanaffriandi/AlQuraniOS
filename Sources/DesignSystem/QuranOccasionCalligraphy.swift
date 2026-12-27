@@ -194,6 +194,14 @@ struct QuranSpecialTazhibPalette: Sendable {
         isDark: Bool,
         occasion: IslamicSpecialOccasion? = nil
     ) -> LinearGradient {
+        // Pure monochrome crisp white inverse in Dark Mode across all themes!
+        if isDark {
+            return LinearGradient(
+                colors: [Color.white, Color(white: 0.92)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
         if let occasion {
             let cols: [Color] = {
                 switch occasion {
@@ -319,6 +327,9 @@ struct QuranSpecialTazhibPalette: Sendable {
         isDark: Bool,
         occasion: IslamicSpecialOccasion? = nil
     ) -> Color {
+        if isDark {
+            return Color.white.opacity(0.10)
+        }
         if let occasion {
             switch occasion {
             case .laylatulQadr:

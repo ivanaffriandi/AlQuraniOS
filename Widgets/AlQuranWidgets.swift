@@ -1828,15 +1828,33 @@ private struct WidgetNocturnalLunarBackdrop: View {
             )
 
             Canvas { ctx, size in
-                for i in 0..<24 {
+                for i in 0..<32 {
                     let sx = WidgetPhysicalTextures.hash2D(i &* 19 &+ 5, 43) * Double(size.width)
-                    let sy = WidgetPhysicalTextures.hash2D(i &* 29 &+ 11, 79) * Double(size.height * 0.78)
+                    let sy = WidgetPhysicalTextures.hash2D(i &* 29 &+ 11, 79) * Double(size.height * 0.86)
                     let mag = WidgetPhysicalTextures.hash2D(i &* 31 &+ 17, 113)
-                    let r = 0.42 + mag * 0.62
-                    let alpha = 0.14 + mag * 0.38
+                    let temp = WidgetPhysicalTextures.hash2D(i &* 37 &+ 23, 151)
+                    let starColor: Color = temp < 0.30
+                        ? Color(red: 1.0, green: 0.95, blue: 0.84)
+                        : (temp > 0.72 ? Color(red: 0.84, green: 0.91, blue: 1.0) : .white)
+                    let r = 0.45 + pow(mag, 1.6) * 1.05
+                    let alpha = 0.22 + pow(mag, 1.3) * 0.66
+
+                    if mag > 0.78 {
+                        let haloR = r * 3.4
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: sx - haloR, y: sy - haloR, width: haloR * 2, height: haloR * 2)),
+                            with: .radialGradient(
+                                Gradient(colors: [starColor.opacity(alpha * 0.36), .clear]),
+                                center: CGPoint(x: sx, y: sy),
+                                startRadius: 0,
+                                endRadius: haloR
+                            )
+                        )
+                    }
+
                     ctx.fill(
                         Path(ellipseIn: CGRect(x: sx - r, y: sy - r, width: r * 2, height: r * 2)),
-                        with: .color(Color.white.opacity(alpha))
+                        with: .color(starColor.opacity(alpha))
                     )
                 }
             }
@@ -2022,7 +2040,6 @@ private struct PrayerWidgetView: View {
 
         let skyPrimary: Color = isGlass ? .primary : .white
         let skySecondary: Color = isGlass ? .secondary : Color.white.opacity(0.80)
-        let skyEmerald: Color = isGlass ? .primary : Color(red: 0.44, green: 0.95, blue: 0.72)
         let skyGold: Color = isGlass ? .primary : Color(red: 1.00, green: 0.90, blue: 0.66)
         let textShadowColor: Color = isGlass ? .clear : Color.black.opacity(0.42)
 
@@ -2139,22 +2156,42 @@ private struct PrayerWidgetView: View {
                     .tint(skyGold)
                 }
 
-                VStack(spacing: 3.5) {
-                    ForEach(snap.todayEntries.filter(\.kind.isObligatory)) { item in
+                let obligatoryList = snap.todayEntries.filter(\.kind.isObligatory)
+                let pearlInk = Color(red: 0.08, green: 0.11, blue: 0.18)
+
+                VStack(spacing: 0) {
+                    ForEach(Array(obligatoryList.enumerated()), id: \.element.id) { idx, item in
                         let pid = item.kind.rawValue
                         let checked = entry.completedPrayers.contains(pid)
                         let isNext = (item.kind == snap.nextPrayer.kind)
 
                         Button(intent: ToggleWidgetPrayerIntent(prayerID: pid)) {
                             HStack(spacing: 10) {
-                                Image(systemName: checked ? "checkmark.circle.fill" : (isNext ? "circle.inset.filled" : "circle"))
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(checked ? skyEmerald : (isNext ? skyGold : skySecondary.opacity(0.60)))
-                                    .widgetAccentable()
+                                ZStack {
+                                    if checked {
+                                        Circle()
+                                            .fill(isGlass ? Color.primary : Color.white.opacity(0.94))
+                                            .frame(width: 17, height: 17)
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 8.5, weight: .black))
+                                            .foregroundStyle(isGlass ? Color.black : pearlInk)
+                                    } else if isNext {
+                                        Circle()
+                                            .fill(skyGold)
+                                            .frame(width: 6.5, height: 6.5)
+                                            .frame(width: 17, height: 17)
+                                    } else {
+                                        Circle()
+                                            .strokeBorder(skySecondary.opacity(0.42), lineWidth: 1.15)
+                                            .frame(width: 14, height: 14)
+                                            .frame(width: 17, height: 17)
+                                    }
+                                }
+                                .widgetAccentable()
 
                                 Text(item.kind.title(for: lang))
-                                    .font(.system(size: 13.5, weight: isNext ? .semibold : .regular))
-                                    .foregroundStyle(checked ? skySecondary : skyPrimary)
+                                    .font(.system(size: 13.5, weight: isNext ? .semibold : .medium))
+                                    .foregroundStyle(checked ? skyPrimary.opacity(0.76) : skyPrimary)
 
                                 Spacer()
 
@@ -2162,23 +2199,34 @@ private struct PrayerWidgetView: View {
                                     .font(.system(size: 13.5, weight: isNext ? .semibold : .regular).monospacedDigit())
                                     .foregroundStyle(isNext ? skyGold : skySecondary)
                             }
-                            .padding(.horizontal, 11)
-                            .frame(height: 31)
+                            .padding(.horizontal, 12)
+                            .frame(height: 33)
                             .background(
                                 isNext
-                                    ? (isGlass ? Color.primary.opacity(0.16) : Color.black.opacity(0.28))
-                                    : (isGlass ? Color.primary.opacity(0.07) : Color.black.opacity(0.18)),
-                                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(isNext ? 0.22 : 0.08), lineWidth: 0.65)
+                                    ? (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.12))
+                                    : Color.clear
                             )
                         }
                         .buttonStyle(.plain)
                         .invalidatableContent()
+
+                        if idx < obligatoryList.count - 1 {
+                            Rectangle()
+                                .fill(isGlass ? Color.primary.opacity(0.10) : Color.white.opacity(0.09))
+                                .frame(height: 0.5)
+                                .padding(.leading, 39)
+                                .padding(.trailing, 12)
+                        }
                     }
                 }
+                .background(
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .fill(isGlass ? Color.primary.opacity(0.07) : Color.white.opacity(0.10))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .strokeBorder(Color.white.opacity(isGlass ? 0.12 : 0.16), lineWidth: 0.6)
+                )
             }
             .background {
                 WidgetGiantCelestialStage(
@@ -2239,18 +2287,31 @@ private struct PrayerWidgetView: View {
                     .frame(width: 0.75)
                     .padding(.vertical, 3)
 
-                VStack(spacing: 4) {
+                let pearlInk = Color(red: 0.08, green: 0.11, blue: 0.18)
+                VStack(spacing: 3) {
                     ForEach(snap.todayEntries.filter(\.kind.isObligatory)) { item in
                         let pid = item.kind.rawValue
                         let checked = entry.completedPrayers.contains(pid)
                         let isNext = (item.kind == snap.nextPrayer.kind)
 
                         Button(intent: ToggleWidgetPrayerIntent(prayerID: pid)) {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(checked ? skyEmerald : (isNext ? skyGold : (isGlass ? Color.secondary.opacity(0.45) : Color.white.opacity(0.36))))
-                                    .frame(width: 5.5, height: 5.5)
-                                    .widgetAccentable()
+                            HStack(spacing: 6.5) {
+                                ZStack {
+                                    if checked {
+                                        Circle()
+                                            .fill(isGlass ? Color.primary : Color.white.opacity(0.92))
+                                            .frame(width: 13, height: 13)
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 7, weight: .black))
+                                            .foregroundStyle(isGlass ? Color.black : pearlInk)
+                                    } else {
+                                        Circle()
+                                            .fill(isNext ? skyGold : (isGlass ? Color.secondary.opacity(0.40) : Color.white.opacity(0.32)))
+                                            .frame(width: isNext ? 5.5 : 4.5, height: isNext ? 5.5 : 4.5)
+                                            .frame(width: 13, height: 13)
+                                    }
+                                }
+                                .widgetAccentable()
 
                                 Text(item.kind.title(for: lang))
                                     .font(.system(size: 11.5, weight: isNext ? .semibold : .medium))
@@ -2263,10 +2324,18 @@ private struct PrayerWidgetView: View {
                                     .font(.system(size: 11.5, weight: isNext ? .semibold : .medium).monospacedDigit())
                                     .foregroundStyle(isNext ? skyGold : skySecondary)
                             }
-                            .frame(height: 20)
-                            .shadow(color: textShadowColor, radius: 3, x: 0, y: 1)
+                            .padding(.horizontal, 6)
+                            .frame(height: 21)
+                            .background(
+                                isNext
+                                    ? (isGlass ? Color.primary.opacity(0.13) : Color.white.opacity(0.12))
+                                    : Color.clear,
+                                in: Capsule(style: .continuous)
+                            )
+                            .shadow(color: isNext ? .clear : textShadowColor, radius: 3, x: 0, y: 1)
                         }
                         .buttonStyle(.plain)
+                        .invalidatableContent()
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -2290,13 +2359,43 @@ private struct PrayerWidgetView: View {
             }
 
         default:
+            let pearlInk = Color(red: 0.08, green: 0.11, blue: 0.18)
             VStack(alignment: .leading, spacing: 2.5) {
-                Text(snap.preset.cityName)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(skySecondary)
-                    .lineLimit(1)
-                    .frame(maxWidth: 86, alignment: .leading)
-                    .shadow(color: textShadowColor, radius: 3, x: 0, y: 1)
+                HStack(alignment: .center, spacing: 6) {
+                    Text(snap.preset.cityName)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(skySecondary)
+                        .lineLimit(1)
+                        .shadow(color: textShadowColor, radius: 3, x: 0, y: 1)
+
+                    Spacer(minLength: 4)
+
+                    Button(intent: ToggleWidgetPrayerIntent(prayerID: nextID)) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(
+                                isMarkedDone
+                                    ? (isGlass ? Color.black : pearlInk)
+                                    : skyPrimary.opacity(0.88)
+                            )
+                            .frame(width: 24, height: 22)
+                            .background(
+                                isMarkedDone
+                                    ? (isGlass ? Color.primary : Color.white.opacity(0.92))
+                                    : (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.17)),
+                                in: Capsule(style: .continuous)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(
+                                        Color.white.opacity(isMarkedDone ? 0.0 : 0.20),
+                                        lineWidth: 0.55
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .invalidatableContent()
+                }
 
                 Spacer(minLength: 8)
 
@@ -2307,27 +2406,10 @@ private struct PrayerWidgetView: View {
                         .lineLimit(1)
                         .widgetAccentable()
 
-                    HStack(alignment: .center, spacing: 6) {
-                        Text(snap.formattedTime(snap.nextPrayer.time))
-                            .font(.system(size: 30, weight: .bold).monospacedDigit())
-                            .tracking(-0.9)
-                            .foregroundStyle(skyPrimary)
-
-                        Spacer(minLength: 2)
-
-                        Button(intent: ToggleWidgetPrayerIntent(prayerID: nextID)) {
-                            Image(systemName: isMarkedDone ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(isMarkedDone ? skyEmerald : skyPrimary.opacity(0.88))
-                                .frame(width: 24, height: 24)
-                                .background(
-                                    isGlass ? Color.primary.opacity(0.14) : Color.black.opacity(0.26),
-                                    in: Circle()
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .invalidatableContent()
-                    }
+                    Text(snap.formattedTime(snap.nextPrayer.time))
+                        .font(.system(size: 31, weight: .bold).monospacedDigit())
+                        .tracking(-0.9)
+                        .foregroundStyle(skyPrimary)
 
                     Text(timerInterval: window, countsDown: true)
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -3261,48 +3343,59 @@ private struct WorshipTrackerWidgetView: View {
         let isGlass = (renderingMode != .fullColor)
         let skyPrimary: Color = isGlass ? .primary : .white
         let skySecondary: Color = isGlass ? .secondary : Color.white.opacity(0.80)
-        let skyEmerald: Color = isGlass ? .primary : Color(red: 0.44, green: 0.95, blue: 0.72)
         let skyGold: Color = isGlass ? .primary : Color(red: 1.00, green: 0.90, blue: 0.66)
         let textShadowColor: Color = isGlass ? .clear : Color.black.opacity(0.42)
         let doneCount = obligatoryPrayers.filter { entry.completed.contains($0.rawValue) }.count
 
+        let pearlInk = Color(red: 0.08, green: 0.11, blue: 0.18)
+
         if family == .systemSmall {
             VStack(alignment: .leading, spacing: 4) {
-                Text(
-                    entry.isRamadan
-                        ? AppLanguage.m(lang, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
-                        : AppLanguage.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
-                )
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(skyGold)
-                .lineLimit(1)
-                .shadow(color: textShadowColor, radius: 3, x: 0, y: 1)
-                .widgetAccentable()
+                HStack(alignment: .center, spacing: 6) {
+                    Text(
+                        entry.isRamadan
+                            ? AppLanguage.m(lang, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
+                            : AppLanguage.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
+                    )
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(skyGold)
+                    .lineLimit(1)
+                    .shadow(color: textShadowColor, radius: 3, x: 0, y: 1)
+                    .widgetAccentable()
+
+                    Spacer(minLength: 4)
+
+                    Button(intent: ToggleWidgetFastingIntent()) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(
+                                entry.fastedToday
+                                    ? (isGlass ? Color.black : pearlInk)
+                                    : skyPrimary.opacity(0.86)
+                            )
+                            .frame(width: 24, height: 22)
+                            .background(
+                                entry.fastedToday
+                                    ? (isGlass ? Color.primary : Color.white.opacity(0.92))
+                                    : (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.17)),
+                                in: Capsule(style: .continuous)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(Color.white.opacity(entry.fastedToday ? 0.0 : 0.20), lineWidth: 0.55)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .invalidatableContent()
+                }
 
                 Spacer(minLength: 8)
 
                 VStack(alignment: .leading, spacing: 2.5) {
-                    HStack(alignment: .center, spacing: 6) {
-                        Text(entry.maghribTime)
-                            .font(.system(size: 28, weight: .bold).monospacedDigit())
-                            .tracking(-0.8)
-                            .foregroundStyle(skyPrimary)
-
-                        Spacer(minLength: 2)
-
-                        Button(intent: ToggleWidgetFastingIntent()) {
-                            Image(systemName: entry.fastedToday ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(entry.fastedToday ? skyEmerald : skyPrimary.opacity(0.88))
-                                .frame(width: 24, height: 24)
-                                .background(
-                                    isGlass ? Color.primary.opacity(0.14) : Color.black.opacity(0.26),
-                                    in: Circle()
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .invalidatableContent()
-                    }
+                    Text(entry.maghribTime)
+                        .font(.system(size: 29, weight: .bold).monospacedDigit())
+                        .tracking(-0.8)
+                        .foregroundStyle(skyPrimary)
 
                     Text("\(AppLanguage.imsakWord(lang)) \(entry.imsakTime) · \(AppLanguage.maghribWord(lang))")
                         .font(.system(size: 10, weight: .semibold).monospacedDigit())
@@ -3312,7 +3405,7 @@ private struct WorshipTrackerWidgetView: View {
                 .shadow(color: textShadowColor, radius: 4, x: 0, y: 1.5)
 
                 ProgressView(value: max(0.05, fastingWindowProgress))
-                    .tint(entry.fastedToday ? skyEmerald : skyGold)
+                    .tint(entry.fastedToday ? Color.white : skyGold)
                     .padding(.top, 2)
 
                 if entry.qadhaRemaining > 0 && !entry.isRamadan {
@@ -3341,7 +3434,7 @@ private struct WorshipTrackerWidgetView: View {
                 WidgetAstronomicalSkyBackdrop(date: entry.date, snapshot: entry.snapshot)
             }
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 1.5) {
                         Text(AppLanguage.m(lang, en: "Daily Worship", id: "Ibadah Harian", nl: "Dagelijkse aanbidding", fr: "Adoration quotidienne", de: "Tägliche Gebete", zh: "每日功修", ja: "日々の礼拝"))
@@ -3357,69 +3450,101 @@ private struct WorshipTrackerWidgetView: View {
 
                     Button(intent: ToggleWidgetFastingIntent()) {
                         HStack(spacing: 4.5) {
-                            Image(systemName: entry.fastedToday ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 11, weight: .semibold))
+                            if entry.fastedToday {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 9, weight: .black))
+                            } else {
+                                Image(systemName: "moon.stars")
+                                    .font(.system(size: 10, weight: .semibold))
+                            }
                             Text(
                                 entry.isRamadan
                                     ? AppLanguage.m(lang, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
                                     : AppLanguage.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
                             )
-                                .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                         }
                         .foregroundStyle(
                             entry.fastedToday
-                                ? (isGlass ? Color.primary : Color(red: 0.04, green: 0.14, blue: 0.10))
+                                ? (isGlass ? Color.black : pearlInk)
                                 : skyPrimary
                         )
-                        .padding(.horizontal, 10.5)
-                        .frame(height: 26)
+                        .padding(.horizontal, 11)
+                        .frame(height: 25)
                         .background(
                             entry.fastedToday
-                                ? (isGlass ? Color.primary.opacity(0.22) : skyEmerald)
-                                : (isGlass ? Color.primary.opacity(0.12) : Color.black.opacity(0.26)),
-                            in: Capsule()
+                                ? (isGlass ? Color.primary : Color.white.opacity(0.92))
+                                : (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.15)),
+                            in: Capsule(style: .continuous)
                         )
                         .overlay(
-                            Capsule()
-                                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.65)
+                            Capsule(style: .continuous)
+                                .strokeBorder(Color.white.opacity(entry.fastedToday ? 0.0 : 0.20), lineWidth: 0.55)
                         )
                     }
                     .buttonStyle(.plain)
                     .invalidatableContent()
                 }
 
-                HStack(spacing: 6) {
+                // Unified Native Frosted Segmented Prayer Log Track (Zero Clunky Dark Bordered Boxes!)
+                HStack(spacing: 4) {
                     ForEach(obligatoryPrayers) { pKind in
                         let isDone = entry.completed.contains(pKind.rawValue)
+                        let isNext = (pKind == entry.snapshot.nextPrayer.kind)
+
                         Button(intent: ToggleWidgetPrayerIntent(prayerID: pKind.rawValue)) {
-                            VStack(spacing: 5) {
-                                Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 14.5, weight: .semibold))
-                                    .foregroundStyle(isDone ? skyEmerald : skyPrimary.opacity(0.60))
-                                    .widgetAccentable()
+                            VStack(spacing: 4.5) {
+                                ZStack {
+                                    if isDone {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 9.5, weight: .black))
+                                            .foregroundStyle(isGlass ? Color.black : pearlInk)
+                                    } else {
+                                        Circle()
+                                            .fill(isNext ? skyGold : skyPrimary.opacity(0.32))
+                                            .frame(width: isNext ? 5.0 : 4.0, height: isNext ? 5.0 : 4.0)
+                                    }
+                                }
+                                .frame(height: 11)
+                                .widgetAccentable()
+
                                 Text(pKind.shortLabel(for: lang))
-                                    .font(.system(size: 10, weight: isDone ? .semibold : .medium))
-                                    .foregroundStyle(isDone ? skyPrimary : skySecondary)
+                                    .font(.system(size: 10.5, weight: (isDone || isNext) ? .semibold : .medium))
+                                    .foregroundStyle(
+                                        isDone
+                                            ? (isGlass ? Color.black : pearlInk)
+                                            : (isNext ? skyPrimary : skySecondary)
+                                    )
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                             }
                             .frame(maxWidth: .infinity)
-                            .frame(height: 49)
+                            .frame(height: 44)
                             .background(
-                                isDone
-                                    ? (isGlass ? Color.primary.opacity(0.18) : skyEmerald.opacity(0.24))
-                                    : (isGlass ? Color.primary.opacity(0.08) : Color.black.opacity(0.24)),
-                                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .strokeBorder(Color.white.opacity(isDone ? 0.24 : 0.10), lineWidth: 0.65)
+                                Group {
+                                    if isDone {
+                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                            .fill(isGlass ? Color.primary : Color.white.opacity(0.92))
+                                    } else if isNext {
+                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                            .fill(isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.14))
+                                    }
+                                }
                             )
                         }
                         .buttonStyle(.plain)
                         .invalidatableContent()
                     }
                 }
+                .padding(3.5)
+                .background(
+                    RoundedRectangle(cornerRadius: 14.5, style: .continuous)
+                        .fill(isGlass ? Color.primary.opacity(0.08) : Color.white.opacity(0.11))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14.5, style: .continuous)
+                        .strokeBorder(Color.white.opacity(isGlass ? 0.14 : 0.18), lineWidth: 0.6)
+                )
 
                 HStack {
                     Text("\(AppLanguage.imsakWord(lang)) \(entry.imsakTime)")

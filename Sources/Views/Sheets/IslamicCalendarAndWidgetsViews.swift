@@ -1077,7 +1077,13 @@ struct HomeStackCustomizerSheet: View {
                             .frame(maxWidth: isSquarePreview ? 172 : .infinity, alignment: .leading)
                             .clipped()
                             .background(
-                                HomeWidgetAtmosphericBackdrop(kind: selectedKind, tokens: t, isDark: isDark)
+                                HomeWidgetAtmosphericBackdrop(
+                                    kind: selectedKind,
+                                    tokens: t,
+                                    isDark: isDark,
+                                    isSquare: isSquarePreview,
+                                    presetID: store.prayerCityPresetID
+                                )
                             )
                             .frame(width: isSquarePreview ? 172 : nil, height: previewHeight)
                             .shadow(color: Color.black.opacity(isDark ? 0.36 : 0.10), radius: 18, x: 0, y: 8)
@@ -1220,6 +1226,8 @@ struct HomeStackCustomizerSheet: View {
 
     private func galleryDescription(for kind: HomeSmartWidgetKind, lang: AppLanguage, inRamadan: Bool) -> String {
         switch kind {
+        case .prayerSky:
+            return L.m(lang, en: "Photorealistic Sun & Moon sky with live prayer countdown and instant prayer logging.", id: "Langit Matahari & Bulan asli berukuran penuh dengan hitung mundur dan pencatatan sholat langsung.", nl: "Fotorealistische zon- & maanhemel met gebedstijden en logboek.", fr: "Ciel Soleil & Lune photoréaliste avec compte à rebours et suivi des prières.", de: "Fotorealistischer Sonnen- & Mondhimmel mit Gebets-Countdown und Protokoll.", zh: "真实日月天体天空，支持实时礼拜倒计时与打卡。", ja: "リアルな太陽と月の空、礼拝カウントダウンと即時記録。")
         case .dailyVerse:
             return L.m(lang, en: "A curated daily Qur'anic verse with Arabic script and translation.", id: "Ayat pilihan harian lengkap dengan teks Arab dan terjemahan.", nl: "Een dagelijks gekozen Koranvers met Arabisch schrift en vertaling.", fr: "Un verset quotidien choisi avec texte arabe et traduction.", de: "Ein ausgewählter täglicher Qur'an-Vers mit Arabisch und Übersetzung.", zh: "每日精选古兰经文，含阿拉伯原文与译文。", ja: "毎日選ばれるクルアーンの聖句（アラビア語と翻訳付き）。")
         case .adhkar:
@@ -1229,7 +1237,7 @@ struct HomeStackCustomizerSheet: View {
                 ? L.m(lang, en: "Live Imsak & Maghrib progress for Ramadan fasting.", id: "Progres waktu Imsak & Maghrib harian selama Ramadhan.", nl: "Live Imsak- & Maghrib-voortgang tijdens Ramadan.", fr: "Progression Imsak & Maghrib en direct pour le Ramadan.", de: "Live-Imsak- & Maghrib-Fortschritt im Ramadan.", zh: "斋月每日封斋与开斋实时进度。", ja: "ラマダン中のイムサックとマグリブの進行状況。")
                 : L.m(lang, en: "Sunnah fasting reminders with daily Imsak and Maghrib times.", id: "Pengingat puasa Sunnah lengkap dengan jam Imsak dan Maghrib.", nl: "Herinneringen voor Sunnah-vasten met Imsak- en Maghrib-tijden.", fr: "Rappels de jeûne sounnah avec horaires d’Imsak et de Maghrib.", de: "Sunnah-Fasten-Erinnerungen mit Imsak- und Maghrib-Zeiten.", zh: "圣行斋戒提醒及每日封斋与开斋时刻。", ja: "スンナ断食の案内とイムサック・マグリブ時刻。")
         case .qibla:
-            return L.m(lang, en: "Instant Qibla compass bearing and direction from your city.", id: "Arah kompas Kiblat akurat langsung dari kota kamu.", nl: "Directe Qibla-kompasrichting vanuit jouw stad.", fr: "Direction précise de la Qibla depuis votre ville.", de: "Direkte Qibla-Kompassrichtung von Ihrer Stadt aus.", zh: "基于当前城市的精准天房朝向指南。", ja: "現在地からの正確なキブラ方位。")
+            return L.m(lang, en: "Live rotating magnetometer compass pointing accurately toward the Kaaba.", id: "Kompas Kiblat hidup yang bergerak mengikuti arah iPhone menuju Ka'bah.", nl: "Live draaiend Qibla-kompas richting de Kaäba.", fr: "Boussole Qibla en direct tournant vers la Kaaba.", de: "Live drehender Qibla-Kompass in Richtung Kaaba.", zh: "随手机实时旋转的精准天房指南针。", ja: "iPhoneの向きに合わせて動くリアルタイムキブラコンパス。")
         case .khatam:
             return L.m(lang, en: "Track today's reading goal toward completing 604 Mushaf pages.", id: "Pantau target halaman harian menuju khatam 604 halaman Mushaf.", nl: "Volg je dagelijkse leesdoel richting alle 604 Mushaf-pagina’s.", fr: "Suivez votre objectif quotidien vers les 604 pages du Mushaf.", de: "Verfolgen Sie Ihr Tagesziel auf dem Weg zu allen 604 Mushaf-Seiten.", zh: "追踪每日阅读目标，稳步完成 604 页定本通读。", ja: "全604ページ完読に向けた1日の読書目標を記録。")
         }
@@ -1244,6 +1252,26 @@ struct HomeStackCustomizerSheet: View {
     ) -> some View {
         let snap = QuranPrayerCalculator.snapshot(presetID: store.prayerCityPresetID)
         switch kind {
+        case .prayerSky:
+            let skyGold = Color(red: 1.00, green: 0.90, blue: 0.66)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(snap.preset.cityName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.82))
+                Spacer(minLength: 4)
+                Text(snap.nextPrayer.kind.title(for: lang))
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(skyGold)
+                Text(snap.formattedTime(snap.nextPrayer.time))
+                    .font(.system(size: isSquare ? 28 : 26, weight: .bold).monospacedDigit())
+                    .tracking(-0.8)
+                    .foregroundStyle(.white)
+                Text(snap.formattedCountdown)
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color.white.opacity(0.82))
+            }
+            .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
+
         case .dailyVerse:
             let ref = QuranDailyMuslimLibrary.verseOfTheDay()
             let s = repository.surah(ref.surah)
@@ -1330,45 +1358,30 @@ struct HomeStackCustomizerSheet: View {
             }
 
         case .fasting:
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Image(systemName: "moon.stars.fill")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(t.softGold)
-                    Spacer()
-                    Text("\(L.imsakLabel(lang)) \(snap.formattedTime(snap.imsakTime))")
-                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-                }
-                Spacer(minLength: 0)
+            let skyGold = Color(red: 1.00, green: 0.90, blue: 0.66)
+            VStack(alignment: .leading, spacing: 5) {
                 Text(store.isHijriRamadan() ? L.ramadanTitle(lang) : L.m(lang, en: "Sunnah Fast", id: "Puasa Sunnah", nl: "Sunnah-vasten", fr: "Jeûne sounnah", de: "Sunnah-Fasten", zh: "圣行斋戒", ja: "スンナ断食"))
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(t.primaryInk)
-                Text("\(L.maghribLabel(lang)) \(snap.formattedTime(snap.maghribTime))")
-                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(t.accent)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(skyGold)
+                Spacer(minLength: 4)
+                Text(snap.formattedTime(snap.maghribTime))
+                    .font(.system(size: 27, weight: .bold).monospacedDigit())
+                    .tracking(-0.8)
+                    .foregroundStyle(.white)
+                Text("\(L.imsakLabel(lang)) \(snap.formattedTime(snap.imsakTime)) · \(L.maghribLabel(lang))")
+                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color.white.opacity(0.82))
             }
+            .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
 
         case .qibla:
-            VStack(alignment: .leading, spacing: 6) {
-                Text(L.qiblaTitle(lang))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(t.secondaryInk)
-                Text("\(Int(snap.qiblaBearingDegrees.rounded()))° \(snap.qiblaCardinalLabel)")
-                    .font(.system(size: 18, weight: .bold).monospacedDigit())
-                    .foregroundStyle(t.primaryInk)
-                Spacer(minLength: 0)
-                HStack {
-                    Text(snap.preset.cityName)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-                    Spacer()
-                    Image(systemName: "location.north.circle.fill")
-                        .font(.system(size: 26))
-                        .foregroundStyle(t.accent)
-                        .rotationEffect(.degrees(snap.qiblaBearingDegrees))
-                }
-            }
+            QuranLiveInAppQiblaWidgetView(
+                isSquare: isSquare,
+                tokens: t,
+                lang: lang,
+                presetID: store.prayerCityPresetID,
+                timeZone: .current
+            )
 
         case .khatam:
             let todayDone = store.readPagesToday.count

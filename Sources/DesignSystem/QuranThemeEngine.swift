@@ -498,261 +498,257 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .ivory:
             return Self.adaptive(
-                lightCanvas: 0xFAF8F3, darkCanvas: 0x101319,
+                lightCanvas: 0xFAF8F3, darkCanvas: 0x080A0F,
                 lightGlow: Color(red: 0.22, green: 0.44, blue: 0.78).opacity(0.10),
-                darkGlow: Color(red: 0.36, green: 0.56, blue: 0.94).opacity(0.15),
+                darkGlow: Color(red: 0.38, green: 0.58, blue: 0.96).opacity(0.11),
                 lightGlow2: Color(red: 0.85, green: 0.72, blue: 0.46).opacity(0.11),
-                darkGlow2: Color(red: 0.78, green: 0.62, blue: 0.32).opacity(0.08),
-                lightCard: 0xFFFFFF, darkCard: 0x181C24,
-                lightInset: 0xEFECE4, darkInset: 0x222733,
-                lightInk: 0x14171F, darkInk: 0xF1EFE9,
-                lightSec: 0x62615B, darkSec: 0x9C9E9A,
-                lightBtn: 0x1B365D, darkBtn: 0x8AB7F9,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x0D1624),
-                lightAccent: 0x21508E, darkAccent: 0x84B4FA,
-                lightGold: 0xB88730, darkGold: 0xE5C375
+                darkGlow2: Color(red: 0.76, green: 0.64, blue: 0.38).opacity(0.05),
+                lightCard: 0xFFFFFF, darkCard: 0x11151E,
+                lightInset: 0xEFECE4, darkInset: 0x1A202D,
+                lightInk: 0x14171F, darkInk: 0xF5F4F0,
+                lightSec: 0x62615B, darkSec: 0x97A0B0,
+                lightBtn: 0x1B365D, darkBtn: 0x86B6FF,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x08101C),
+                lightAccent: 0x21508E, darkAccent: 0x82B4FF,
+                lightGold: 0xB88730, darkGold: 0xE6C57A
             )
 
         case .madinah:
             return Self.adaptive(
-                lightCanvas: 0xF6F0E2, darkCanvas: 0x0E1612,
+                lightCanvas: 0xF6F0E2, darkCanvas: 0x060C09,
                 lightGlow: Color(red: 0.08, green: 0.54, blue: 0.39).opacity(0.13),
-                darkGlow: Color(red: 0.22, green: 0.76, blue: 0.56).opacity(0.16),
+                darkGlow: Color(red: 0.20, green: 0.76, blue: 0.56).opacity(0.12),
                 lightGlow2: Color(red: 0.84, green: 0.65, blue: 0.26).opacity(0.11),
-                darkGlow2: Color(red: 0.84, green: 0.66, blue: 0.28).opacity(0.09),
-                lightCard: 0xFDF9F0, darkCard: 0x16211B,
-                lightInset: 0xEAE0CA, darkInset: 0x202F27,
-                lightInk: 0x1E1A13, darkInk: 0xF3EEE0,
-                lightSec: 0x685D4B, darkSec: 0x9CA9A0,
-                lightBtn: 0x136348, darkBtn: 0x62D1A5,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x091912),
-                lightAccent: 0x127051, darkAccent: 0x5FD3A6,
-                lightGold: 0xBF8924, darkGold: 0xE8C270
+                darkGlow2: Color(red: 0.84, green: 0.66, blue: 0.28).opacity(0.06),
+                lightCard: 0xFDF9F0, darkCard: 0x0E1713,
+                lightInset: 0xEAE0CA, darkInset: 0x16241E,
+                lightInk: 0x1E1A13, darkInk: 0xF4F1E8,
+                lightSec: 0x685D4B, darkSec: 0x95A89E,
+                lightBtn: 0x136348, darkBtn: 0x5CE0AF,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x06150F),
+                lightAccent: 0x127051, darkAccent: 0x5CE0AF,
+                lightGold: 0xBF8924, darkGold: 0xEBC978
             )
 
         case .linen:
             return Self.adaptive(
-                lightCanvas: 0xF4EDE3, darkCanvas: 0x16110E,
+                lightCanvas: 0xF4EDE3, darkCanvas: 0x0B0908,
                 lightGlow: Color(red: 0.78, green: 0.42, blue: 0.22).opacity(0.12),
-                darkGlow: Color(red: 0.90, green: 0.52, blue: 0.30).opacity(0.15),
+                darkGlow: Color(red: 0.88, green: 0.54, blue: 0.32).opacity(0.11),
                 lightGlow2: Color(red: 0.82, green: 0.64, blue: 0.38).opacity(0.10),
-                darkGlow2: Color(red: 0.68, green: 0.46, blue: 0.28).opacity(0.09),
-                lightCard: 0xFCF8F2, darkCard: 0x211A16,
-                lightInset: 0xE6DDD0, darkInset: 0x2E241E,
-                lightInk: 0x261D17, darkInk: 0xF4ECE3,
-                lightSec: 0x6D5B4E, darkSec: 0xB39F90,
-                lightBtn: 0x8A4320, darkBtn: 0xEAA071,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x1E120B),
-                lightAccent: 0x9C4A22, darkAccent: 0xEC9F6E,
-                lightGold: 0xB27E2A, darkGold: 0xE4BC72
+                darkGlow2: Color(red: 0.70, green: 0.50, blue: 0.32).opacity(0.06),
+                lightCard: 0xFCF8F2, darkCard: 0x14110F,
+                lightInset: 0xE6DDD0, darkInset: 0x1F1A17,
+                lightInk: 0x261D17, darkInk: 0xF5EFE8,
+                lightSec: 0x6D5B4E, darkSec: 0xAC9D90,
+                lightBtn: 0x8A4320, darkBtn: 0xF0A678,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x180E08),
+                lightAccent: 0x9C4A22, darkAccent: 0xF0A678,
+                lightGold: 0xB27E2A, darkGold: 0xE6C078
             )
 
         case .ink:
             return Self.adaptive(
-                lightCanvas: 0xF6F6F4, darkCanvas: 0x0E0E10,
+                lightCanvas: 0xF6F6F4, darkCanvas: 0x050506,
                 lightGlow: Color.black.opacity(0.035),
-                darkGlow: Color.white.opacity(0.055),
+                darkGlow: Color.white.opacity(0.042),
                 lightGlow2: Color(red: 0.72, green: 0.58, blue: 0.28).opacity(0.05),
-                darkGlow2: Color(red: 0.76, green: 0.62, blue: 0.32).opacity(0.05),
-                lightCard: 0xFFFFFF, darkCard: 0x18181B,
-                lightInset: 0xE9E9E6, darkInset: 0x242429,
-                lightInk: 0x121214, darkInk: 0xF2F2EF,
-                lightSec: 0x636360, darkSec: 0x9A9A96,
-                lightBtn: 0x151517, darkBtn: 0xEFEFEC,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x101012),
-                lightAccent: 0x1E1E22, darkAccent: 0xEAEAE6,
-                lightGold: 0xB08834, darkGold: 0xDFBD70
+                darkGlow2: Color.white.opacity(0.025),
+                lightCard: 0xFFFFFF, darkCard: 0x101013,
+                lightInset: 0xE9E9E6, darkInset: 0x1B1B20,
+                lightInk: 0x121214, darkInk: 0xF6F6F4,
+                lightSec: 0x636360, darkSec: 0x98989E,
+                lightBtn: 0x151517, darkBtn: 0xF4F4F2,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x09090B),
+                lightAccent: 0x1E1E22, darkAccent: 0xF2F2F0,
+                lightGold: 0xB08834, darkGold: 0xE0C078
             )
 
         case .fuchsia:
-            // Curated Bold #F400A1 Jewel Fuchsia Edition — breathable rose-porcelain light surfaces & velvet plum-obsidian dark surfaces
             return Self.adaptive(
-                lightCanvas: 0xF9E9F3, darkCanvas: 0x13060F,
+                lightCanvas: 0xF9E9F3, darkCanvas: 0x0B0509,
                 lightGlow: Color(red: 0.957, green: 0.000, blue: 0.631).opacity(0.20),
-                darkGlow: Color(red: 0.957, green: 0.000, blue: 0.631).opacity(0.28),
+                darkGlow: Color(red: 0.957, green: 0.080, blue: 0.650).opacity(0.14),
                 lightGlow2: Color(red: 0.96, green: 0.42, blue: 0.68).opacity(0.16),
-                darkGlow2: Color(red: 0.72, green: 0.16, blue: 0.62).opacity(0.18),
-                lightCard: 0xFFF9FC, darkCard: 0x1E0B18,
-                lightInset: 0xF0D2E5, darkInset: 0x2D1224,
-                lightInk: 0x220718, darkInk: 0xFAF0F6,
-                lightSec: 0x6E3357, darkSec: 0xC995B5,
-                lightBtn: 0xE60098, darkBtn: 0xFF4DC2,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x1F0314),
-                lightAccent: 0xD9008F, darkAccent: 0xFF59C7,
-                lightGold: 0xBF832C, darkGold: 0xECC478
+                darkGlow2: Color(red: 0.72, green: 0.18, blue: 0.62).opacity(0.08),
+                lightCard: 0xFFF9FC, darkCard: 0x150B12,
+                lightInset: 0xF0D2E5, darkInset: 0x21111C,
+                lightInk: 0x220718, darkInk: 0xFAF3F7,
+                lightSec: 0x6E3357, darkSec: 0xBC98AE,
+                lightBtn: 0xE60098, darkBtn: 0xFF54C3,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x1A0411),
+                lightAccent: 0xD9008F, darkAccent: 0xFF62C8,
+                lightGold: 0xBF832C, darkGold: 0xECC67C
             )
 
         case .crimson:
-            // Curated Alhambra Ruby-Garnet Edition — dignified pomegranate crimson with warm champagne highlights
             return Self.adaptive(
-                lightCanvas: 0xFAEAEF, darkCanvas: 0x14060A,
+                lightCanvas: 0xFAEAEF, darkCanvas: 0x0C0507,
                 lightGlow: Color(red: 0.82, green: 0.04, blue: 0.22).opacity(0.19),
-                darkGlow: Color(red: 0.92, green: 0.12, blue: 0.30).opacity(0.26),
+                darkGlow: Color(red: 0.92, green: 0.16, blue: 0.34).opacity(0.13),
                 lightGlow2: Color(red: 0.94, green: 0.46, blue: 0.38).opacity(0.14),
-                darkGlow2: Color(red: 0.74, green: 0.14, blue: 0.28).opacity(0.18),
-                lightCard: 0xFFFAFB, darkCard: 0x200B11,
-                lightInset: 0xF1D4DC, darkInset: 0x30121A,
-                lightInk: 0x24080F, darkInk: 0xFAF0F2,
-                lightSec: 0x703542, darkSec: 0xCAA0A9,
-                lightBtn: 0xC40834, darkBtn: 0xFF5C7C,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x21040B),
-                lightAccent: 0xBA0630, darkAccent: 0xFF6684,
-                lightGold: 0xBF852A, darkGold: 0xEDC578
+                darkGlow2: Color(red: 0.74, green: 0.18, blue: 0.30).opacity(0.08),
+                lightCard: 0xFFFAFB, darkCard: 0x160B0E,
+                lightInset: 0xF1D4DC, darkInset: 0x231217,
+                lightInk: 0x24080F, darkInk: 0xFAF2F4,
+                lightSec: 0x703542, darkSec: 0xBD9CA3,
+                lightBtn: 0xC40834, darkBtn: 0xFF5E7E,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x1C040A),
+                lightAccent: 0xBA0630, darkAccent: 0xFF6B88,
+                lightGold: 0xBF852A, darkGold: 0xEDC77C
             )
 
         case .cobalt:
-            // Curated Royal Iznik Cobalt-Ultramarine Edition — crisp architectural sapphire with airy alabaster elevation
             return Self.adaptive(
-                lightCanvas: 0xE9EFFD, darkCanvas: 0x050B1C,
+                lightCanvas: 0xE9EFFD, darkCanvas: 0x040814,
                 lightGlow: Color(red: 0.07, green: 0.26, blue: 0.92).opacity(0.20),
-                darkGlow: Color(red: 0.18, green: 0.42, blue: 0.98).opacity(0.28),
+                darkGlow: Color(red: 0.22, green: 0.46, blue: 0.98).opacity(0.15),
                 lightGlow2: Color(red: 0.26, green: 0.56, blue: 0.98).opacity(0.15),
-                darkGlow2: Color(red: 0.10, green: 0.26, blue: 0.84).opacity(0.20),
-                lightCard: 0xFAFBFD, darkCard: 0x0C1630,
-                lightInset: 0xD2DFFA, darkInset: 0x15244A,
-                lightInk: 0x08132C, darkInk: 0xEEF3FC,
-                lightSec: 0x384E7E, darkSec: 0x9BB0DB,
-                lightBtn: 0x103EE6, darkBtn: 0x6B96FF,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x050D24),
-                lightAccent: 0x0E3AD9, darkAccent: 0x759EFF,
-                lightGold: 0xB88730, darkGold: 0xEAC57A
+                darkGlow2: Color(red: 0.14, green: 0.32, blue: 0.86).opacity(0.09),
+                lightCard: 0xFAFBFD, darkCard: 0x0B1224,
+                lightInset: 0xD2DFFA, darkInset: 0x131E38,
+                lightInk: 0x08132C, darkInk: 0xF0F4FC,
+                lightSec: 0x384E7E, darkSec: 0x95A8CC,
+                lightBtn: 0x103EE6, darkBtn: 0x709BFF,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x040B1E),
+                lightAccent: 0x0E3AD9, darkAccent: 0x7BA3FF,
+                lightGold: 0xB88730, darkGold: 0xEAC77E
             )
 
         case .violet:
-            // Curated Royal Iris-Amethyst Edition — deep twilight violet balanced with warm orchid undertones
             return Self.adaptive(
-                lightCanvas: 0xEFEAFA, darkCanvas: 0x0D071A,
+                lightCanvas: 0xEFEAFA, darkCanvas: 0x080512,
                 lightGlow: Color(red: 0.44, green: 0.11, blue: 0.90).opacity(0.20),
-                darkGlow: Color(red: 0.56, green: 0.24, blue: 0.98).opacity(0.28),
+                darkGlow: Color(red: 0.58, green: 0.28, blue: 0.98).opacity(0.14),
                 lightGlow2: Color(red: 0.78, green: 0.34, blue: 0.88).opacity(0.14),
-                darkGlow2: Color(red: 0.42, green: 0.12, blue: 0.82).opacity(0.19),
-                lightCard: 0xFCFAFF, darkCard: 0x170E2B,
-                lightInset: 0xDDD2F5, darkInset: 0x241642,
-                lightInk: 0x170A2E, darkInk: 0xF3EFFC,
-                lightSec: 0x523B7A, darkSec: 0xB29ED6,
-                lightBtn: 0x6818E0, darkBtn: 0xB680FF,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x120526),
-                lightAccent: 0x6214D6, darkAccent: 0xBD8AFF,
-                lightGold: 0xBA8632, darkGold: 0xECC57C
+                darkGlow2: Color(red: 0.44, green: 0.16, blue: 0.82).opacity(0.08),
+                lightCard: 0xFCFAFF, darkCard: 0x120D20,
+                lightInset: 0xDDD2F5, darkInset: 0x1C1430,
+                lightInk: 0x170A2E, darkInk: 0xF5F2FC,
+                lightSec: 0x523B7A, darkSec: 0xAA9BC7,
+                lightBtn: 0x6818E0, darkBtn: 0xB885FF,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x0F0520),
+                lightAccent: 0x6214D6, darkAccent: 0xC091FF,
+                lightGold: 0xBA8632, darkGold: 0xECC780
             )
 
         case .sage:
             return Self.adaptive(
-                lightCanvas: 0xECF4EE, darkCanvas: 0x0D1511,
+                lightCanvas: 0xECF4EE, darkCanvas: 0x060B09,
                 lightGlow: Color(red: 0.16, green: 0.58, blue: 0.38).opacity(0.14),
-                darkGlow: Color(red: 0.32, green: 0.78, blue: 0.54).opacity(0.16),
+                darkGlow: Color(red: 0.30, green: 0.78, blue: 0.54).opacity(0.11),
                 lightGlow2: Color(red: 0.58, green: 0.76, blue: 0.44).opacity(0.10),
-                darkGlow2: Color(red: 0.22, green: 0.52, blue: 0.44).opacity(0.10),
-                lightCard: 0xF9FCFA, darkCard: 0x15211B,
-                lightInset: 0xDCE8DF, darkInset: 0x203128,
-                lightInk: 0x122219, darkInk: 0xEAF4EE,
-                lightSec: 0x4E6858, darkSec: 0x94B09F,
-                lightBtn: 0x1E5E3E, darkBtn: 0x7AD1A2,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x091810),
-                lightAccent: 0x216A46, darkAccent: 0x76D1A0,
-                lightGold: 0xA88432, darkGold: 0xE2C378
+                darkGlow2: Color(red: 0.22, green: 0.52, blue: 0.44).opacity(0.06),
+                lightCard: 0xF9FCFA, darkCard: 0x0F1713,
+                lightInset: 0xDCE8DF, darkInset: 0x17241E,
+                lightInk: 0x122219, darkInk: 0xEEF6F1,
+                lightSec: 0x4E6858, darkSec: 0x93AE9E,
+                lightBtn: 0x1E5E3E, darkBtn: 0x78D8A4,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x07150D),
+                lightAccent: 0x216A46, darkAccent: 0x78D8A4,
+                lightGold: 0xA88432, darkGold: 0xE4C67C
             )
 
         case .mist:
             return Self.adaptive(
-                lightCanvas: 0xEDF4FC, darkCanvas: 0x0B1320,
+                lightCanvas: 0xEDF4FC, darkCanvas: 0x060B13,
                 lightGlow: Color(red: 0.14, green: 0.52, blue: 0.94).opacity(0.15),
-                darkGlow: Color(red: 0.28, green: 0.62, blue: 1.00).opacity(0.18),
+                darkGlow: Color(red: 0.28, green: 0.64, blue: 1.00).opacity(0.12),
                 lightGlow2: Color(red: 0.38, green: 0.76, blue: 0.96).opacity(0.12),
-                darkGlow2: Color(red: 0.18, green: 0.42, blue: 0.82).opacity(0.12),
-                lightCard: 0xFFFFFF, darkCard: 0x141F31,
-                lightInset: 0xDDE8F5, darkInset: 0x1F2E46,
-                lightInk: 0x0F1B2E, darkInk: 0xECF2FA,
-                lightSec: 0x52657E, darkSec: 0x94A8C4,
-                lightBtn: 0x1557B0, darkBtn: 0x72B2FF,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x081426),
-                lightAccent: 0x1762C4, darkAccent: 0x6EB0FF,
-                lightGold: 0xB28B3C, darkGold: 0xE4C47C
+                darkGlow2: Color(red: 0.18, green: 0.44, blue: 0.84).opacity(0.07),
+                lightCard: 0xFFFFFF, darkCard: 0x0E1623,
+                lightInset: 0xDDE8F5, darkInset: 0x172336,
+                lightInk: 0x0F1B2E, darkInk: 0xEEF4FC,
+                lightSec: 0x52657E, darkSec: 0x92A7C2,
+                lightBtn: 0x1557B0, darkBtn: 0x78B6FF,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x061120),
+                lightAccent: 0x1762C4, darkAccent: 0x78B6FF,
+                lightGold: 0xB28B3C, darkGold: 0xE6C680
             )
 
         case .dusk:
             return Self.adaptive(
-                lightCanvas: 0xF2EFFA, darkCanvas: 0x110E1C,
+                lightCanvas: 0xF2EFFA, darkCanvas: 0x080710,
                 lightGlow: Color(red: 0.46, green: 0.32, blue: 0.88).opacity(0.14),
-                darkGlow: Color(red: 0.60, green: 0.44, blue: 0.98).opacity(0.18),
+                darkGlow: Color(red: 0.60, green: 0.46, blue: 0.98).opacity(0.12),
                 lightGlow2: Color(red: 0.88, green: 0.48, blue: 0.66).opacity(0.10),
-                darkGlow2: Color(red: 0.78, green: 0.36, blue: 0.60).opacity(0.10),
-                lightCard: 0xFCFBFF, darkCard: 0x1A162A,
-                lightInset: 0xE4DFF2, darkInset: 0x27213D,
-                lightInk: 0x1B152B, darkInk: 0xF1EDFA,
-                lightSec: 0x5F5777, darkSec: 0xA49BC0,
-                lightBtn: 0x523CA1, darkBtn: 0xB49EFF,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x130E24),
-                lightAccent: 0x5E45B2, darkAccent: 0xB09AFF,
-                lightGold: 0xB68440, darkGold: 0xE6C27E
+                darkGlow2: Color(red: 0.74, green: 0.38, blue: 0.60).opacity(0.06),
+                lightCard: 0xFCFBFF, darkCard: 0x12101E,
+                lightInset: 0xE4DFF2, darkInset: 0x1C192E,
+                lightInk: 0x1B152B, darkInk: 0xF3F0FA,
+                lightSec: 0x5F5777, darkSec: 0xA29AB9,
+                lightBtn: 0x523CA1, darkBtn: 0xB6A2FF,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x0E0B1C),
+                lightAccent: 0x5E45B2, darkAccent: 0xB6A2FF,
+                lightGold: 0xB68440, darkGold: 0xE8C480
             )
 
         case .dune:
             return Self.adaptive(
-                lightCanvas: 0xF7F0E4, darkCanvas: 0x16120C,
+                lightCanvas: 0xF7F0E4, darkCanvas: 0x0B0906,
                 lightGlow: Color(red: 0.88, green: 0.56, blue: 0.18).opacity(0.14),
-                darkGlow: Color(red: 0.94, green: 0.64, blue: 0.24).opacity(0.16),
+                darkGlow: Color(red: 0.94, green: 0.64, blue: 0.26).opacity(0.11),
                 lightGlow2: Color(red: 0.92, green: 0.74, blue: 0.38).opacity(0.11),
-                darkGlow2: Color(red: 0.74, green: 0.44, blue: 0.16).opacity(0.10),
-                lightCard: 0xFFFDF8, darkCard: 0x221C14,
-                lightInset: 0xEAE0CE, darkInset: 0x30271C,
-                lightInk: 0x241C13, darkInk: 0xF5EDE0,
-                lightSec: 0x6B5C4A, darkSec: 0xB5A38D,
-                lightBtn: 0x995518, darkBtn: 0xF0AD5E,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x1D1308),
-                lightAccent: 0xAA5F1B, darkAccent: 0xF0AC5C,
-                lightGold: 0xBD8520, darkGold: 0xEAC46E
+                darkGlow2: Color(red: 0.74, green: 0.46, blue: 0.18).opacity(0.06),
+                lightCard: 0xFFFDF8, darkCard: 0x15110C,
+                lightInset: 0xEAE0CE, darkInset: 0x211B13,
+                lightInk: 0x241C13, darkInk: 0xF6F0E6,
+                lightSec: 0x6B5C4A, darkSec: 0xB0A08C,
+                lightBtn: 0x995518, darkBtn: 0xF2B164,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x181006),
+                lightAccent: 0xAA5F1B, darkAccent: 0xF2B164,
+                lightGold: 0xBD8520, darkGold: 0xECC774
             )
 
         case .jumuah:
             return Self.adaptive(
-                lightCanvas: 0xEFF7F2, darkCanvas: 0x06140F,
+                lightCanvas: 0xEFF7F2, darkCanvas: 0x050D0A,
                 lightGlow: Color(red: 0.10, green: 0.56, blue: 0.39).opacity(0.17),
-                darkGlow: Color(red: 0.18, green: 0.72, blue: 0.51).opacity(0.21),
+                darkGlow: Color(red: 0.18, green: 0.72, blue: 0.51).opacity(0.13),
                 lightGlow2: Color(red: 0.86, green: 0.68, blue: 0.24).opacity(0.15),
-                darkGlow2: Color(red: 0.92, green: 0.74, blue: 0.31).opacity(0.17),
-                lightCard: 0xFCFDFB, darkCard: 0x0F211B,
-                lightInset: 0xE0ECE4, darkInset: 0x182F27,
-                lightInk: 0x12221B, darkInk: 0xEEF6F1,
-                lightSec: 0x50665B, darkSec: 0x9AB6A8,
-                lightBtn: 0x145E43, darkBtn: 0x58CF9E,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x071711),
-                lightAccent: 0x156849, darkAccent: 0x5BD2A1,
-                lightGold: 0xBD8A22, darkGold: 0xF0CB73
+                darkGlow2: Color(red: 0.92, green: 0.74, blue: 0.31).opacity(0.09),
+                lightCard: 0xFCFDFB, darkCard: 0x0C1814,
+                lightInset: 0xE0ECE4, darkInset: 0x142620,
+                lightInk: 0x12221B, darkInk: 0xF0F7F3,
+                lightSec: 0x50665B, darkSec: 0x96B2A4,
+                lightBtn: 0x145E43, darkBtn: 0x5FD8A7,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x05140E),
+                lightAccent: 0x156849, darkAccent: 0x5FD8A7,
+                lightGold: 0xBD8A22, darkGold: 0xF2CE78
             )
 
         case .ramadan:
             return Self.adaptive(
-                lightCanvas: 0xF8F2E4, darkCanvas: 0x070E1D,
+                lightCanvas: 0xF8F2E4, darkCanvas: 0x050914,
                 lightGlow: Color(red: 0.88, green: 0.64, blue: 0.16).opacity(0.21),
-                darkGlow: Color(red: 0.96, green: 0.75, blue: 0.29).opacity(0.22),
+                darkGlow: Color(red: 0.96, green: 0.76, blue: 0.32).opacity(0.14),
                 lightGlow2: Color(red: 0.15, green: 0.33, blue: 0.68).opacity(0.12),
-                darkGlow2: Color(red: 0.20, green: 0.40, blue: 0.86).opacity(0.24),
-                lightCard: 0xFFFDF8, darkCard: 0x101A30,
-                lightInset: 0xEDE2CA, darkInset: 0x1A2845,
-                lightInk: 0x181D2B, darkInk: 0xF8F2E4,
-                lightSec: 0x665C4A, darkSec: 0xA4B0C7,
-                lightBtn: 0x172A4B, darkBtn: 0xF2C466,
-                lightBtnText: Self.hexColor(0xFDF6E4), darkBtnText: Self.hexColor(0x091120),
-                lightAccent: 0xA36D12, darkAccent: 0xF3C565,
-                lightGold: 0xC98F1E, darkGold: 0xF6CE75
+                darkGlow2: Color(red: 0.20, green: 0.42, blue: 0.86).opacity(0.12),
+                lightCard: 0xFFFDF8, darkCard: 0x0C1324,
+                lightInset: 0xEDE2CA, darkInset: 0x152038,
+                lightInk: 0x181D2B, darkInk: 0xF8F3E8,
+                lightSec: 0x665C4A, darkSec: 0x9EAAC2,
+                lightBtn: 0x172A4B, darkBtn: 0xF4C86A,
+                lightBtnText: Self.hexColor(0xFDF6E4), darkBtnText: Self.hexColor(0x080F1E),
+                lightAccent: 0xA36D12, darkAccent: 0xF4C86A,
+                lightGold: 0xC98F1E, darkGold: 0xF7D17A
             )
 
         case .eid:
             return Self.adaptive(
-                lightCanvas: 0xFCF5F3, darkCanvas: 0x16070D,
+                lightCanvas: 0xFCF5F3, darkCanvas: 0x0C0508,
                 lightGlow: Color(red: 0.68, green: 0.18, blue: 0.33).opacity(0.13),
-                darkGlow: Color(red: 0.96, green: 0.78, blue: 0.46).opacity(0.19),
+                darkGlow: Color(red: 0.96, green: 0.78, blue: 0.48).opacity(0.13),
                 lightGlow2: Color(red: 0.86, green: 0.64, blue: 0.22).opacity(0.15),
-                darkGlow2: Color(red: 0.74, green: 0.20, blue: 0.38).opacity(0.24),
-                lightCard: 0xFFFCFA, darkCard: 0x230D17,
-                lightInset: 0xF3E4DF, darkInset: 0x331422,
-                lightInk: 0x281219, darkInk: 0xF9F0EC,
-                lightSec: 0x6E525A, darkSec: 0xBDA3AC,
-                lightBtn: 0x7D203D, darkBtn: 0xF2C879,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x1D0810),
-                lightAccent: 0x8A2444, darkAccent: 0xF0B878,
-                lightGold: 0xC48A22, darkGold: 0xF6D27E
+                darkGlow2: Color(red: 0.74, green: 0.22, blue: 0.40).opacity(0.11),
+                lightCard: 0xFFFCFA, darkCard: 0x160B10,
+                lightInset: 0xF3E4DF, darkInset: 0x23121A,
+                lightInk: 0x281219, darkInk: 0xFAF2EF,
+                lightSec: 0x6E525A, darkSec: 0xB89FA7,
+                lightBtn: 0x7D203D, darkBtn: 0xF4C284,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x18070D),
+                lightAccent: 0x8A2444, darkAccent: 0xF4C284,
+                lightGold: 0xC48A22, darkGold: 0xF7D482
             )
         }
     }
@@ -774,12 +770,12 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
             canvas: dyn(lightCanvas, darkCanvas),
             ambientGlow: dynColor(lightGlow, darkGlow),
             secondaryGlow: dynColor(lightGlow2, darkGlow2),
-            elevatedSurface: dyn(lightCard, darkCard, lightAlpha: 0.96, darkAlpha: 0.94),
-            insetSurface: dyn(lightInset, darkInset, lightAlpha: 0.90, darkAlpha: 0.90),
-            subtleFill: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.08) : UIColor.black.withAlphaComponent(0.05) }),
-            closeButtonFill: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.14) : UIColor.black.withAlphaComponent(0.07) }),
-            hairline: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.09) : UIColor.black.withAlphaComponent(0.07) }),
-            strongHairline: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.17) : UIColor.black.withAlphaComponent(0.13) }),
+            elevatedSurface: dyn(lightCard, darkCard, lightAlpha: 0.96, darkAlpha: 0.97),
+            insetSurface: dyn(lightInset, darkInset, lightAlpha: 0.90, darkAlpha: 0.94),
+            subtleFill: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.075) : UIColor.black.withAlphaComponent(0.05) }),
+            closeButtonFill: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.13) : UIColor.black.withAlphaComponent(0.07) }),
+            hairline: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.105) : UIColor.black.withAlphaComponent(0.07) }),
+            strongHairline: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.185) : UIColor.black.withAlphaComponent(0.13) }),
             primaryInk: dyn(lightInk, darkInk),
             secondaryInk: dyn(lightSec, darkSec),
             primaryButtonFill: dyn(lightBtn, darkBtn),

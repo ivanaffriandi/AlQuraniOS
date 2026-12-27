@@ -1044,7 +1044,6 @@ private struct AlQuranRootView: View {
                     .scaledToFit()
                     .frame(height: 164)
                     .foregroundStyle(t.primaryInk)
-                    .shadow(color: t.softGold.opacity(0.14), radius: 14, x: 0, y: 3)
 
                 if let err = repository.loadError {
                     Text(err)

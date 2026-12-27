@@ -23,6 +23,7 @@ final class QuranQiblaService: NSObject, ObservableObject {
     private let manager = CLLocationManager()
     private let geocoder = CLGeocoder()
     private var isCompassSessionActive: Bool = false
+    private var passiveWidgetSubscribers: Int = 0
     private var lastRawHeading: Double? = nil
     private var targetQiblaDegrees: Double = 295.0
     private var wasAlignedLastTick: Bool = false
@@ -60,8 +61,32 @@ final class QuranQiblaService: NSObject, ObservableObject {
 
     func stopCompass() {
         isCompassSessionActive = false
-        manager.stopUpdatingHeading()
         wasAlignedLastTick = false
+        if passiveWidgetSubscribers <= 0 {
+            manager.stopUpdatingHeading()
+        }
+    }
+
+    /// Lightweight passive magnetometer subscription for the in-app `Read` Qibla widget (0 location prompts, 0 ghost haptics!).
+    func beginPassiveMagnetometer(qiblaBearing: Double) {
+        passiveWidgetSubscribers += 1
+        targetQiblaDegrees = qiblaBearing
+        authorizationStatus = manager.authorizationStatus
+        if authorizationStatus == .authorizedWhenInUse || authorizationStatus == .authorizedAlways {
+            if liveCoordinate == nil {
+                manager.requestLocation()
+            }
+        }
+        if CLLocationManager.headingAvailable() {
+            manager.startUpdatingHeading()
+        }
+    }
+
+    func endPassiveMagnetometer() {
+        passiveWidgetSubscribers = max(0, passiveWidgetSubscribers - 1)
+        if !isCompassSessionActive && passiveWidgetSubscribers == 0 {
+            manager.stopUpdatingHeading()
+        }
     }
 
     func requestGPSForPrayerTimes(completion: @escaping (String) -> Void) {
@@ -87,7 +112,7 @@ final class QuranQiblaService: NSObject, ObservableObject {
     }
 
     private func evaluateAlignment() {
-        guard isCompassSessionActive, hasLiveHeading else {
+        guard (isCompassSessionActive || passiveWidgetSubscribers > 0), hasLiveHeading else {
             if isAlignedToQibla { isAlignedToQibla = false }
             wasAlignedLastTick = false
             return
@@ -98,15 +123,15 @@ final class QuranQiblaService: NSObject, ObservableObject {
         if nextAligned != isAlignedToQibla {
             isAlignedToQibla = nextAligned
         }
-        if nextAligned && !wasAlignedLastTick && UIApplication.shared.applicationState == .active {
+        if isCompassSessionActive && nextAligned && !wasAlignedLastTick && UIApplication.shared.applicationState == .active {
             QuranHaptics.success()
         }
         wasAlignedLastTick = nextAligned
     }
 
     private func ingestHeading(_ newHeading: CLHeading) {
-        // Strictly ignore any magnetometer callbacks whenever Qibla Compass is closed (0% idle CPU & 0 ghost haptics!)
-        guard isCompassSessionActive else {
+        // Strictly ignore any magnetometer callbacks whenever both Qibla Sheet and Read Widget are inactive (0% idle CPU!)
+        guard isCompassSessionActive || passiveWidgetSubscribers > 0 else {
             manager.stopUpdatingHeading()
             return
         }

@@ -287,15 +287,34 @@ struct SettingsView: View {
                                 .id("settings-root-top")
 
                             VStack(alignment: .leading, spacing: 16) {
-                                // 1. Clean Minimalist Native iOS Unified Overview Card (Integrated 3D Selenographic Lunar Streak + Quick Overview — Zero Inner Pillbar!)
+                                // 1. Clean Minimalist Native iOS Unified Overview Card (Nocturnal 3D Selenographic Moon + Natural Twinkling Starfield!)
+                                let nightThemeTokens = theme.previewTokens(isDark: true)
+                                let nocturnalCardTokens = QuranThemeTokens(
+                                    canvas: Color(red: 0.04, green: 0.06, blue: 0.11),
+                                    ambientGlow: nightThemeTokens.ambientGlow,
+                                    secondaryGlow: nightThemeTokens.secondaryGlow,
+                                    elevatedSurface: Color(red: 0.06, green: 0.08, blue: 0.14),
+                                    insetSurface: Color.white.opacity(0.10),
+                                    subtleFill: Color.white.opacity(0.08),
+                                    closeButtonFill: Color.white.opacity(0.14),
+                                    hairline: Color.white.opacity(0.13),
+                                    strongHairline: Color.white.opacity(0.22),
+                                    primaryInk: Color(red: 0.97, green: 0.97, blue: 0.98),
+                                    secondaryInk: Color(red: 0.72, green: 0.76, blue: 0.84),
+                                    primaryButtonFill: nightThemeTokens.primaryButtonFill,
+                                    primaryButtonLabel: nightThemeTokens.primaryButtonLabel,
+                                    accent: nightThemeTokens.accent,
+                                    softGold: nightThemeTokens.softGold
+                                )
+
                                 VStack(alignment: .leading, spacing: 15) {
                                     MeManazilLunarStreakWidget(
                                         streakDays: store.streakDays,
                                         displayedDays: streakDisplayedCount,
                                         revealProgress: streakLunarReveal,
                                         isTodayActive: store.isTodayHabitStreakActive,
-                                        tokens: t,
-                                        isDark: isDarkResolved,
+                                        tokens: nocturnalCardTokens,
+                                        isDark: true,
                                         lang: lang
                                     ) {
                                         QuranHaptics.selection()
@@ -303,7 +322,7 @@ struct SettingsView: View {
                                     }
 
                                     Divider()
-                                        .overlay(t.hairline.opacity(isDarkResolved ? 0.85 : 0.72))
+                                        .overlay(nocturnalCardTokens.hairline)
 
                                     // Clean 3-Column Interactive Quick Overview Strip (Zero Duplicate Function!)
                                     HStack(spacing: 0) {
@@ -315,7 +334,7 @@ struct SettingsView: View {
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(L.m(lang, en: "Today's Habits", id: "Ibadah Hari Ini", nl: "Vandaag", fr: "Aujourd’hui", de: "Heute", zh: "今日功修", ja: "今日の習慣"))
                                                     .font(.system(size: 11, weight: .regular))
-                                                    .foregroundStyle(t.secondaryInk)
+                                                    .foregroundStyle(nocturnalCardTokens.secondaryInk)
                                                     .lineLimit(1)
                                                 Text(
                                                     L.m(
@@ -330,7 +349,7 @@ struct SettingsView: View {
                                                     )
                                                 )
                                                 .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                                                .foregroundStyle(todayPillars > 0 ? t.primaryInk : t.secondaryInk)
+                                                .foregroundStyle(todayPillars > 0 ? nocturnalCardTokens.primaryInk : nocturnalCardTokens.secondaryInk)
                                                 .lineLimit(1)
                                                 .minimumScaleFactor(0.82)
                                             }
@@ -340,7 +359,7 @@ struct SettingsView: View {
                                         .buttonStyle(.plain)
 
                                         Rectangle()
-                                            .fill(t.hairline)
+                                            .fill(nocturnalCardTokens.hairline)
                                             .frame(width: 0.75, height: 28)
                                             .padding(.horizontal, 10)
 
@@ -351,11 +370,11 @@ struct SettingsView: View {
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(lastReadSub)
                                                     .font(.system(size: 11, weight: .regular).monospacedDigit())
-                                                    .foregroundStyle(t.secondaryInk)
+                                                    .foregroundStyle(nocturnalCardTokens.secondaryInk)
                                                     .lineLimit(1)
                                                 Text(lastReadPrimary)
                                                     .font(.system(size: 14, weight: .semibold))
-                                                    .foregroundStyle(t.primaryInk)
+                                                    .foregroundStyle(nocturnalCardTokens.primaryInk)
                                                     .lineLimit(1)
                                                     .minimumScaleFactor(0.80)
                                             }
@@ -365,7 +384,7 @@ struct SettingsView: View {
                                         .buttonStyle(.plain)
 
                                         Rectangle()
-                                            .fill(t.hairline)
+                                            .fill(nocturnalCardTokens.hairline)
                                             .frame(width: 0.75, height: 28)
                                             .padding(.horizontal, 10)
 
@@ -376,11 +395,11 @@ struct SettingsView: View {
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(L.m(lang, en: "Daily Goal", id: "Target Harian", nl: "Dagdoel", fr: "Objectif", de: "Tagesziel", zh: "每日目标", ja: "今日の目標"))
                                                     .font(.system(size: 11, weight: .regular))
-                                                    .foregroundStyle(t.secondaryInk)
+                                                    .foregroundStyle(nocturnalCardTokens.secondaryInk)
                                                     .lineLimit(1)
                                                 Text("\(store.readPagesToday.count)/\(store.dailyPageGoal) \(L.pagesFull(lang).lowercased())")
                                                     .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                                                    .foregroundStyle(t.accent)
+                                                    .foregroundStyle(nocturnalCardTokens.accent)
                                                     .lineLimit(1)
                                                     .minimumScaleFactor(0.82)
                                             }
@@ -392,23 +411,47 @@ struct SettingsView: View {
                                 }
                                 .padding(16)
                                 .background {
+                                    let cardShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
                                     ZStack {
-                                        MeProfileOpticalSilkSurface(
-                                            edition: theme,
-                                            tokens: t,
-                                            isDark: isDarkResolved,
-                                            cornerRadius: 22
+                                        // Deep Nocturnal Astronomical Sky Harmonized Subtly with Active Theme Undertone
+                                        LinearGradient(
+                                            colors: [
+                                                Color(red: 0.032, green: 0.046, blue: 0.098),
+                                                Color(red: 0.055, green: 0.078, blue: 0.156),
+                                                Color(red: 0.072, green: 0.104, blue: 0.196)
+                                            ],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
                                         )
 
-                                        // Unclipped card-level lunar aura radiating seamlessly behind the 54pt 3D Moon sphere (clipped only by the outer card!)
+                                        // Subtle theme-harmonized nocturnal horizon tint
+                                        RadialGradient(
+                                            colors: [
+                                                nightThemeTokens.accent.opacity(0.16),
+                                                .clear
+                                            ],
+                                            center: UnitPoint(x: 0.92, y: 0.12),
+                                            startRadius: 8,
+                                            endRadius: 220
+                                        )
+
+                                        // Living Astronomical Pinpoint Twinkling Stars ("Kelap-Kelip Bintang")
+                                        QuranTwinklingStarfieldView(
+                                            starCount: 34,
+                                            animated: true,
+                                            brightnessScale: 1.0
+                                        )
+
+                                        // Fine honed nocturnal mineral grain
+                                        QuranTactileGrainOverlay(isDark: true, intensity: 0.65)
+                                            .blendMode(.overlay)
+
+                                        // Unclipped card-level lunar aura radiating seamlessly behind the 54pt 3D Moon sphere
                                         GeometryReader { cardGeo in
-                                            let moonGlowColor = isDarkResolved
-                                                ? Color(red: 1.0, green: 0.97, blue: 0.88)
-                                                : t.accent
                                             RadialGradient(
                                                 stops: [
-                                                    .init(color: moonGlowColor.opacity(isDarkResolved ? 0.22 : 0.13), location: 0.0),
-                                                    .init(color: (isDarkResolved ? t.accent : t.softGold).opacity(isDarkResolved ? 0.10 : 0.07), location: 0.42),
+                                                    .init(color: Color(red: 1.0, green: 0.97, blue: 0.88).opacity(0.24), location: 0.0),
+                                                    .init(color: nightThemeTokens.accent.opacity(0.10), location: 0.44),
                                                     .init(color: .clear, location: 1.0)
                                                 ],
                                                 center: UnitPoint(
@@ -416,12 +459,15 @@ struct SettingsView: View {
                                                     y: min(0.6, 43.0 / max(1, cardGeo.size.height))
                                                 ),
                                                 startRadius: 12,
-                                                endRadius: 148
+                                                endRadius: 156
                                             )
                                         }
-                                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                                        .allowsHitTesting(false)
                                     }
+                                    .clipShape(cardShape)
+                                    .overlay(
+                                        cardShape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                                    )
+                                    .shadow(color: Color.black.opacity(isDarkResolved ? 0.34 : 0.14), radius: 14, x: 0, y: 6)
                                 }
 
                                 // 2. Inline Interactive Native iOS Habit Summary (SwiftCharts + Prayer Progress + Highlights)
@@ -4953,7 +4999,7 @@ private struct MeProfileOpticalSilkSurface: View {
 
 // MARK: - Elongated Photorealistic Selenographic Lunar Phases Streak Pillbar ("Manazil al-Qamar")
 
-private enum MeLunarSelenography {
+enum MeLunarSelenography {
     @inline(__always)
     private static func hash2D(_ ix: Int, _ iy: Int) -> Double {
         var n = ix &* 374761393 &+ iy &* 668265263

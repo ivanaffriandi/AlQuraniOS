@@ -673,34 +673,70 @@ struct PrayerTimesPageView: View {
             ja: "\(fastDurH)時間\(fastDurM)分"
         )
 
-        // 1. Clean Native iOS Solar Hero Card (Imsak · Fajr · Iftar + Duration + Today Check-In)
-        VStack(spacing: 14) {
-            HStack(alignment: .center, spacing: 10) {
+        // 1. Clean Minimalist Tactile Fasting Schedule Card (Crisp Real Cotton-Mineral / Basalt Grain, Zero AI Clutter!)
+        let focalLabel: String = isBeforeFajr
+            ? L.m(lang, en: "Imsak", id: "Imsak", nl: "Imsak", fr: "Imsak", de: "Imsak", zh: "封斋前", ja: "イムサーク")
+            : L.m(lang, en: "Iftar · Maghrib", id: "Buka · Maghrib", nl: "Iftar · Maghrib", fr: "Iftar · Maghrib", de: "Iftar · Maghrib", zh: "开斋 · 昏礼", ja: "イフタール · マグリブ")
+        let focalTimeText: String = isBeforeFajr
+            ? snap.formattedTime(snap.imsakTime)
+            : snap.formattedTime(snap.maghribTime)
+
+        let liveStatusText: String = {
+            if let _ = snap.fastingDayProgress(at: now) {
+                let secsToIftar = max(0, Int(snap.maghribTime.timeIntervalSince(now)))
+                let hrs = secsToIftar / 3600
+                let mins = (secsToIftar % 3600) / 60
+                return hrs > 0
+                    ? L.m(lang, en: "Iftar in \(hrs)h \(mins)m", id: "Buka \(hrs)j \(mins)m lagi", nl: "Iftar over \(hrs)u \(mins)m", fr: "Iftar dans \(hrs)h \(mins)m", de: "Iftar in \(hrs)Std \(mins)Min", zh: "距开斋 \(hrs)小时\(mins)分", ja: "イフタールまで\(hrs)時間\(mins)分")
+                    : L.m(lang, en: "Iftar in \(mins)m", id: "Buka \(mins)m lagi", nl: "Iftar over \(mins)m", fr: "Iftar dans \(mins)m", de: "Iftar in \(mins)Min", zh: "距开斋 \(mins)分钟", ja: "イフタールまで\(mins)分")
+            } else if isBeforeFajr {
+                let targetSahurEnd = now < snap.imsakTime ? snap.imsakTime : snap.fajrTime
+                let isCountingToImsak = now < snap.imsakTime
+                let secsLeft = max(0, Int(targetSahurEnd.timeIntervalSince(now)))
+                let hrs = secsLeft / 3600
+                let mins = (secsLeft % 3600) / 60
+                return isCountingToImsak
+                    ? (hrs > 0
+                        ? L.m(lang, en: "Imsak in \(hrs)h \(mins)m", id: "Imsak \(hrs)j \(mins)m lagi", nl: "Imsak over \(hrs)u \(mins)m", fr: "Imsak dans \(hrs)h \(mins)m", de: "Imsak in \(hrs)Std \(mins)Min", zh: "距封斋前 \(hrs)小时\(mins)分", ja: "イムサークまで\(hrs)時間\(mins)分")
+                        : L.m(lang, en: "Imsak in \(mins)m", id: "Imsak \(mins)m lagi", nl: "Imsak over \(mins)m", fr: "Imsak dans \(mins)m", de: "Imsak in \(mins)Min", zh: "距封斋前 \(mins)分钟", ja: "イムサークまで\(mins)分"))
+                    : L.m(lang, en: "Fajr in \(mins)m", id: "Subuh \(mins)m lagi", nl: "Fajr over \(mins)m", fr: "Fajr dans \(mins)m", de: "Fajr in \(mins)Min", zh: "距晨礼 \(mins)分钟", ja: "ファジュルまで\(mins)分")
+            } else {
+                return L.m(lang, en: "Duration \(durationBadge)", id: "Durasi \(durationBadge)", nl: "Duur \(durationBadge)", fr: "Durée \(durationBadge)", de: "Dauer \(durationBadge)", zh: "时长 \(durationBadge)", ja: "時間 \(durationBadge)")
+            }
+        }()
+
+        let progressValue: Double = {
+            if let dp = snap.fastingDayProgress(at: now) { return dp }
+            return isBeforeFajr ? 0.0 : 1.0
+        }()
+
+        VStack(alignment: .leading, spacing: 16) {
+            // Top Minimalist Header + Clean Capsule Log Button
+            HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2.5) {
                     Text(
                         todayCtx?.label
-                            ?? L.m(lang, en: "Today's Schedule", id: "Jadwal Puasa Hari Ini", nl: "Schema van vandaag", fr: "Horaire d'aujourd'hui", de: "Heutiger Zeitplan", zh: "今日斋戒时刻", ja: "本日の断食時刻")
+                            ?? L.m(lang, en: "Fasting Schedule", id: "Waktu Puasa", nl: "Vastenschema", fr: "Horaires de jeûne", de: "Fastenzeit", zh: "今日斋戒", ja: "断食時刻")
                     )
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 14.5, weight: .semibold))
                     .foregroundStyle(forbiddenToday ? Color.orange : t.primaryInk)
                     .lineLimit(1)
 
-                    Text("\(snap.preset.cityName) · \(store.hijriDateString(date: now)) · \(durationBadge)")
-                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                    Text("\(snap.preset.cityName) · \(store.hijriDateString(date: now))")
+                        .font(.system(size: 11.5, weight: .regular).monospacedDigit())
                         .foregroundStyle(t.secondaryInk)
                         .lineLimit(1)
                 }
 
-                Spacer(minLength: 6)
+                Spacer(minLength: 8)
 
                 if forbiddenToday {
-                    Image(systemName: "minus.circle")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(t.secondaryInk.opacity(0.45))
-                        .frame(width: 32, height: 32)
-                        .accessibilityLabel(
-                            L.m(lang, en: "No Fasting", id: "Dilarang Puasa", nl: "Niet vasten", fr: "Jeûne interdit", de: "Kein Fasten", zh: "禁止斋戒", ja: "断食禁止日")
-                        )
+                    Text(L.m(lang, en: "No Fasting", id: "Haram Puasa", nl: "Niet vasten", fr: "Interdit", de: "Kein Fasten", zh: "禁斋日", ja: "断食禁止"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(t.secondaryInk)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(t.insetSurface.opacity(0.8), in: Capsule(style: .continuous))
                 } else {
                     Button {
                         QuranHaptics.selection()
@@ -708,28 +744,29 @@ struct PrayerTimesPageView: View {
                             store.toggleFastLogged(for: now)
                         }
                     } label: {
-                        ZStack {
-                            Circle()
-                                .fill(fastedToday ? t.accent : t.insetSurface)
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(
-                                            fastedToday ? Color.clear : t.strongHairline,
-                                            lineWidth: 1.15
-                                        )
-                                )
-
+                        HStack(spacing: 5) {
                             Image(systemName: "checkmark")
-                                .font(.system(size: 12.5, weight: .bold))
-                                .foregroundStyle(
-                                    fastedToday
-                                        ? t.primaryButtonLabel
-                                        : t.secondaryInk.opacity(0.45)
-                                )
-                                .scaleEffect(fastedToday ? 1.0 : 0.88)
+                                .font(.system(size: 10, weight: .bold))
+                                .opacity(fastedToday ? 1.0 : 0.45)
+
+                            Text(
+                                fastedToday
+                                    ? L.m(lang, en: "Fasting", id: "Puasa", nl: "Vastend", fr: "En jeûne", de: "Fastend", zh: "斋戒中", ja: "断食中")
+                                    : L.m(lang, en: "Log Fast", id: "Tandai", nl: "Noteer", fr: "Noter", de: "Eintragen", zh: "记录", ja: "記録")
+                            )
+                            .font(.system(size: 12, weight: .semibold))
                         }
-                        .frame(width: 32, height: 32)
-                        .contentShape(Circle())
+                        .foregroundStyle(fastedToday ? t.primaryButtonLabel : t.primaryInk)
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .background(
+                            fastedToday ? t.primaryButtonFill : t.insetSurface.opacity(0.85),
+                            in: Capsule(style: .continuous)
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(fastedToday ? Color.clear : t.hairline, lineWidth: 0.75)
+                        )
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(
@@ -740,182 +777,85 @@ struct PrayerTimesPageView: View {
                 }
             }
 
-            Divider().overlay(t.hairline)
-
-            HStack(spacing: 0) {
-                fastingTimeColumn(
-                    label: L.m(lang, en: "Imsak", id: "Imsak", nl: "Imsak", fr: "Imsak", de: "Imsak", zh: "封斋前", ja: "イムサーク"),
-                    time: snap.formattedTime(snap.imsakTime),
-                    highlight: isBeforeFajr,
-                    tokens: t
-                )
-                Divider().frame(height: 30).overlay(t.hairline)
-                fastingTimeColumn(
-                    label: PrayerKind.fajr.title(for: lang),
-                    time: snap.formattedTime(snap.fajrTime),
-                    highlight: false,
-                    tokens: t
-                )
-                Divider().frame(height: 30).overlay(t.hairline)
-                fastingTimeColumn(
-                    label: L.m(
-                        lang,
-                        en: "Iftar · Maghrib",
-                        id: "Buka · Maghrib",
-                        nl: "Iftar · Maghrib",
-                        fr: "Iftar · Maghrib",
-                        de: "Iftar · Maghrib",
-                        zh: "开斋 · 昏礼",
-                        ja: "イフタール · マグリブ"
-                    ),
-                    time: snap.formattedTime(snap.maghribTime),
-                    highlight: isDaytimeFast || !isBeforeFajr,
-                    tokens: t
-                )
-            }
-
-            if let dayProg = snap.fastingDayProgress(at: now) {
-                let secsToIftar = max(0, Int(snap.maghribTime.timeIntervalSince(now)))
-                let hrs = secsToIftar / 3600
-                let mins = (secsToIftar % 3600) / 60
-                let pct = Int((dayProg * 100).rounded())
-
-                VStack(spacing: 6) {
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(t.insetSurface)
-                            Capsule()
-                                .fill(t.accent)
-                                .frame(width: max(8, geo.size.width * dayProg))
-                        }
-                    }
-                    .frame(height: 5)
-
-                    HStack {
-                        Text(
-                            L.m(
-                                lang,
-                                en: "Daytime Fast · \(pct)%",
-                                id: "Waktu Puasa · \(pct)%",
-                                nl: "Vastentijd · \(pct)%",
-                                fr: "Temps de jeûne · \(pct)%",
-                                de: "Fastenzeit · \(pct)%",
-                                zh: "斋戒进度 · \(pct)%",
-                                ja: "断食進行 · \(pct)%"
-                            )
-                        )
-                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-
-                        Spacer()
-
-                        Text(
-                            hrs > 0
-                                ? L.m(
-                                    lang,
-                                    en: "Iftar in \(hrs)h \(mins)m",
-                                    id: "Buka \(hrs)j \(mins)m lagi",
-                                    nl: "Iftar over \(hrs)u \(mins)m",
-                                    fr: "Iftar dans \(hrs)h \(mins)m",
-                                    de: "Iftar in \(hrs)Std \(mins)Min",
-                                    zh: "距开斋 \(hrs)小时\(mins)分",
-                                    ja: "イフタールまで\(hrs)時間\(mins)分"
-                                )
-                                : L.m(
-                                    lang,
-                                    en: "Iftar in \(mins)m",
-                                    id: "Buka \(mins)m lagi",
-                                    nl: "Iftar over \(mins)m",
-                                    fr: "Iftar dans \(mins)m",
-                                    de: "Iftar in \(mins)Min",
-                                    zh: "距开斋 \(mins)分钟",
-                                    ja: "イフタールまで\(mins)分"
-                                )
-                        )
-                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(t.accent)
-                    }
-                }
-            } else if isBeforeFajr {
-                let targetSahurEnd = now < snap.imsakTime ? snap.imsakTime : snap.fajrTime
-                let isCountingToImsak = now < snap.imsakTime
-                let secsLeft = max(0, Int(targetSahurEnd.timeIntervalSince(now)))
-                let hrs = secsLeft / 3600
-                let mins = (secsLeft % 3600) / 60
-
-                HStack {
-                    HStack(spacing: 5) {
-                        Image(systemName: "moon.stars")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(t.accent)
-                        Text(
-                            L.m(
-                                lang,
-                                en: "Sahur Window",
-                                id: "Waktu Sahur",
-                                nl: "Sahur-tijd",
-                                fr: "Temps du Sahur",
-                                de: "Sahur-Zeit",
-                                zh: "封斋饭时段",
-                                ja: "スフール時間"
-                            )
-                        )
+            // Calm Minimalist Focal Time & Countdown
+            HStack(alignment: .lastTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(focalLabel)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(t.secondaryInk)
+
+                    Text(focalTimeText)
+                        .font(.system(size: 36, weight: .light).monospacedDigit())
+                        .tracking(-1.2)
+                        .foregroundStyle(t.primaryInk)
+                }
+
+                Spacer(minLength: 10)
+
+                Text(liveStatusText)
+                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(isDaytimeFast || isBeforeFajr ? t.accent : t.secondaryInk)
+            }
+
+            // Whisper-Clean Horizon Progress Line + Uncluttered 3-Time Strip
+            VStack(spacing: 11) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule(style: .continuous)
+                            .fill(t.hairline)
+                        if progressValue > 0.01 {
+                            Capsule(style: .continuous)
+                                .fill(t.accent)
+                                .frame(width: max(6, geo.size.width * min(1.0, progressValue)))
+                        }
+                    }
+                }
+                .frame(height: 3)
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(L.m(lang, en: "Imsak", id: "Imsak", nl: "Imsak", fr: "Imsak", de: "Imsak", zh: "封斋前", ja: "イムサーク"))
+                            .font(.system(size: 10.5, weight: .regular))
+                            .foregroundStyle(t.secondaryInk)
+                        Text(snap.formattedTime(snap.imsakTime))
+                            .font(.system(size: 13.5, weight: isBeforeFajr ? .semibold : .medium).monospacedDigit())
+                            .foregroundStyle(isBeforeFajr ? t.accent : t.primaryInk)
                     }
 
                     Spacer()
 
-                    Text(
-                        isCountingToImsak
-                            ? (hrs > 0
-                                ? L.m(lang, en: "Imsak in \(hrs)h \(mins)m", id: "Imsak \(hrs)j \(mins)m lagi", nl: "Imsak over \(hrs)u \(mins)m", fr: "Imsak dans \(hrs)h \(mins)m", de: "Imsak in \(hrs)Std \(mins)Min", zh: "距封斋前 \(hrs)小时\(mins)分", ja: "イムサークまで\(hrs)時間\(mins)分")
-                                : L.m(lang, en: "Imsak in \(mins)m", id: "Imsak \(mins)m lagi", nl: "Imsak over \(mins)m", fr: "Imsak dans \(mins)m", de: "Imsak in \(mins)Min", zh: "距封斋前 \(mins)分钟", ja: "イムサークまで\(mins)分"))
-                            : L.m(lang, en: "Fajr in \(mins)m", id: "Subuh \(mins)m lagi", nl: "Fajr over \(mins)m", fr: "Fajr dans \(mins)m", de: "Fajr in \(mins)Min", zh: "距晨礼 \(mins)分钟", ja: "ファジュルまで\(mins)分")
-                    )
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(t.accent)
-                }
-                .padding(.top, 2)
-            } else {
-                Divider().overlay(t.hairline.opacity(0.65))
-                HStack {
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Iftar time has entered",
-                            id: "Waktu berbuka telah masuk",
-                            nl: "Iftar-tijd is ingegaan",
-                            fr: "L'heure de l'Iftar est entrée",
-                            de: "Iftar-Zeit hat begonnen",
-                            zh: "已进入开斋时间",
-                            ja: "イフタールの時刻に入りました"
-                        )
-                    )
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(t.secondaryInk)
+                    VStack(alignment: .center, spacing: 1.5) {
+                        Text(PrayerKind.fajr.title(for: lang))
+                            .font(.system(size: 10.5, weight: .regular))
+                            .foregroundStyle(t.secondaryInk)
+                        Text(snap.formattedTime(snap.fajrTime))
+                            .font(.system(size: 13.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(t.primaryInk)
+                    }
 
                     Spacer()
 
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Duration \(durationBadge)",
-                            id: "Durasi \(durationBadge)",
-                            nl: "Duur \(durationBadge)",
-                            fr: "Durée \(durationBadge)",
-                            de: "Dauer \(durationBadge)",
-                            zh: "时长 \(durationBadge)",
-                            ja: "時間 \(durationBadge)"
-                        )
-                    )
-                    .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk)
+                    VStack(alignment: .trailing, spacing: 1.5) {
+                        Text(PrayerKind.maghrib.title(for: lang))
+                            .font(.system(size: 10.5, weight: .regular))
+                            .foregroundStyle(t.secondaryInk)
+                        Text(snap.formattedTime(snap.maghribTime))
+                            .font(.system(size: 13.5, weight: !isBeforeFajr ? .semibold : .medium).monospacedDigit())
+                            .foregroundStyle(!isBeforeFajr ? t.accent : t.primaryInk)
+                    }
                 }
             }
         }
-        .padding(16)
-        .quranEditorialSurface(cornerRadius: 20)
+        .padding(18)
+        .background(
+            QuranFastingTactileSurface(
+                now: now,
+                snapshot: snap,
+                tokens: t,
+                isDark: isDarkResolved,
+                cornerRadius: 22
+            )
+        )
 
         // 2. Context-Adaptive Sub-Tabs
         QuranSegmentedPillTrack {
@@ -2545,19 +2485,6 @@ struct PrayerTimesPageView: View {
         .padding(.vertical, 12)
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .quranEditorialSurface(cornerRadius: 16)
-    }
-
-    private func fastingTimeColumn(label: String, time: String, highlight: Bool, tokens t: QuranThemeTokens) -> some View {
-        VStack(spacing: 3) {
-            Text(label)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(t.secondaryInk)
-                .lineLimit(1)
-            Text(time)
-                .font(.system(size: 17, weight: .semibold).monospacedDigit())
-                .foregroundStyle(highlight ? t.accent : t.primaryInk)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private func liquidCounterRow(
