@@ -1830,10 +1830,14 @@ final class QuranStore: ObservableObject {
                 readPagesToday.insert(cursor)
                 readPagesAllTime.insert(cursor)
             }
-            if var lr = lastRead {
-                lr.page = max(lr.page, cursor)
-                lr.updatedAt = Date()
-                lastRead = lr
+            if let lr = lastRead {
+                lastRead = QuranReadingPosition(
+                    surahNumber: lr.surahNumber,
+                    ayahNumber: lr.ayahNumber,
+                    page: max(lr.page, cursor),
+                    juz: lr.juz,
+                    updatedAt: Date()
+                )
             }
             updateStreak(today: today)
             didMutate = true
