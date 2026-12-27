@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - 1. Full-Bleed Native iOS Faith Circle Page (`SettingsSubpage.faithCircle`)
+// MARK: - 1. Interactive Native iOS Faith Circle Page (`SettingsSubpage.faithCircle`)
 
 struct FaithCirclePageView: View {
     @ObservedObject var manager: FaithCircleManager
@@ -16,567 +16,842 @@ struct FaithCirclePageView: View {
     var onOpenPortionsPage: () -> Void
     var onOpenPrivacyPage: () -> Void
 
-    @State private var selectedNudgeMember: FaithCircleMemberRing? = nil
+    @Namespace private var memberStripNS
+    @Namespace private var nudgeMorphNS
+    @Namespace private var missionSwitchNS
+
+    @State private var focusedMemberID: UUID? = nil
+    @State private var ringSquish: CGFloat = 1.0
+    @State private var isNudgeBarExpanded: Bool = false
+    @State private var sentNudgeConfirmationForID: UUID? = nil
+    @State private var scrubbedUnitNumber: Int? = nil
+    @State private var verseCarouselIndex: Int = 0
     @State private var showSetPrayerDrawer: Bool = false
+    @State private var showLeaveConfirmation: Bool = false
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
     }
 
-    private let circleSpring = Animation.spring(response: 0.35, dampingFraction: 0.82)
+    private let viscousSpring = Animation.interpolatingSpring(mass: 0.44, stiffness: 320, damping: 18)
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
         let snap = manager.snapshot
+        let hasLiveReaders = snap.members.contains(where: \.isReadingQuranNow)
 
-        applyPageDrawers(
-            to: ZStack(alignment: .top) {
-                QuranLiquidCanvas()
+        ZStack(alignment: .top) {
+            QuranLiquidCanvas()
 
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if manager.isSampleModeActive {
-                            samplePreviewBanner(tokens: t, lang: lang)
-                        }
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let room = snap.circle {
+                        interactiveRingStageCard(room: room, snap: snap, tokens: t, lang: lang)
 
-                        if let room = snap.circle {
-                            liveStatusPillIfNeeded(snap: snap, tokens: t, lang: lang)
+                        interactiveMushafRibbonCard(snap: snap, tokens: t, lang: lang)
 
-                            dailyRingsCard(room: room, snap: snap, tokens: t, lang: lang)
+                        interactiveSharedVerseCard(snap: snap, tokens: t, lang: lang)
 
-                            sharedReadingCard(snap: snap, tokens: t, lang: lang)
-
-                            sharedVerseCard(snap: snap, tokens: t, lang: lang)
-
-                            prayersCard(snap: snap, tokens: t, lang: lang)
-                        } else {
-                            FaithCircleOnboardingCardView(
-                                manager: manager,
-                                defaultDisplayName: store.userDisplayName,
-                                tokens: t,
-                                lang: lang
-                            )
-                        }
+                        interactivePrayersCard(snap: snap, tokens: t, lang: lang)
+                    } else {
+                        FaithCircleOnboardingCardView(
+                            manager: manager,
+                            defaultDisplayName: store.userDisplayName,
+                            tokens: t,
+                            lang: lang
+                        )
                     }
-                    .padding(.horizontal, 18)
-                    .quranSmartBottomClearance(hasNavbar: false)
-                    .quranAdaptiveCanvasColumn()
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .ignoresSafeArea(edges: .bottom)
-                .quranSubpageScrollTopClearance()
-                .quranStatusBarScrollBlur()
-                .refreshable {
-                    await manager.refreshSilently()
-                }
+                .padding(.horizontal, 18)
+                .quranSmartBottomClearance(hasNavbar: false)
+                .quranAdaptiveCanvasColumn()
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .ignoresSafeArea(edges: .bottom)
+            .quranSubpageScrollTopClearance()
+            .quranStatusBarScrollBlur()
+            .refreshable {
+                await manager.refreshSilently()
+            }
 
-                FaithCircleSubpageHeader(
-                    title: headerTitle(snap: snap, lang: lang),
-                    tokens: t,
-                    lang: lang,
-                    onBack: { dismiss() }
-                ) {
-                    if snap.circle != nil {
-                        HStack(spacing: 8) {
+            FaithCircleSubpageHeader(
+                title: snap.circle?.name ?? L.m(lang, en: "Circle", id: "Halaqah", nl: "Kring", fr: "Cercle", de: "Kreis", zh: "共修圈", ja: "サークル"),
+                showLiveDot: hasLiveReaders,
+                tokens: t,
+                lang: lang,
+                onBack: { dismiss() }
+            ) {
+                if let room = snap.circle {
+                    HStack(spacing: 8) {
+                        Button {
+                            QuranHaptics.selection()
+                            onOpenInvitePage()
+                        } label: {
+                            Image(systemName: "qrcode")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(t.primaryInk)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Circle())
+                                .quranGlassOrb(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L.m(lang, en: "Invite", id: "Undang", nl: "Uitnodigen", fr: "Inviter", de: "Einladen", zh: "邀请", ja: "招待"))
+
+                        Menu {
                             Button {
                                 QuranHaptics.selection()
                                 onOpenInvitePage()
                             } label: {
-                                Image(systemName: "qrcode")
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(t.primaryInk)
-                                    .frame(width: 40, height: 40)
-                                    .contentShape(Circle())
-                                    .quranGlassOrb(interactive: true)
+                                Label(
+                                    L.m(lang, en: "Invite Pass (#IMN-\(room.inviteCode))", id: "Kartu Undangan (#IMN-\(room.inviteCode))", nl: "Uitnodiging", fr: "Carte d’invitation", de: "Einladungskarte", zh: "邀请卡", ja: "招待パス"),
+                                    systemImage: "qrcode"
+                                )
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L.m(lang, en: "Invite", id: "Undang", nl: "Uitnodigen", fr: "Inviter", de: "Einladen", zh: "邀请", ja: "招待"))
+
+                            Button {
+                                QuranHaptics.selection()
+                                onOpenPortionsPage()
+                            } label: {
+                                Label(
+                                    L.m(lang, en: "All Reading Portions", id: "Semua Bagian Bacaan", nl: "Alle delen", fr: "Toutes les portions", de: "Alle Abschnitte", zh: "全部阅读分段", ja: "すべての読書分担"),
+                                    systemImage: "book"
+                                )
+                            }
 
                             Button {
                                 QuranHaptics.selection()
                                 onOpenPrivacyPage()
                             } label: {
-                                Image(systemName: "ellipsis")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                                    .frame(width: 40, height: 40)
-                                    .contentShape(Circle())
-                                    .quranGlassOrb(interactive: true)
+                                Label(
+                                    L.m(lang, en: "Circle & Privacy", id: "Pengaturan & Privasi", nl: "Kring & Privacy", fr: "Confidentialité", de: "Kreis & Datenschutz", zh: "设置与隐私", ja: "設定とプライバシー"),
+                                    systemImage: "slider.horizontal.3"
+                                )
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L.m(lang, en: "Circle & Privacy", id: "Halaqah & Privasi", nl: "Instellingen", fr: "Réglages", de: "Einstellungen", zh: "设置", ja: "設定"))
+
+                            Divider()
+
+                            Button(role: .destructive) {
+                                QuranHaptics.light()
+                                showLeaveConfirmation = true
+                            } label: {
+                                Label(
+                                    L.m(lang, en: "Leave Circle", id: "Keluar dari Halaqah", nl: "Verlaat kring", fr: "Quitter le cercle", de: "Kreis verlassen", zh: "退出共修圈", ja: "サークルを退出"),
+                                    systemImage: "rectangle.portrait.and.arrow.right"
+                                )
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Circle())
+                                .quranGlassOrb(interactive: true)
                         }
+                        .accessibilityLabel(L.m(lang, en: "More", id: "Lainnya", nl: "Meer", fr: "Plus", de: "Mehr", zh: "更多", ja: "その他"))
                     }
                 }
             }
-            .ignoresSafeArea(edges: .bottom),
-            lang: lang
-        )
-    }
-
-    private func applyPageDrawers<Content: View>(to content: Content, lang: AppLanguage) -> some View {
-        content
-            .quranDrawer(item: $selectedNudgeMember) { peer in
-                FaithCircleMemberNudgeDrawer(
-                    manager: manager,
-                    member: peer,
-                    lang: lang
-                )
-            }
-            .quranDrawer(isPresented: $showSetPrayerDrawer) {
-                FaithCircleSetPrayerDrawer(
-                    manager: manager,
-                    lang: lang
-                )
-            }
-    }
-
-    private func headerTitle(snap: FaithCircleDashboardSnapshot, lang: AppLanguage) -> String {
-        if let room = snap.circle {
-            return room.name
         }
-        return L.m(lang, en: "Circle", id: "Halaqah", nl: "Kring", fr: "Cercle", de: "Kreis", zh: "共修圈", ja: "サークル")
-    }
-
-    // MARK: - Subtle Sample Mode Strip (1-Tap Switch Back to Live Online Account)
-
-    private func samplePreviewBanner(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(t.accent)
-                .frame(width: 6, height: 6)
-
-            Text(
-                L.m(
-                    lang,
-                    en: "Sample preview with simulated members",
-                    id: "Mode contoh dengan simulasi anggota",
-                    nl: "Voorbeeldweergave",
-                    fr: "Aperçu avec membres exemples",
-                    de: "Vorschau mit Beispielmitgliedern",
-                    zh: "示例同伴预览模式",
-                    ja: "サンプルメンバー表示中"
-                )
+        .ignoresSafeArea(edges: .bottom)
+        .quranDrawer(isPresented: $showSetPrayerDrawer) {
+            FaithCircleSetPrayerDrawer(
+                manager: manager,
+                lang: lang
             )
-            .font(.system(size: 12, weight: .regular))
-            .foregroundStyle(t.secondaryInk)
-            .lineLimit(1)
-
-            Spacer(minLength: 6)
-
-            Button {
-                QuranHaptics.selection()
+        }
+        .confirmationDialog(
+            L.m(lang, en: "Leave this circle?", id: "Keluar dari halaqah ini?", nl: "Kring verlaten?", fr: "Quitter ce cercle ?", de: "Kreis verlassen?", zh: "确认退出当前共修圈？", ja: "このサークルを退出しますか？"),
+            isPresented: $showLeaveConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(L.m(lang, en: "Leave Circle", id: "Keluar dari Halaqah", nl: "Verlaat", fr: "Quitter", de: "Verlassen", zh: "退出", ja: "退出"), role: .destructive) {
                 Task {
-                    await manager.exitSamplePreviewMode()
-                }
-            } label: {
-                Text(L.m(lang, en: "Use My Account", id: "Pakai Akun Asli", nl: "Mijn account", fr: "Mon compte", de: "Mein Konto", zh: "切回真实账号", ja: "自分のアカウントへ"))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(t.accent)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 38)
-        .quranEditorialSurface(cornerRadius: 19)
-    }
-
-    // MARK: - Section 1: Minimalist Single-Line Live Presence & Fajr Strip
-
-    @ViewBuilder
-    private func liveStatusPillIfNeeded(
-        snap: FaithCircleDashboardSnapshot,
-        tokens t: QuranThemeTokens,
-        lang: AppLanguage
-    ) -> some View {
-        let activeReaders = snap.members.filter(\.isReadingQuranNow)
-        let myMember = snap.members.first(where: \.isCurrentUser)
-        let amAwake = myMember?.awakeForFajr ?? false
-        let awakePeers = snap.members.filter(\.awakeForFajr)
-        let showFajr = manager.isWithinFajrSolidarityWindow || !awakePeers.isEmpty
-
-        if !activeReaders.isEmpty || showFajr {
-            HStack(spacing: 10) {
-                if !activeReaders.isEmpty {
-                    HStack(spacing: 7) {
-                        Circle()
-                            .fill(Color.green)
-                            .frame(width: 7, height: 7)
-
-                        Text(livePresenceCopy(readers: activeReaders, lang: lang))
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(t.primaryInk)
-                            .lineLimit(1)
-                    }
-                } else {
-                    HStack(spacing: 6) {
-                        Image(systemName: "sunrise")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(t.secondaryInk)
-                        Text(
-                            awakePeers.isEmpty
-                                ? L.m(lang, en: "Fajr check-in", id: "Sapa Subuh", nl: "Fajr", fr: "Fajr", de: "Fajr", zh: "晨礼打卡", ja: "ファジュル")
-                                : L.m(lang, en: "\(awakePeers.count) awake for Fajr", id: "\(awakePeers.count) hadir Subuh", nl: "\(awakePeers.count) wakker", fr: "\(awakePeers.count) au Fajr", de: "\(awakePeers.count) wach", zh: "\(awakePeers.count) 人已醒", ja: "\(awakePeers.count)人起床")
-                        )
-                        .font(.system(size: 12.5, weight: .regular))
-                        .foregroundStyle(t.secondaryInk)
-                        .lineLimit(1)
-                    }
-                }
-
-                Spacer(minLength: 6)
-
-                if showFajr {
-                    Button {
-                        guard !amAwake else { return }
-                        QuranHaptics.success()
-                        Task { await manager.checkInAwakeForFajr() }
-                    } label: {
-                        Text(
-                            amAwake
-                                ? L.m(lang, en: "Fajr ✓", id: "Subuh ✓", nl: "Fajr ✓", fr: "Fajr ✓", de: "Fajr ✓", zh: "已打卡", ja: "起床済")
-                                : L.m(lang, en: "Awake", id: "Hadir Subuh", nl: "Wakker", fr: "Éveillé", de: "Wach", zh: "醒来", ja: "起床")
-                        )
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(amAwake ? t.secondaryInk : t.accent)
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(t.insetSurface, in: Capsule(style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(amAwake)
+                    await manager.leaveCircle()
+                    QuranHaptics.success()
                 }
             }
-            .padding(.horizontal, 14)
-            .frame(height: 40)
-            .quranEditorialSurface(cornerRadius: 20)
-            .animation(circleSpring, value: activeReaders.count)
+            Button(L.m(lang, en: "Cancel", id: "Batal", nl: "Annuleer", fr: "Annuler", de: "Abbrechen", zh: "取消", ja: "キャンセル"), role: .cancel) {}
         }
     }
 
-    private func livePresenceCopy(readers: [FaithCircleMemberRing], lang: AppLanguage) -> String {
-        if readers.count == 1, let only = readers.first {
-            let surahSuffix: String = {
-                if let sNum = only.activeSurahNumber, let sObj = repository.surah(sNum) {
-                    return " · \(sObj.name)"
-                }
-                return ""
-            }()
-            if only.isCurrentUser {
-                return L.m(lang, en: "Reading now\(surahSuffix)", id: "Sedang membaca\(surahSuffix)", nl: "Nu aan het lezen\(surahSuffix)", fr: "Lecture en cours\(surahSuffix)", de: "Liest gerade\(surahSuffix)", zh: "正在诵读\(surahSuffix)", ja: "読書中\(surahSuffix)")
-            }
-            return L.m(
-                lang,
-                en: "\(only.firstName) is reading\(surahSuffix)",
-                id: "\(only.firstName) sedang mengaji\(surahSuffix)",
-                nl: "\(only.firstName) leest\(surahSuffix)",
-                fr: "\(only.firstName) lit\(surahSuffix)",
-                de: "\(only.firstName) liest\(surahSuffix)",
-                zh: "\(only.firstName) 正在诵读\(surahSuffix)",
-                ja: "\(only.firstName)さんが読書中\(surahSuffix)"
-            )
+    // MARK: - Hero 1: Interactive Concentric Focus Ring + Finger-Scrubbable Member Strip + Kenyal Morphing Bar
+
+    private func resolvedFocusedMember(in members: [FaithCircleMemberRing]) -> FaithCircleMemberRing? {
+        if let fid = focusedMemberID, let found = members.first(where: { $0.id == fid }) {
+            return found
         }
-        return L.m(
-            lang,
-            en: "\(readers.count) reading now",
-            id: "\(readers.count) sahabat sedang mengaji",
-            nl: "\(readers.count) lezen nu",
-            fr: "\(readers.count) lisent",
-            de: "\(readers.count) lesen gerade",
-            zh: "\(readers.count) 人正在诵读",
-            ja: "\(readers.count)人が読書中"
-        )
+        return members.first(where: \.isCurrentUser) ?? members.first
     }
 
-    // MARK: - Section 2: Clean Daily Rings (Harmonious Solo 1-Member Layout + 2..7 Multi-Member Layout)
+    private func resolvedLiveRatio(for member: FaithCircleMemberRing) -> Double {
+        if member.isCurrentUser {
+            return manager.computePrivacyFilteredCompletionRatio(from: store)
+        }
+        return min(1.0, max(0.0, member.completionRatio))
+    }
 
-    private func dailyRingsCard(
+    private func interactiveRingStageCard(
         room: FaithCircleRoom,
         snap: FaithCircleDashboardSnapshot,
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(L.m(lang, en: "Today", id: "Hari Ini", nl: "Vandaag", fr: "Aujourd’hui", de: "Heute", zh: "今日进度", ja: "今日"))
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(t.primaryInk)
+        let focused = resolvedFocusedMember(in: snap.members)
+        let ratio = focused.map { resolvedLiveRatio(for: $0) } ?? 0.0
+        let pct = Int((ratio * 100.0).rounded())
+        let isFocusedSelf = focused?.isCurrentUser ?? true
 
-                Text("\(snap.members.count)/\(room.maxMembers)")
-                    .font(.system(size: 12, weight: .regular).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk)
+        return VStack(spacing: 16) {
+            // Top Quiet Status Row
+            HStack(alignment: .center) {
+                if let reader = snap.members.first(where: \.isReadingQuranNow) {
+                    let sName = reader.activeSurahNumber.flatMap { repository.surah($0)?.name }
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(Color.green)
+                            .frame(width: 6.5, height: 6.5)
+                        Text(
+                            reader.isCurrentUser
+                                ? (sName ?? L.m(lang, en: "Reading now", id: "Sedang mengaji", nl: "Leest nu", fr: "En lecture", de: "Liest gerade", zh: "诵读中", ja: "読書中"))
+                                : "\(reader.firstName)\(sName.map { " · \($0)" } ?? "")"
+                        )
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(t.primaryInk)
+                        .lineLimit(1)
+                    }
+                } else {
+                    Text(L.m(lang, en: "Today", id: "Hari Ini", nl: "Vandaag", fr: "Aujourd’hui", de: "Heute", zh: "今日", ja: "今日"))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(t.secondaryInk)
+                }
 
                 Spacer()
 
+                if manager.isWithinFajrSolidarityWindow || snap.members.contains(where: \.awakeForFajr) {
+                    let myAwake = snap.members.first(where: \.isCurrentUser)?.awakeForFajr ?? false
+                    let awakeCount = snap.members.filter(\.awakeForFajr).count
+                    Button {
+                        guard !myAwake else { return }
+                        QuranHaptics.success()
+                        Task { await manager.checkInAwakeForFajr() }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "sunrise")
+                                .font(.system(size: 11, weight: .medium))
+                            Text(myAwake ? "Subuh · \(max(1, awakeCount))" : L.m(lang, en: "Fajr", id: "Hadir Subuh", nl: "Fajr", fr: "Fajr", de: "Fajr", zh: "晨礼", ja: "ファジュル"))
+                                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                        }
+                        .foregroundStyle(myAwake ? t.secondaryInk : t.accent)
+                        .padding(.horizontal, 9.5)
+                        .frame(height: 25)
+                        .background(t.insetSurface, in: Capsule(style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text("\(snap.members.count)/\(room.maxMembers)")
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk)
+                }
+            }
+
+            // Center Tactile Interactive Focus Ring
+            ZStack {
+                Circle()
+                    .stroke(t.insetSurface, lineWidth: 8.5)
+                    .frame(width: 128, height: 128)
+
+                Circle()
+                    .trim(from: 0, to: max(0.025, ratio))
+                    .stroke(
+                        t.accent,
+                        style: StrokeStyle(lineWidth: 8.5, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 128, height: 128)
+                    .animation(.interpolatingSpring(mass: 0.52, stiffness: 175, damping: 16.5), value: ratio)
+
+                VStack(spacing: 2) {
+                    Text("\(pct)%")
+                        .font(.system(size: 27, weight: .bold).monospacedDigit())
+                        .tracking(-0.8)
+                        .foregroundStyle(t.primaryInk)
+                        .contentTransition(.numericText(value: Double(pct)))
+                        .animation(viscousSpring, value: pct)
+
+                    if let focused {
+                        Text(
+                            isFocusedSelf
+                                ? L.m(lang, en: "You · \(focused.streakDays)d", id: "Kamu · \(focused.streakDays) hr", nl: "Jij · \(focused.streakDays)d", fr: "Vous · \(focused.streakDays)j", de: "Du · \(focused.streakDays)T", zh: "我 · \(focused.streakDays)天", ja: "自分 · \(focused.streakDays)日")
+                                : "\(focused.firstName) · \(focused.streakDays)d"
+                        )
+                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(1)
+                    }
+                }
+            }
+            .scaleEffect(ringSquish)
+            .contentShape(Circle())
+            .onTapGesture {
+                QuranHaptics.light()
+                withAnimation(.interpolatingSpring(mass: 0.34, stiffness: 420, damping: 13)) {
+                    ringSquish = 0.94
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
+                    withAnimation(.interpolatingSpring(mass: 0.38, stiffness: 300, damping: 14)) {
+                        ringSquish = 1.0
+                    }
+                }
+            }
+
+            // Finger-Scrubbable Interactive Member Strip (+ Quick Invite Orb)
+            scrubbableMemberStrip(members: snap.members, room: room, focusedID: focused?.id, tokens: t, lang: lang)
+
+            // Context-Aware Interactive Morphing Footer (Live Privacy Pills for Self | Kenyal Nudge Morph for Friend)
+            if let focused {
+                if focused.isCurrentUser {
+                    liveSelfCategoryChips(tokens: t, lang: lang)
+                } else {
+                    kenyalFriendNudgeBar(peer: focused, tokens: t, lang: lang)
+                }
+            }
+        }
+        .padding(16)
+        .quranEditorialSurface(cornerRadius: 22)
+    }
+
+    private func scrubbableMemberStrip(
+        members: [FaithCircleMemberRing],
+        room: FaithCircleRoom,
+        focusedID: UUID?,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage
+    ) -> some View {
+        HStack(spacing: 6) {
+            GeometryReader { geo in
+                let totalW = max(1, geo.size.width)
+                HStack(spacing: 4) {
+                    ForEach(members) { m in
+                        let isSelected = (m.id == focusedID)
+                        let mRatio = resolvedLiveRatio(for: m)
+                        Button {
+                            selectMember(m.id)
+                        } label: {
+                            HStack(spacing: 6) {
+                                ZStack {
+                                    Circle()
+                                        .stroke(t.hairline, lineWidth: 1.8)
+                                        .frame(width: 18, height: 18)
+                                    Circle()
+                                        .trim(from: 0, to: max(0.05, mRatio))
+                                        .stroke(m.isReadingQuranNow ? Color.green : t.accent, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                                        .rotationEffect(.degrees(-90))
+                                        .frame(width: 18, height: 18)
+                                }
+
+                                Text(
+                                    m.isCurrentUser
+                                        ? L.m(lang, en: "You", id: "Kamu", nl: "Jij", fr: "Vous", de: "Du", zh: "我", ja: "自分")
+                                        : m.firstName
+                                )
+                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? t.primaryInk : t.secondaryInk)
+                                .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 34)
+                            .background {
+                                if isSelected {
+                                    Capsule(style: .continuous)
+                                        .fill(t.elevatedSurface)
+                                        .matchedGeometryEffect(id: "faithCircleActiveMemberPill", in: memberStripNS)
+                                }
+                            }
+                            .contentShape(Capsule(style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(3)
+                .background(t.insetSurface, in: Capsule(style: .continuous))
+                .gesture(
+                    DragGesture(minimumDistance: 8)
+                        .onChanged { val in
+                            guard members.count > 1 else { return }
+                            let clampedX = min(max(0, val.location.x), totalW - 0.1)
+                            let idx = min(members.count - 1, max(0, Int((clampedX / totalW) * CGFloat(members.count))))
+                            let targetID = members[idx].id
+                            if targetID != focusedID {
+                                selectMember(targetID)
+                            }
+                        }
+                )
+            }
+            .frame(height: 40)
+
+            if members.count < room.maxMembers {
                 Button {
                     QuranHaptics.selection()
                     onOpenInvitePage()
                 } label: {
-                    Text(L.m(lang, en: "Invite", id: "Undang", nl: "Uitnodigen", fr: "Inviter", de: "Einladen", zh: "邀请", ja: "招待"))
-                        .font(.system(size: 13, weight: .medium))
+                    Image(systemName: "plus")
+                        .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(t.accent)
+                        .frame(width: 40, height: 40)
+                        .background(t.insetSurface, in: Circle())
                 }
-                .buttonStyle(.plain)
-            }
-
-            if snap.members.count == 1, let solo = snap.members.first {
-                // Serene Solo Layout when no friends have joined yet
-                HStack(spacing: 14) {
-                    Button {
-                        QuranHaptics.selection()
-                        onOpenPrivacyPage()
-                    } label: {
-                        HStack(spacing: 13) {
-                            FaithCircleCleanRing(
-                                ratio: solo.completionRatio,
-                                initials: solo.initials,
-                                isReadingNow: solo.isReadingQuranNow,
-                                size: 52,
-                                lineWidth: 4.0,
-                                tokens: t
-                            )
-
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("\(Int((min(1.0, max(0.0, solo.completionRatio)) * 100).rounded()))% · \(solo.streakDays)d")
-                                    .font(.system(size: 15, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(t.primaryInk)
-
-                                Text(
-                                    L.m(
-                                        lang,
-                                        en: "Solo space · Invite friends anytime",
-                                        id: "Ruang pribadi · Undang sahabat kapan saja",
-                                        nl: "Solo · Nodig later vrienden uit",
-                                        fr: "Espace solo · Invitez vos proches à tout moment",
-                                        de: "Solo · Lade jederzeit Freunde ein",
-                                        zh: "个人空间 · 可随时邀请好友加入",
-                                        ja: "ソロ空間 · いつでも仲間を招待可能"
-                                    )
-                                )
-                                .font(.system(size: 12))
-                                .foregroundStyle(t.secondaryInk)
-                                .lineLimit(1)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer(minLength: 4)
-                }
-            } else {
-                let colsCount = snap.members.count <= 4 ? max(2, snap.members.count) : 3
-                let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: colsCount)
-
-                LazyVGrid(columns: columns, spacing: 14) {
-                    ForEach(snap.members) { member in
-                        Button {
-                            QuranHaptics.selection()
-                            if member.isCurrentUser {
-                                onOpenPrivacyPage()
-                            } else {
-                                selectedNudgeMember = member
-                            }
-                        } label: {
-                            VStack(spacing: 6) {
-                                FaithCircleCleanRing(
-                                    ratio: member.completionRatio,
-                                    initials: member.initials,
-                                    isReadingNow: member.isReadingQuranNow,
-                                    size: 50,
-                                    lineWidth: 3.8,
-                                    tokens: t
-                                )
-
-                                VStack(spacing: 1) {
-                                    Text(
-                                        member.isCurrentUser
-                                            ? L.m(lang, en: "You", id: "Kamu", nl: "Jij", fr: "Vous", de: "Du", zh: "我", ja: "自分")
-                                            : member.firstName
-                                    )
-                                    .font(.system(size: 12.5, weight: member.isCurrentUser ? .semibold : .medium))
-                                    .foregroundStyle(t.primaryInk)
-                                    .lineLimit(1)
-
-                                    Text("\(Int((min(1.0, max(0.0, member.completionRatio)) * 100).rounded()))%")
-                                        .font(.system(size: 11, weight: .regular).monospacedDigit())
-                                        .foregroundStyle(t.secondaryInk)
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
-            if let latestNudge = snap.recentNudges.first {
-                Divider().overlay(t.hairline)
-
-                HStack(spacing: 7) {
-                    Image(systemName: latestNudge.preset.systemIcon)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-                    Text("\(latestNudge.senderName) · \(latestNudge.preset.title(for: lang))")
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(t.secondaryInk)
-                        .lineLimit(1)
-                    Spacer()
-                }
+                .buttonStyle(QuranLiquidButtonStyle())
+                .accessibilityLabel(L.m(lang, en: "Invite friend", id: "Undang sahabat", nl: "Nodig uit", fr: "Inviter", de: "Einladen", zh: "邀请好友", ja: "仲間を招待"))
             }
         }
-        .padding(16)
-        .quranEditorialSurface(cornerRadius: 20)
     }
 
-    // MARK: - Section 3: Minimalist Shared Reading Card (30-Juz Khatam / Surah Al-Kahf)
+    private func selectMember(_ id: UUID) {
+        QuranHaptics.selection()
+        withAnimation(viscousSpring) {
+            focusedMemberID = id
+            isNudgeBarExpanded = false
+        }
+    }
 
-    private func sharedReadingCard(
+    private func liveSelfCategoryChips(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        HStack(spacing: 6) {
+            selfFilterChip(
+                title: L.m(lang, en: "Prayers", id: "Sholat", nl: "Gebed", fr: "Prières", de: "Gebet", zh: "礼拜", ja: "礼拝"),
+                isOn: manager.privacySettings.includeObligatoryPrayers,
+                tokens: t
+            ) {
+                toggleSelfCategory(\.includeObligatoryPrayers)
+            }
+
+            selfFilterChip(
+                title: L.m(lang, en: "Qur'an", id: "Tilawah", nl: "Koran", fr: "Coran", de: "Koran", zh: "诵读", ja: "読書"),
+                isOn: manager.privacySettings.includeDailyQuran,
+                tokens: t
+            ) {
+                toggleSelfCategory(\.includeDailyQuran)
+            }
+
+            selfFilterChip(
+                title: L.m(lang, en: "Adhkar", id: "Dzikir", nl: "Adhkar", fr: "Adhkar", de: "Adhkar", zh: "赞念", ja: "ズィクル"),
+                isOn: manager.privacySettings.includeAdhkar,
+                tokens: t
+            ) {
+                toggleSelfCategory(\.includeAdhkar)
+            }
+
+            selfFilterChip(
+                title: L.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食"),
+                isOn: manager.privacySettings.includeSunnahFasting,
+                tokens: t
+            ) {
+                toggleSelfCategory(\.includeSunnahFasting)
+            }
+        }
+    }
+
+    private func toggleSelfCategory(_ keyPath: WritableKeyPath<FaithCirclePrivacySettings, Bool>) {
+        let current = manager.privacySettings[keyPath: keyPath]
+        if current && manager.privacySettings.enabledCategoriesCount <= 1 {
+            QuranHaptics.light()
+            return
+        }
+        QuranHaptics.selection()
+        withAnimation(viscousSpring) {
+            manager.privacySettings[keyPath: keyPath] = !current
+        }
+    }
+
+    private func selfFilterChip(
+        title: String,
+        isOn: Bool,
+        tokens t: QuranThemeTokens,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11.5, weight: isOn ? .semibold : .regular))
+                .foregroundStyle(isOn ? t.accent : t.secondaryInk)
+                .frame(maxWidth: .infinity)
+                .frame(height: 30)
+                .background(
+                    isOn ? t.accent.opacity(0.12) : t.insetSurface.opacity(0.75),
+                    in: Capsule(style: .continuous)
+                )
+        }
+        .buttonStyle(QuranLiquidButtonStyle())
+    }
+
+    private func kenyalFriendNudgeBar(
+        peer: FaithCircleMemberRing,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage
+    ) -> some View {
+        let cooldownSec = manager.remainingNudgeCooldown(for: peer.id)
+        let justConfirmed = (sentNudgeConfirmationForID == peer.id)
+
+        return Group {
+            if isNudgeBarExpanded {
+                HStack(spacing: 6) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(FaithCircleNudgePreset.allCases) { preset in
+                                Button {
+                                    QuranHaptics.selection()
+                                    Task {
+                                        let ok = await manager.sendNudge(to: peer.id, preset: preset)
+                                        if ok {
+                                            QuranHaptics.success()
+                                            withAnimation(viscousSpring) {
+                                                isNudgeBarExpanded = false
+                                                sentNudgeConfirmationForID = peer.id
+                                            }
+                                            try? await Task.sleep(nanoseconds: 2_000_000_000)
+                                            withAnimation(viscousSpring) {
+                                                if sentNudgeConfirmationForID == peer.id {
+                                                    sentNudgeConfirmationForID = nil
+                                                }
+                                            }
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 4.5) {
+                                        Image(systemName: preset.systemIcon)
+                                            .font(.system(size: 11, weight: .medium))
+                                        Text(preset.title(for: lang))
+                                            .font(.system(size: 12, weight: .medium))
+                                            .lineLimit(1)
+                                    }
+                                    .foregroundStyle(t.primaryInk)
+                                    .padding(.horizontal, 11)
+                                    .frame(height: 34)
+                                    .background(t.elevatedSurface, in: Capsule(style: .continuous))
+                                }
+                                .buttonStyle(QuranLiquidButtonStyle())
+                            }
+                        }
+                    }
+
+                    Button {
+                        QuranHaptics.light()
+                        withAnimation(viscousSpring) {
+                            isNudgeBarExpanded = false
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(t.secondaryInk)
+                            .frame(width: 30, height: 30)
+                            .background(t.elevatedSurface, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(4)
+                .background(t.insetSurface, in: Capsule(style: .continuous))
+                .matchedGeometryEffect(id: "kenyalNudgeContainer", in: nudgeMorphNS)
+            } else {
+                Button {
+                    guard cooldownSec == 0 else {
+                        QuranHaptics.light()
+                        return
+                    }
+                    QuranHaptics.selection()
+                    withAnimation(.interpolatingSpring(mass: 0.42, stiffness: 330, damping: 16)) {
+                        isNudgeBarExpanded = true
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: justConfirmed ? "checkmark" : "sparkles")
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text(
+                            justConfirmed
+                                ? L.m(lang, en: "Sent to \(peer.firstName)", id: "Terkirim ke \(peer.firstName)", nl: "Verzonden", fr: "Envoyé", de: "Gesendet", zh: "已发送", ja: "送信しました")
+                                : (cooldownSec > 0
+                                    ? L.m(lang, en: "Greet \(peer.firstName) (\(max(1, cooldownSec / 60))m)", id: "Sapa \(peer.firstName) (\(max(1, cooldownSec / 60))m)", nl: "Groet (\(max(1, cooldownSec / 60))m)", fr: "Saluer (\(max(1, cooldownSec / 60))m)", de: "Grüßen (\(max(1, cooldownSec / 60))m)", zh: "问候 (\(max(1, cooldownSec / 60))分)", ja: "挨拶 (\(max(1, cooldownSec / 60))分)")
+                                    : L.m(lang, en: "Send gentle greeting to \(peer.firstName)", id: "Kirim sapaan lembut ke \(peer.firstName)", nl: "Stuur groet naar \(peer.firstName)", fr: "Saluer \(peer.firstName)", de: "\(peer.firstName) sanft grüßen", zh: "向 \(peer.firstName) 发送问候", ja: "\(peer.firstName)さんに挨拶を送る"))
+                        )
+                        .font(.system(size: 12.5, weight: .medium))
+                        .lineLimit(1)
+                    }
+                    .foregroundStyle(justConfirmed ? t.accent : (cooldownSec > 0 ? t.secondaryInk : t.primaryInk))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                    .background(t.insetSurface, in: Capsule(style: .continuous))
+                    .matchedGeometryEffect(id: "kenyalNudgeContainer", in: nudgeMorphNS)
+                }
+                .buttonStyle(QuranLiquidButtonStyle())
+            }
+        }
+    }
+
+    // MARK: - Hero 2: Interactive Finger-Scrubbable 30-Juz / Al-Kahf Mushaf Ribbon
+
+    private func interactiveMushafRibbonCard(
         snap: FaithCircleDashboardSnapshot,
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
+        let plan = snap.khatamPlan
         let myID = snap.profile.id
 
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(
-                    snap.khatamPlan?.title.isEmpty == false
-                        ? (snap.khatamPlan?.title ?? "")
-                        : L.m(lang, en: "Shared Reading", id: "Bacaan Bersama", nl: "Samen lezen", fr: "Lecture partagée", de: "Gemeinsames Lesen", zh: "共读计划", ja: "共同読書")
-                )
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(t.primaryInk)
-                .lineLimit(1)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 8) {
+                // Inline Compact Mission Switcher
+                HStack(spacing: 3) {
+                    ForEach(FaithCircleMissionType.allCases) { mType in
+                        let active = (plan?.missionType == mType)
+                        let shortLabel: String = (mType == .khatam30Juz)
+                            ? "30 Juz"
+                            : L.m(lang, en: "Al-Kahf", id: "Al-Kahfi", nl: "Al-Kahf", fr: "Al-Kahf", de: "Al-Kahf", zh: "山洞章", ja: "アル・カフフ")
+
+                        Button {
+                            guard !active else { return }
+                            QuranHaptics.selection()
+                            scrubbedUnitNumber = nil
+                            Task {
+                                await manager.startSharedMission(type: mType, title: mType.title(for: lang))
+                            }
+                        } label: {
+                            Text(shortLabel)
+                                .font(.system(size: 12, weight: active ? .semibold : .medium))
+                                .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
+                                .padding(.horizontal, 11)
+                                .frame(height: 28)
+                                .background {
+                                    if active {
+                                        Capsule(style: .continuous)
+                                            .fill(t.elevatedSurface)
+                                            .matchedGeometryEffect(id: "inlineMissionPill", in: missionSwitchNS)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(2.5)
+                .background(t.insetSurface, in: Capsule(style: .continuous))
 
                 Spacer()
 
-                if let plan = snap.khatamPlan {
-                    Text("\(Int((plan.overallProgress * 100.0).rounded()))%")
-                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                if let plan {
+                    let pct = Int((plan.overallProgress * 100.0).rounded())
+                    Text("\(pct)%")
+                        .font(.system(size: 14, weight: .bold).monospacedDigit())
                         .foregroundStyle(t.accent)
+                        .contentTransition(.numericText(value: Double(pct)))
+                        .animation(viscousSpring, value: pct)
                 }
             }
 
-            if let plan = snap.khatamPlan {
-                let myUnits = plan.units.filter { $0.claimedByID == myID }
+            if let plan {
+                let inspected = resolvedInspectedUnit(in: plan, myID: myID)
 
+                // Finger-Scrubbable Segment Bars
                 GeometryReader { geo in
-                    let w = max(0, geo.size.width)
-                    ZStack(alignment: .leading) {
-                        Capsule(style: .continuous)
-                            .fill(t.insetSurface)
-                        Capsule(style: .continuous)
-                            .fill(t.accent)
-                            .frame(width: max(plan.overallProgress > 0 ? 8 : 0, w * plan.overallProgress))
-                            .animation(circleSpring, value: plan.overallProgress)
+                    let totalW = max(1, geo.size.width)
+                    let count = max(1, plan.units.count)
+                    let barSpacing: CGFloat = count > 10 ? 3.0 : 6.0
+
+                    HStack(alignment: .bottom, spacing: barSpacing) {
+                        ForEach(plan.units) { unit in
+                            let isSelected = (unit.unitNumber == inspected?.unitNumber)
+                            let isMine = (unit.claimedByID == myID)
+                            let barColor: Color = {
+                                if unit.isCompleted { return t.accent }
+                                if isMine { return t.accent.opacity(0.56) }
+                                if unit.claimedByID != nil { return t.primaryInk.opacity(0.28) }
+                                return t.insetSurface
+                            }()
+
+                            Capsule(style: .continuous)
+                                .fill(barColor)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: isSelected ? 36 : 24)
+                                .overlay {
+                                    if isSelected {
+                                        Capsule(style: .continuous)
+                                            .strokeBorder(t.accent, lineWidth: 1.3)
+                                    }
+                                }
+                                .animation(.interpolatingSpring(mass: 0.36, stiffness: 360, damping: 16), value: isSelected)
+                                .onTapGesture {
+                                    QuranHaptics.selection()
+                                    withAnimation(viscousSpring) {
+                                        scrubbedUnitNumber = unit.unitNumber
+                                    }
+                                }
+                        }
                     }
-                }
-                .frame(height: 6)
-
-                Divider().overlay(t.hairline)
-
-                HStack(spacing: 10) {
-                    if let nextUnit = myUnits.first(where: { !$0.isCompleted }) ?? myUnits.first {
-                        let targetPage = min(nextUnit.endPage, nextUnit.startPage + nextUnit.pagesReadCount)
-                        let unitLabel = plan.missionType == .khatam30Juz
-                            ? "Juz \(nextUnit.unitNumber)"
-                            : L.m(lang, en: "Part \(nextUnit.unitNumber)", id: "Bagian \(nextUnit.unitNumber)", nl: "Deel \(nextUnit.unitNumber)", fr: "Partie \(nextUnit.unitNumber)", de: "Teil \(nextUnit.unitNumber)", zh: "第\(nextUnit.unitNumber)部分", ja: "パート\(nextUnit.unitNumber)")
-
-                        Button {
-                            QuranHaptics.selection()
-                            openMushafPage(targetPage)
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text("\(unitLabel) · \(L.pageShort(lang)) \(nextUnit.startPage)–\(nextUnit.endPage)")
-                                    .font(.system(size: 13, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(t.primaryInk)
-
-                                Text("(\(nextUnit.pagesReadCount)/\(nextUnit.totalPages))")
-                                    .font(.system(size: 12, weight: .regular).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 4)
+                            .onChanged { val in
+                                let clampedX = min(max(0, val.location.x), totalW - 0.1)
+                                let idx = min(count - 1, max(0, Int((clampedX / totalW) * CGFloat(count))))
+                                let nextNum = plan.units[idx].unitNumber
+                                if scrubbedUnitNumber != nextNum {
+                                    QuranHaptics.selection()
+                                    withAnimation(.interactiveSpring(response: 0.20, dampingFraction: 0.78)) {
+                                        scrubbedUnitNumber = nextNum
+                                    }
+                                }
                             }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Button {
-                            QuranHaptics.selection()
-                            onOpenPortionsPage()
-                        } label: {
-                            Text(L.m(lang, en: "Choose a portion", id: "Pilih Juz / bagian", nl: "Kies een deel", fr: "Choisir une part", de: "Abschnitt wählen", zh: "选择认领段落", ja: "担当を選ぶ"))
-                                .font(.system(size: 13, weight: .medium))
+                    )
+                }
+                .frame(height: 38)
+
+                // Live Dynamic Inspector Row for Selected Juz / Portion
+                if let unit = inspected {
+                    let isMine = (unit.claimedByID == myID)
+                    let claimedOther = (unit.claimedByID != nil && !isMine)
+                    let unitTitle = plan.missionType == .khatam30Juz
+                        ? "Juz \(unit.unitNumber)"
+                        : L.m(lang, en: "Part \(unit.unitNumber)", id: "Bagian \(unit.unitNumber)", nl: "Deel \(unit.unitNumber)", fr: "Partie \(unit.unitNumber)", de: "Teil \(unit.unitNumber)", zh: "第\(unit.unitNumber)部分", ja: "パート\(unit.unitNumber)")
+                    let ownerSuffix = isMine
+                        ? L.m(lang, en: "Yours", id: "Bagianmu", nl: "Jouw deel", fr: "Votre part", de: "Dein Teil", zh: "你的认领", ja: "担当中")
+                        : (unit.claimedByName ?? L.m(lang, en: "Open", id: "Kosong", nl: "Vrij", fr: "Libre", de: "Frei", zh: "待认领", ja: "空き"))
+
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(unitTitle) · \(ownerSuffix)")
+                                .font(.system(size: 13.5, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(t.primaryInk)
+                                .contentTransition(.numericText())
+
+                            Text("\(L.pageShort(lang)) \(unit.startPage)–\(unit.endPage) · \(unit.pagesReadCount)/\(unit.totalPages) \(L.pagesFull(lang).lowercased())")
+                                .font(.system(size: 11.5, weight: .regular).monospacedDigit())
                                 .foregroundStyle(t.secondaryInk)
+                                .contentTransition(.numericText())
                         }
-                        .buttonStyle(.plain)
-                    }
 
-                    Spacer()
+                        Spacer(minLength: 6)
 
-                    Button {
-                        QuranHaptics.selection()
-                        onOpenPortionsPage()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(L.m(lang, en: "Portions", id: "Bagian", nl: "Delen", fr: "Portions", de: "Teile", zh: "分段", ja: "分担"))
-                                .font(.system(size: 13, weight: .medium))
-                            QuranRoundedIcon(glyph: .chevronRight, size: 10.5)
+                        if isMine {
+                            Button {
+                                QuranHaptics.selection()
+                                Task { await manager.toggleClaimKhatamUnit(unit.unitNumber) }
+                            } label: {
+                                Text(L.m(lang, en: "Drop", id: "Lepas", nl: "Los", fr: "Retirer", de: "Lösen", zh: "取消", ja: "解除"))
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(t.secondaryInk)
+                                    .padding(.horizontal, 10)
+                                    .frame(height: 30)
+                                    .background(t.insetSurface, in: Capsule(style: .continuous))
+                            }
+                            .buttonStyle(QuranLiquidButtonStyle())
+
+                            Button {
+                                QuranHaptics.selection()
+                                openMushafPage(min(unit.endPage, unit.startPage + unit.pagesReadCount))
+                            } label: {
+                                Text(L.m(lang, en: "Read", id: "Baca", nl: "Lees", fr: "Lire", de: "Lesen", zh: "去读", ja: "読む"))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(t.primaryButtonLabel)
+                                    .padding(.horizontal, 13)
+                                    .frame(height: 30)
+                                    .background(t.accent, in: Capsule(style: .continuous))
+                            }
+                            .buttonStyle(QuranLiquidButtonStyle())
+                        } else if !claimedOther {
+                            Button {
+                                QuranHaptics.selection()
+                                Task {
+                                    await manager.toggleClaimKhatamUnit(unit.unitNumber)
+                                    QuranHaptics.success()
+                                }
+                            } label: {
+                                Text(L.m(lang, en: "Claim", id: "Ambil", nl: "Claim", fr: "Prendre", de: "Wählen", zh: "认领", ja: "担当する"))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                    .padding(.horizontal, 13)
+                                    .frame(height: 30)
+                                    .background(t.accent.opacity(0.13), in: Capsule(style: .continuous))
+                            }
+                            .buttonStyle(QuranLiquidButtonStyle())
                         }
-                        .foregroundStyle(t.accent)
                     }
-                    .buttonStyle(.plain)
                 }
             } else {
-                HStack(spacing: 8) {
-                    ForEach(FaithCircleMissionType.allCases) { mType in
-                        Button {
-                            QuranHaptics.selection()
-                            Task {
-                                await manager.startSharedMission(type: mType, title: mType.title(for: lang))
-                                QuranHaptics.success()
-                            }
-                        } label: {
-                            Text(mType.title(for: lang))
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(t.primaryInk)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 38)
-                                .background(t.insetSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
+                Button {
+                    QuranHaptics.selection()
+                    Task {
+                        let mType = FaithCircleMissionType.khatam30Juz
+                        await manager.startSharedMission(type: mType, title: mType.title(for: lang))
+                        QuranHaptics.success()
                     }
+                } label: {
+                    Text(L.m(lang, en: "Start 30-Juz Reading Ribbon", id: "Mulai Pita Khatam 30 Juz", nl: "Start 30-Juz Khatam", fr: "Démarrer Khatam 30 Juz", de: "30-Juz-Khatam starten", zh: "开启 30 卷共读进度条", ja: "30ジュズ共同読書を開始"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                        .background(t.accent.opacity(0.11), in: Capsule(style: .continuous))
                 }
+                .buttonStyle(QuranLiquidButtonStyle())
             }
         }
         .padding(16)
-        .quranEditorialSurface(cornerRadius: 20)
+        .quranEditorialSurface(cornerRadius: 22)
     }
 
-    // MARK: - Section 4: Minimalist Shared Verse Card (Resolved Locally from QuranRepository)
+    private func resolvedInspectedUnit(in plan: FaithCircleKhatamPlan, myID: UUID) -> FaithCircleKhatamUnit? {
+        if let num = scrubbedUnitNumber, let hit = plan.units.first(where: { $0.unitNumber == num }) {
+            return hit
+        }
+        if let mine = plan.units.first(where: { $0.claimedByID == myID && !$0.isCompleted })
+            ?? plan.units.first(where: { $0.claimedByID == myID }) {
+            return mine
+        }
+        return plan.units.first(where: { !$0.isCompleted }) ?? plan.units.first
+    }
 
-    private func sharedVerseCard(
+    // MARK: - Hero 3: Interactive Swipe/Cycle Shared Verse Card
+
+    private func interactiveSharedVerseCard(
         snap: FaithCircleDashboardSnapshot,
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
+        let ayahs = snap.recentSharedAyahs.isEmpty
+            ? (snap.latestSharedAyah.map { [$0] } ?? [])
+            : snap.recentSharedAyahs
+        let safeIdx = ayahs.isEmpty ? 0 : min(ayahs.count - 1, max(0, verseCarouselIndex))
+        let activeAyah = ayahs.isEmpty ? nil : ayahs[safeIdx]
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
                 Text(L.m(lang, en: "Shared Verse", id: "Ayat Pilihan", nl: "Gedeeld vers", fr: "Verset partagé", de: "Geteilter Vers", zh: "共鸣经文", ja: "共有された節"))
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(t.primaryInk)
 
                 Spacer()
 
-                if let shared = snap.latestSharedAyah, let tag = shared.reflectionTag {
+                if ayahs.count > 1 {
+                    HStack(spacing: 5) {
+                        ForEach(0..<min(5, ayahs.count), id: \.self) { idx in
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(viscousSpring) {
+                                    verseCarouselIndex = idx
+                                }
+                            } label: {
+                                Capsule(style: .continuous)
+                                    .fill(idx == safeIdx ? t.accent : t.insetSurface)
+                                    .frame(width: idx == safeIdx ? 14 : 6, height: 6)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                } else if let tag = activeAyah?.reflectionTag {
                     Text(tag.title(for: lang))
                         .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(t.secondaryInk)
                 }
             }
 
-            if let shared = snap.latestSharedAyah {
+            if let shared = activeAyah {
                 let surahObj = repository.surah(shared.surahNumber)
                 let ayahObj = repository.ayah(surah: shared.surahNumber, ayah: shared.ayahNumber)
                 let surahTitle = surahObj?.displayTitle(for: lang, translationOnly: store.isTranslationOnlyActive)
@@ -634,18 +909,20 @@ struct FaithCirclePageView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(QuranElasticCardButtonStyle())
+                .id(shared.id)
+                .transition(AnyTransition(.blurReplace))
             } else {
                 Text(
                     L.m(
                         lang,
-                        en: "Tap ••• on any verse while reading to pin it here and on the Home Screen Widget.",
-                        id: "Ketuk ••• pada ayat mana pun saat membaca untuk menampilkannya di sini dan di Widget.",
+                        en: "Tap ••• on any verse while reading to pin it here and on your Widget.",
+                        id: "Ketuk ••• pada ayat saat mengaji untuk menyematkannya di sini & di Widget.",
                         nl: "Tik op ••• bij een vers om het hier en op je Widget te tonen.",
                         fr: "Touchez ••• sur un verset pour l’épingler ici et sur le Widget.",
                         de: "Tippe beim Lesen auf •••, um einen Vers hier und im Widget anzupinnen.",
-                        zh: "阅读时点击任意经文的 ••• 即可固定在此处与桌面小组件。",
-                        ja: "読書中に節の ••• をタップすると、こことウィジェットに表示されます。"
+                        zh: "阅读时点击经文的 ••• 即可固定在此处与小组件。",
+                        ja: "読書中に節の ••• をタップするとこことウィジェットに表示されます。"
                     )
                 )
                 .font(.system(size: 12.5))
@@ -654,12 +931,12 @@ struct FaithCirclePageView: View {
             }
         }
         .padding(16)
-        .quranEditorialSurface(cornerRadius: 20)
+        .quranEditorialSurface(cornerRadius: 22)
     }
 
-    // MARK: - Section 5: Clean Grouped Prayers & 0.8s Heartbeat Haptic "Hold for Aamiin"
+    // MARK: - Hero 4: Heartbeat-Breathing Viscous "Hold for Aamiin" Prayers Card
 
-    private func prayersCard(
+    private func interactivePrayersCard(
         snap: FaithCircleDashboardSnapshot,
         tokens t: QuranThemeTokens,
         lang: AppLanguage
@@ -680,7 +957,7 @@ struct FaithCirclePageView: View {
                 } label: {
                     Text(
                         myRequest == nil
-                            ? L.m(lang, en: "Set Intention", id: "Pilih Doa", nl: "Kies", fr: "Choisir", de: "Wählen", zh: "选择心愿", ja: "選ぶ")
+                            ? L.m(lang, en: "+ Add", id: "+ Pilih", nl: "+ Kies", fr: "+ Choisir", de: "+ Wählen", zh: "+ 许愿", ja: "+ 選ぶ")
                             : L.m(lang, en: "Edit", id: "Ubah", nl: "Wijzig", fr: "Modifier", de: "Ändern", zh: "修改", ja: "変更")
                     )
                     .font(.system(size: 13, weight: .medium))
@@ -690,21 +967,27 @@ struct FaithCirclePageView: View {
             }
 
             if snap.prayerRequests.isEmpty {
-                Text(
-                    L.m(
-                        lang,
-                        en: "Choose a prayer intention — hold 0.8s to send a quiet heartbeat Aamiin.",
-                        id: "Pilih satu niat doa — tahan 0,8 detik untuk mengaminkan dengan getaran lembut.",
-                        nl: "Kies een gebedsintentie — houd 0,8s vast voor Aamiin.",
-                        fr: "Choisissez une intention — maintenez 0,8 s pour dire Aamiin.",
-                        de: "Wähle ein Bittgebet — 0,8 s halten für Aamiin.",
-                        zh: "选择一项祈祷心愿，长按 0.8 秒送出心跳触感阿敏。",
-                        ja: "祈りのテーマを選び、0.8秒長押しでアーミーンを送れます。"
+                Button {
+                    QuranHaptics.selection()
+                    showSetPrayerDrawer = true
+                } label: {
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Set a prayer intention — hold 0.8s to send a heartbeat Aamiin.",
+                            id: "Pilih permohonan doa — tahan 0,8 dtk untuk kirim getaran Aamiin.",
+                            nl: "Kies een gebedsintentie — houd 0,8s vast voor Aamiin.",
+                            fr: "Choisissez une intention — maintenez 0,8 s pour dire Aamiin.",
+                            de: "Wähle ein Bittgebet — 0,8 s halten für Aamiin.",
+                            zh: "选择一项祈祷心愿，长按 0.8 秒送出心跳阿敏。",
+                            ja: "祈りのテーマを選び、0.8秒長押しでアーミーンを送れます。"
+                        )
                     )
-                )
-                .font(.system(size: 12.5))
-                .foregroundStyle(t.secondaryInk)
-                .lineSpacing(2)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(t.secondaryInk)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
             } else {
                 VStack(spacing: 12) {
                     ForEach(Array(snap.prayerRequests.enumerated()), id: \.element.id) { index, req in
@@ -749,7 +1032,7 @@ struct FaithCirclePageView: View {
             }
         }
         .padding(16)
-        .quranEditorialSurface(cornerRadius: 20)
+        .quranEditorialSurface(cornerRadius: 22)
     }
 
     private func openMushafPage(_ page: Int) {
@@ -762,52 +1045,7 @@ struct FaithCirclePageView: View {
     }
 }
 
-// MARK: - 2. Crisp Monochrome-Accent Progress Ring (Clean Native Apple Gauge Style)
-
-private struct FaithCircleCleanRing: View {
-    let ratio: Double
-    let initials: String
-    let isReadingNow: Bool
-    let size: CGFloat
-    let lineWidth: CGFloat
-    let tokens: QuranThemeTokens
-
-    private var clamped: Double {
-        min(1.0, max(0.0, ratio))
-    }
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .stroke(tokens.insetSurface, lineWidth: lineWidth)
-                .frame(width: size, height: size)
-
-            Circle()
-                .trim(from: 0, to: max(0.03, clamped))
-                .stroke(
-                    tokens.accent,
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .frame(width: size, height: size)
-                .animation(.spring(response: 0.35, dampingFraction: 0.82), value: clamped)
-
-            Text(initials)
-                .font(.system(size: max(11, size * 0.25), weight: .semibold))
-                .foregroundStyle(tokens.primaryInk)
-
-            if isReadingNow {
-                Circle()
-                    .fill(Color.green)
-                    .frame(width: 9.5, height: 9.5)
-                    .overlay(Circle().stroke(tokens.elevatedSurface, lineWidth: 1.8))
-                    .offset(x: size * 0.35, y: -size * 0.35)
-            }
-        }
-    }
-}
-
-// MARK: - 3. 0.8s Long-Press Heartbeat Haptic "Hold for Aamiin" Capsule
+// MARK: - 2. Heartbeat-Synchronized Viscous 0.8s "Hold for Aamiin" Capsule
 
 struct FaithCircleHoldAamiinButton: View {
     let hasSaidAamiin: Bool
@@ -818,7 +1056,9 @@ struct FaithCircleHoldAamiinButton: View {
 
     @State private var isPressing: Bool = false
     @State private var holdProgress: CGFloat = 0.0
+    @State private var pulseScale: CGFloat = 1.0
     @State private var holdTask: Task<Void, Never>? = nil
+    @State private var beatTask: Task<Void, Never>? = nil
 
     private let holdDurationSeconds: Double = 0.80
 
@@ -827,11 +1067,11 @@ struct FaithCircleHoldAamiinButton: View {
             let fullWidth = geo.size.width
             ZStack(alignment: .leading) {
                 Capsule(style: .continuous)
-                    .fill(hasSaidAamiin ? tokens.accent.opacity(0.11) : tokens.insetSurface)
+                    .fill(hasSaidAamiin ? tokens.accent.opacity(0.12) : tokens.insetSurface)
 
                 if !hasSaidAamiin && holdProgress > 0 {
                     Capsule(style: .continuous)
-                        .fill(tokens.accent.opacity(0.24))
+                        .fill(tokens.accent.opacity(0.26))
                         .frame(width: max(0, fullWidth * holdProgress))
                 }
 
@@ -840,16 +1080,17 @@ struct FaithCircleHoldAamiinButton: View {
                         Image(systemName: "checkmark")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(tokens.accent)
+                            .transition(.scale.combined(with: .opacity))
                     }
 
                     Text(buttonLabel)
                         .font(.system(size: 12.5, weight: .medium).monospacedDigit())
                         .foregroundStyle(hasSaidAamiin ? tokens.accent : tokens.primaryInk)
+                        .contentTransition(.numericText())
                 }
                 .frame(maxWidth: .infinity)
             }
-            .scaleEffect(isPressing ? 0.985 : 1.0)
-            .animation(.spring(response: 0.28, dampingFraction: 0.80), value: isPressing)
+            .scaleEffect(pulseScale)
             .contentShape(Capsule(style: .continuous))
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -863,7 +1104,7 @@ struct FaithCircleHoldAamiinButton: View {
                     }
             )
         }
-        .frame(height: 34)
+        .frame(height: 36)
     }
 
     private var buttonLabel: String {
@@ -872,16 +1113,7 @@ struct FaithCircleHoldAamiinButton: View {
             return "Aamiin\(countSuffix)"
         }
         if isPressing {
-            return L.m(
-                lang,
-                en: "Aamiin...",
-                id: "Aamiin...",
-                nl: "Aamiin...",
-                fr: "Aamiin...",
-                de: "Aamiin...",
-                zh: "阿敏…",
-                ja: "アーミーン..."
-            )
+            return "Aamiin..."
         }
         return L.m(
             lang,
@@ -904,12 +1136,39 @@ struct FaithCircleHoldAamiinButton: View {
             holdProgress = 1.0
         }
 
+        // Physical visual lub-dub pulse synchronized with CoreHaptics at 0.14s and 0.54s
+        beatTask?.cancel()
+        beatTask = Task { @MainActor in
+            withAnimation(.interpolatingSpring(mass: 0.32, stiffness: 420, damping: 12)) {
+                pulseScale = 0.975
+            }
+            try? await Task.sleep(nanoseconds: 140_000_000)
+            guard !Task.isCancelled, isPressing else { return }
+            withAnimation(.interpolatingSpring(mass: 0.30, stiffness: 460, damping: 10)) {
+                pulseScale = 1.024
+            }
+            try? await Task.sleep(nanoseconds: 160_000_000)
+            guard !Task.isCancelled, isPressing else { return }
+            withAnimation(.easeOut(duration: 0.14)) {
+                pulseScale = 0.99
+            }
+            try? await Task.sleep(nanoseconds: 220_000_000)
+            guard !Task.isCancelled, isPressing else { return }
+            withAnimation(.interpolatingSpring(mass: 0.30, stiffness: 480, damping: 10)) {
+                pulseScale = 1.032
+            }
+        }
+
         holdTask?.cancel()
         holdTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(holdDurationSeconds * 1_000_000_000))
             guard !Task.isCancelled, isPressing else { return }
             isPressing = false
+            beatTask?.cancel()
             FaithCircleHeartbeatHaptics.shared.playAamiinCompletionBloom()
+            withAnimation(.interpolatingSpring(mass: 0.38, stiffness: 320, damping: 15)) {
+                pulseScale = 1.0
+            }
             await onCompleteAamiin()
         }
     }
@@ -918,15 +1177,18 @@ struct FaithCircleHoldAamiinButton: View {
     private func cancelHoldIfIncomplete() {
         holdTask?.cancel()
         holdTask = nil
+        beatTask?.cancel()
+        beatTask = nil
         isPressing = false
         FaithCircleHeartbeatHaptics.shared.stopHoldHeartbeat()
         withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
             holdProgress = 0.0
+            pulseScale = 1.0
         }
     }
 }
 
-// MARK: - 4. Full-Page Native Reading Portions Screen (`SettingsSubpage.faithCirclePortions`)
+// MARK: - 3. Full-Page Native Reading Portions Grid (`SettingsSubpage.faithCirclePortions`)
 
 struct FaithCirclePortionsPageView: View {
     @ObservedObject var manager: FaithCircleManager
@@ -948,7 +1210,6 @@ struct FaithCirclePortionsPageView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Native Segmented Switcher (30 Juz | Al-Kahf)
                     HStack(spacing: 4) {
                         ForEach(FaithCircleMissionType.allCases) { mType in
                             let active = (plan?.missionType == mType)
@@ -1104,87 +1365,7 @@ struct FaithCirclePortionsPageView: View {
     }
 }
 
-// MARK: - 5. Handle-Free Native `.quranDrawer` Sheets (Gentle Nudge, Prayer Picker, Share Ayah, Deep-Link Join)
-
-struct FaithCircleMemberNudgeDrawer: View {
-    @ObservedObject var manager: FaithCircleManager
-    let member: FaithCircleMemberRing
-    let lang: AppLanguage
-
-    @Environment(\.quranTheme) private var theme
-    @Environment(\.quranDismiss) private var dismiss
-    @State private var sentPreset: FaithCircleNudgePreset? = nil
-
-    var body: some View {
-        let t = theme.tokens
-        let cooldownSec = manager.remainingNudgeCooldown(for: member.id)
-        let cooldownMins = max(1, Int(ceil(Double(cooldownSec) / 60.0)))
-
-        QuranAutosizingSheet(prefersFullWhenRich: false) {
-            QuranSheetHeader(
-                title: member.firstName,
-                onClose: { dismiss() }
-            ) {
-                if cooldownSec > 0 {
-                    Text("\(cooldownMins)m")
-                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.horizontal, 9)
-                        .frame(height: 24)
-                        .background(t.insetSurface, in: Capsule())
-                }
-            }
-        } content: {
-            VStack(spacing: 0) {
-                ForEach(Array(FaithCircleNudgePreset.allCases.enumerated()), id: \.element.id) { index, preset in
-                    if index > 0 {
-                        Divider().overlay(t.hairline).padding(.leading, 44)
-                    }
-                    let isSent = (sentPreset == preset)
-                    Button {
-                        guard cooldownSec == 0 else {
-                            QuranHaptics.light()
-                            return
-                        }
-                        QuranHaptics.selection()
-                        Task {
-                            let ok = await manager.sendNudge(to: member.id, preset: preset)
-                            if ok {
-                                QuranHaptics.success()
-                                sentPreset = preset
-                                try? await Task.sleep(nanoseconds: 420_000_000)
-                                dismiss()
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: isSent ? "checkmark" : preset.systemIcon)
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(isSent ? t.accent : t.primaryInk.opacity(0.82))
-                                .frame(width: 20)
-
-                            Text(preset.title(for: lang))
-                                .font(.system(size: 14.5, weight: .medium))
-                                .foregroundStyle(isSent ? t.accent : t.primaryInk)
-
-                            Spacer()
-                        }
-                        .padding(.horizontal, 15)
-                        .frame(height: 48)
-                        .contentShape(Rectangle())
-                        .opacity(cooldownSec > 0 && !isSent ? 0.45 : 1.0)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(cooldownSec > 0)
-                }
-            }
-            .quranEditorialSurface(cornerRadius: 18)
-            .padding(.horizontal, 18)
-            .padding(.top, 2)
-            .padding(.bottom, 12)
-        }
-    }
-}
+// MARK: - 4. Handle-Free Native `.quranDrawer` Sheets (Prayer Picker, Share Ayah, Deep-Link Join)
 
 struct FaithCircleSetPrayerDrawer: View {
     @ObservedObject var manager: FaithCircleManager
@@ -1351,7 +1532,7 @@ struct FaithCircleJoinConfirmationSheet: View {
                     .frame(height: 46)
                     .background(code.count == 6 ? t.accent : t.accent.opacity(0.4), in: Capsule(style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(QuranLiquidButtonStyle())
                 .disabled(code.count < 6 || manager.isSyncing)
             }
             .padding(.horizontal, 18)
@@ -1394,7 +1575,6 @@ struct FaithCircleShareAyahSheet: View {
             }
         } content: {
             VStack(alignment: .leading, spacing: 14) {
-                // Verse Preview Card (Matches AyahActionSheet)
                 HStack(alignment: .top, spacing: 10) {
                     RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                         .fill(t.accent.opacity(0.75))
@@ -1426,7 +1606,6 @@ struct FaithCircleShareAyahSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .quranEditorialSurface(cornerRadius: 16)
 
-                // Clean Minimalist Reflection Chips
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 7) {
                         ForEach(FaithCircleReflectionTag.allCases) { tag in
@@ -1499,7 +1678,7 @@ struct FaithCircleShareAyahSheet: View {
                     .frame(height: 46)
                     .background(t.accent, in: Capsule(style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(QuranLiquidButtonStyle())
             }
             .padding(.horizontal, 18)
             .padding(.top, 2)
@@ -1508,7 +1687,7 @@ struct FaithCircleShareAyahSheet: View {
     }
 }
 
-// MARK: - 6. Minimalist `Me` Tab Entry Row (Matches SettingsView Surface & Row DNA)
+// MARK: - 5. Minimalist `Me` Tab Entry Row
 
 struct FaithCircleMeOverviewCard: View {
     @ObservedObject var manager: FaithCircleManager
@@ -1590,25 +1769,25 @@ struct FaithCircleMeOverviewCard: View {
             .quranEditorialSurface(cornerRadius: 20)
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(QuranElasticCardButtonStyle())
     }
 
     private func subtitleText(snap: FaithCircleDashboardSnapshot) -> String {
         guard let room = snap.circle else {
             return L.m(
                 lang,
-                en: "Start solo or with up to \(CircleConfig.maxCircleMembers) close friends",
-                id: "Mulai sendiri atau bersama maks. \(CircleConfig.maxCircleMembers) sahabat",
-                nl: "Start alleen of met tot \(CircleConfig.maxCircleMembers) vrienden",
-                fr: "Seul ou jusqu’à \(CircleConfig.maxCircleMembers) proches",
-                de: "Allein oder mit bis zu \(CircleConfig.maxCircleMembers) Freunden",
-                zh: "可独自开始，或与至多 \(CircleConfig.maxCircleMembers) 位挚友共修",
-                ja: "1人でも、最大\(CircleConfig.maxCircleMembers)人の仲間とも"
+                en: "Up to \(CircleConfig.maxCircleMembers) close friends",
+                id: "Maksimal \(CircleConfig.maxCircleMembers) sahabat",
+                nl: "Tot \(CircleConfig.maxCircleMembers) vrienden",
+                fr: "Jusqu’à \(CircleConfig.maxCircleMembers) proches",
+                de: "Bis zu \(CircleConfig.maxCircleMembers) Freunde",
+                zh: "至多 \(CircleConfig.maxCircleMembers) 位挚友",
+                ja: "最大\(CircleConfig.maxCircleMembers)人の仲間"
             )
         }
         if let plan = snap.khatamPlan {
             let pct = Int((plan.overallProgress * 100).rounded())
-            return "\(snap.members.count)/\(room.maxMembers) · \(plan.title) \(pct)%"
+            return "\(snap.members.count)/\(room.maxMembers) · \(pct)%"
         }
         return "\(snap.members.count)/\(room.maxMembers) · #IMN-\(room.inviteCode)"
     }

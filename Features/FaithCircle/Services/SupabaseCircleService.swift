@@ -329,9 +329,33 @@ final class SupabaseCircleService: CircleServiceProtocol {
     }
 
     func leaveActiveCircle() async throws -> FaithCircleDashboardSnapshot {
-        _ = try await requestREST(path: "rest/v1/rpc/leave_active_circle", method: "POST", body: [:])
+        let session = try await ensureAuthenticated()
+        _ = try? await requestREST(path: "rest/v1/rpc/leave_active_circle", method: "POST", body: [:])
+        _ = try? await requestREST(
+            path: "rest/v1/circle_members",
+            method: "DELETE",
+            query: [URLQueryItem(name: "user_id", value: "eq.\(session.userID.uuidString)")],
+            prefer: "return=minimal"
+        )
         await unsubscribeRealtime()
-        return try await refreshDashboard()
+        if let refreshed = try? await refreshDashboard() {
+            return refreshed
+        }
+        let prof = withStateLock { cachedSnapshot.profile }
+        let empty = FaithCircleDashboardSnapshot(
+            profile: prof,
+            circle: nil,
+            members: [],
+            khatamPlan: nil,
+            latestSharedAyah: nil,
+            recentSharedAyahs: [],
+            prayerRequests: [],
+            recentNudges: [],
+            liveReaders: [],
+            updatedAt: Date()
+        )
+        withStateLock { cachedSnapshot = empty }
+        return empty
     }
 
     func setCircleLocked(_ isLocked: Bool) async throws -> FaithCircleRoom {

@@ -380,10 +380,39 @@ final class FaithCircleManager: ObservableObject {
     }
 
     func leaveCircle() async {
+        debouncedSyncTask?.cancel()
+        debouncedSyncTask = nil
+        lastErrorMessage = nil
         isSyncing = true
         defer { isSyncing = false }
-        if let next = try? await service.leaveActiveCircle() {
-            applySnapshot(next)
+
+        if isSampleModeActive {
+            _ = try? await sampleService.leaveActiveCircle()
+            await exitSamplePreviewMode()
+            return
+        }
+
+        let currentProfile = snapshot.profile
+        let immediateEmpty = FaithCircleDashboardSnapshot(
+            profile: currentProfile,
+            circle: nil,
+            members: [],
+            khatamPlan: nil,
+            latestSharedAyah: nil,
+            recentSharedAyahs: [],
+            prayerRequests: [],
+            recentNudges: [],
+            liveReaders: [],
+            updatedAt: Date()
+        )
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+            applySnapshot(immediateEmpty)
+        }
+
+        if let confirmed = try? await service.leaveActiveCircle() {
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                applySnapshot(confirmed)
+            }
         }
     }
 
