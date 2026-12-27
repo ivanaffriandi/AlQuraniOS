@@ -289,14 +289,28 @@ enum QuranAttributedPassageBuilder {
 
     private static let cacheLock = NSLock()
     private static var passageCache: [Int: CachedPassageEntry] = [:]
+    private static let didRegisterMemoryWarning: Bool = {
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: nil
+        ) { _ in
+            cacheLock.lock()
+            passageCache.removeAll(keepingCapacity: false)
+            cacheLock.unlock()
+        }
+        return true
+    }()
 
     private static func lookupCache(_ fp: Int) -> CachedPassageEntry? {
+        _ = didRegisterMemoryWarning
         cacheLock.lock()
         defer { cacheLock.unlock() }
         return passageCache[fp]
     }
 
     private static func storeCache(_ fp: Int, entry: CachedPassageEntry) {
+        _ = didRegisterMemoryWarning
         cacheLock.lock()
         if passageCache.count >= 420 {
             passageCache.removeAll(keepingCapacity: true)
@@ -1642,8 +1656,9 @@ final class SelectablePassageTextView: UITextView {
     private struct HifzPopTransition {
         let charRange: NSRange
         let pillRect: CGRect
+        let glyphBounds: CGRect
         let startTime: CFTimeInterval
-        let duration: CFTimeInterval = 0.28
+        let duration: CFTimeInterval = 0.34
     }
 
     private var cachedVeiledCapsules: [VeiledCapsuleDrawItem]? = nil
@@ -1807,7 +1822,7 @@ final class SelectablePassageTextView: UITextView {
         hifzPhaseTime = link.timestamp
         var dirtyUnion = CGRect.null
         for pop in activePopTransitions {
-            dirtyUnion = dirtyUnion.union(pop.pillRect.insetBy(dx: -14, dy: -16))
+            dirtyUnion = dirtyUnion.union(pop.glyphBounds.union(pop.pillRect).insetBy(dx: -8, dy: -10))
         }
         activePopTransitions.removeAll { (hifzPhaseTime - $0.startTime) >= $0.duration }
         if activePopTransitions.isEmpty {
@@ -1839,11 +1854,23 @@ final class SelectablePassageTextView: UITextView {
             }
         }
         let now = CACurrentMediaTime()
+        let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
+        tk1LayoutManager.ensureLayout(for: tk1TextContainer)
         var spawned = false
         for (oldRange, rect) in previousRanges where !currentVeiled.contains(oldRange) {
             guard rect.width > 3 && rect.height > 3 else { continue }
+            let gRange = tk1LayoutManager.glyphRange(forCharacterRange: oldRange, actualCharacterRange: nil)
+            let rawGlyphRect: CGRect = gRange.length > 0
+                ? tk1LayoutManager.boundingRect(forGlyphRange: gRange, in: tk1TextContainer).offsetBy(dx: origin.x, dy: origin.y)
+                : rect
+            let safeGlyphBounds = rawGlyphRect.union(rect).insetBy(dx: -2.5, dy: -4.5)
             activePopTransitions.append(
-                HifzPopTransition(charRange: oldRange, pillRect: rect, startTime: now)
+                HifzPopTransition(
+                    charRange: oldRange,
+                    pillRect: rect,
+                    glyphBounds: safeGlyphBounds,
+                    startTime: now
+                )
             )
             spawned = true
         }
@@ -2089,11 +2116,11 @@ final class SelectablePassageTextView: UITextView {
         if activePopTransitions.isEmpty {
             super.draw(rect)
         } else if let ctx = UIGraphicsGetCurrentContext() {
-            // Mask out popping word rects from static super.draw, then draw those words with crisp elastic spring scale!
+            // Mask out unveiling word glyph bounds cleanly so harakat/maddah never double-draw or get clipped!
             ctx.saveGState()
             let clipPath = UIBezierPath(rect: bounds)
             for pop in activePopTransitions where (hifzPhaseTime - pop.startTime) < pop.duration {
-                clipPath.append(UIBezierPath(rect: pop.pillRect.insetBy(dx: -4, dy: -10)))
+                clipPath.append(UIBezierPath(rect: pop.glyphBounds))
             }
             clipPath.usesEvenOddFillRule = true
             clipPath.addClip()
@@ -2257,9 +2284,9 @@ final class SelectablePassageTextView: UITextView {
 
     private func drawHifzCleanCapsulesAndPops(in dirtyRect: CGRect, ctx: CGContext) {
         let accentColor = progressiveFillColor
-        let neutralInk = hifzIsDark ? UIColor(white: 0.92, alpha: 1.0) : UIColor(white: 0.14, alpha: 1.0)
+        let neutralInk = hifzIsDark ? UIColor(white: 0.94, alpha: 1.0) : UIColor(white: 0.12, alpha: 1.0)
 
-        // 1. Static O(1) Cached Minimalist Tactile Pills (0.0% Idle CPU, Zero Particle Noise!)
+        // 1. Serene Optical Frosted-Ink Veiled Capsules (0.0% Idle CPU, Zero Cartoon Borders!)
         if hasHifzVeiledWords {
             let capsules = resolveVeiledCapsulesIfNeeded()
             ctx.saveGState()
@@ -2270,25 +2297,25 @@ final class SelectablePassageTextView: UITextView {
                 let pillPath = UIBezierPath(roundedRect: pillRect, cornerRadius: cr)
 
                 if cap.isFrontier {
-                    accentColor.withAlphaComponent(hifzIsDark ? 0.20 : 0.14).setFill()
+                    accentColor.withAlphaComponent(hifzIsDark ? 0.16 : 0.11).setFill()
                     pillPath.fill()
 
-                    accentColor.withAlphaComponent(hifzIsDark ? 0.48 : 0.34).setStroke()
-                    pillPath.lineWidth = 1.0
+                    accentColor.withAlphaComponent(hifzIsDark ? 0.28 : 0.20).setStroke()
+                    pillPath.lineWidth = 0.65
                     pillPath.stroke()
                 } else {
-                    neutralInk.withAlphaComponent(hifzIsDark ? 0.11 : 0.075).setFill()
+                    neutralInk.withAlphaComponent(hifzIsDark ? 0.10 : 0.068).setFill()
                     pillPath.fill()
 
-                    neutralInk.withAlphaComponent(hifzIsDark ? 0.17 : 0.12).setStroke()
-                    pillPath.lineWidth = 0.75
+                    neutralInk.withAlphaComponent(hifzIsDark ? 0.13 : 0.085).setStroke()
+                    pillPath.lineWidth = 0.5
                     pillPath.stroke()
                 }
             }
             ctx.restoreGState()
         }
 
-        // 2. Crisp 120Hz Minimalist Spring "Pop" Reveal on Newly Opened Arabic Words!
+        // 2. Native Optical Directional Calligraphic Wavefront Unveil (120Hz, Zero Rubbery Scale Bounce!)
         if !activePopTransitions.isEmpty {
             let t = hifzPhaseTime
             let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
@@ -2301,43 +2328,98 @@ final class SelectablePassageTextView: UITextView {
                 guard p < 1.0 else { continue }
 
                 let r = pop.pillRect
-                guard r.insetBy(dx: -14, dy: -16).intersects(dirtyRect) else { continue }
+                let gb = pop.glyphBounds
+                guard gb.insetBy(dx: -6, dy: -8).intersects(dirtyRect) else { continue }
 
-                // A) Soft minimalist capsule pop-dissolve (expands slightly 1.0 -> 1.14 and fades cleanly)
-                if p < 0.72 {
-                    let pillP = p / 0.72
-                    let pillEase = 1.0 - pow(1.0 - pillP, 2.4)
-                    let pillFade = pow(1.0 - pillP, 1.8)
-                    let popRect = r.insetBy(dx: -pillEase * 5.0, dy: -pillEase * 3.0)
-                    let popPath = UIBezierPath(roundedRect: popRect, cornerRadius: popRect.height * 0.5)
-                    accentColor.withAlphaComponent((hifzIsDark ? 0.22 : 0.16) * pillFade).setFill()
-                    popPath.fill()
-                    accentColor.withAlphaComponent((hifzIsDark ? 0.44 : 0.32) * pillFade).setStroke()
-                    popPath.lineWidth = 1.05
-                    popPath.stroke()
+                // Quintic optical ease-out curve
+                let ease = 1.0 - pow(1.0 - p, 3.1)
+
+                // A) Receding frosted veil parting smoothly in reading direction (RTL for Arabic, LTR for Latin)
+                if p < 0.78 {
+                    let veilP = min(1.0, p / 0.78)
+                    let veilEase = 1.0 - pow(1.0 - veilP, 2.5)
+                    let remainingFraction = max(0.0, 1.0 - veilEase)
+                    let remW = r.width * remainingFraction
+                    if remW >= 3.5 {
+                        let remX = isPassageRTL ? r.minX : (r.maxX - remW)
+                        let remRect = CGRect(x: remX, y: r.minY, width: remW, height: r.height)
+                        let remPath = UIBezierPath(roundedRect: remRect, cornerRadius: min(r.height * 0.5, remW * 0.5))
+                        let veilAlpha = (hifzIsDark ? 0.16 : 0.11) * pow(1.0 - veilP, 1.35)
+                        accentColor.withAlphaComponent(veilAlpha).setFill()
+                        remPath.fill()
+                    }
                 }
 
-                // B) Revealed Arabic word elastic spring pop-in (0.82 -> 1.055 -> 1.0 with fade-in!)
+                // B) Smooth directional optical ink materialization + subtle 1.6pt -> 0.0pt calligraphic settle
                 if NSMaxRange(pop.charRange) <= totalLen {
                     let gRange = tk1LayoutManager.glyphRange(forCharacterRange: pop.charRange, actualCharacterRange: nil)
                     if gRange.length > 0 {
-                        // Damped spring overshoot curve: 1 - exp(-6.2*p)*cos(8.5*p)*0.18
-                        let springScale = 1.0 - CGFloat(exp(-6.2 * Double(p)) * cos(8.6 * Double(p))) * 0.18
-                        let wordAlpha = min(1.0, p * 3.2)
-                        let cx = r.midX
-                        let cy = r.midY
+                        let settleY = (1.0 - ease) * 1.6
+                        let spanW = max(1.0, gb.width)
+                        // Sweep a soft feathered wavefront across 128% of glyph width so trailing edge reaches 1.0 cleanly
+                        let waveTravel = ease * 1.28
+                        let coreCoverage = min(1.0, max(0.0, waveTravel - 0.18))
+                        let featherEnd = min(1.0, waveTravel)
 
-                        ctx.saveGState()
-                        ctx.setAlpha(wordAlpha)
-                        ctx.translateBy(x: cx, y: cy)
-                        ctx.scaleBy(x: springScale, y: springScale)
-                        ctx.translateBy(x: -cx, y: -cy)
-                        tk1LayoutManager.drawGlyphs(forGlyphRange: gRange, at: origin)
-                        ctx.restoreGState()
+                        // Draw fully-materialized core region behind the wavefront
+                        if coreCoverage > 0.01 {
+                            let coreW = spanW * coreCoverage
+                            let coreX = isPassageRTL ? (gb.maxX - coreW) : gb.minX
+                            ctx.saveGState()
+                            ctx.clip(to: CGRect(x: coreX, y: gb.minY, width: coreW, height: gb.height))
+                            ctx.setAlpha(min(1.0, 0.30 + ease * 0.70))
+                            ctx.translateBy(x: 0, y: settleY)
+                            tk1LayoutManager.drawGlyphs(forGlyphRange: gRange, at: origin)
+                            ctx.restoreGState()
+                        }
+
+                        // Draw soft feathered leading wavefront band
+                        if featherEnd > coreCoverage + 0.01 {
+                            let bandW = spanW * (featherEnd - coreCoverage)
+                            let bandX = isPassageRTL
+                                ? (gb.maxX - spanW * featherEnd)
+                                : (gb.minX + spanW * coreCoverage)
+                            ctx.saveGState()
+                            ctx.clip(to: CGRect(x: bandX, y: gb.minY, width: bandW, height: gb.height))
+                            ctx.setAlpha(min(1.0, 0.16 + ease * 0.56))
+                            ctx.translateBy(x: 0, y: settleY * 1.25)
+                            tk1LayoutManager.drawGlyphs(forGlyphRange: gRange, at: origin)
+                            ctx.restoreGState()
+                        }
                     }
                 }
             }
             ctx.restoreGState()
+        }
+    }
+}
+
+// MARK: - Off-Main-Thread Mushaf +/-2 Page Tajwid Prefetcher Actor
+
+actor MushafRenderPrefetcher {
+    static let shared = MushafRenderPrefetcher()
+
+    private var activeTask: Task<Void, Never>? = nil
+    private var lastPrefetchedSignature: String = ""
+
+    func schedulePrefetch(surahNumber: Int, allAyahs: [Ayah], centerPage: Int, showTajwid: Bool) {
+        let sig = "\(surahNumber)|\(centerPage)|\(showTajwid)"
+        guard sig != lastPrefetchedSignature else { return }
+        lastPrefetchedSignature = sig
+
+        activeTask?.cancel()
+        guard showTajwid else { return }
+
+        let minPage = max(1, centerPage - 1)
+        let maxPage = min(604, centerPage + 2)
+        let windowAyahs = allAyahs.filter { $0.page >= minPage && $0.page <= maxPage }
+        guard !windowAyahs.isEmpty else { return }
+
+        activeTask = Task.detached(priority: .utility) {
+            for ayah in windowAyahs {
+                if Task.isCancelled { return }
+                _ = QuranTajwidEngine.analyzeCached(globalNumber: ayah.globalNumber, text: ayah.arabic)
+            }
         }
     }
 }

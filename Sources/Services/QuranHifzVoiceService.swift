@@ -91,6 +91,8 @@ final class QuranHifzVoiceService: ObservableObject {
     private var activeSlots: [TargetWordSlot] = []
     private var slotCursor: Int = 0
     private var consumedASRTokenCount: Int = 0
+    private var lastMatchUptime: TimeInterval = 0
+    private var emaSecondsPerWord: Double = 0.55
 
     private let audioEngine = AVAudioEngine()
     private let tapBridge = HifzAudioTapBridge()
@@ -327,7 +329,7 @@ final class QuranHifzVoiceService: ObservableObject {
         beginNewRecognitionTask(recognizer: recognizer, generation: gen)
 
         let bridge = self.tapBridge
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { [weak self] buffer, _ in
+        inputNode.installTap(onBus: 0, bufferSize: 512, format: recordingFormat) { [weak self] buffer, _ in
             let now = ProcessInfo.processInfo.systemUptime
             let shouldPush = bridge.appendBufferAndSampleShouldMeter(buffer, now: now)
 
@@ -386,8 +388,7 @@ final class QuranHifzVoiceService: ObservableObject {
                       self.sessionGeneration == generation else { return }
 
                 if let result {
-                    let transcript = result.bestTranscription.formattedString
-                    self.processLiveTranscript(transcript)
+                    self.processRecognitionResult(result)
                     if result.isFinal && !self.isRollingOverSession {
                         self.restartRecognitionStreamPreservingEngine()
                     }
@@ -440,7 +441,7 @@ final class QuranHifzVoiceService: ObservableObject {
                       self.isListening,
                       self.sessionGeneration == gen else { return }
                 if let result {
-                    self.processLiveTranscript(result.bestTranscription.formattedString)
+                    self.processRecognitionResult(result)
                     if result.isFinal && !self.isRollingOverSession {
                         self.restartRecognitionStreamPreservingEngine(allowServerFallback: allowServerFallback)
                     }
@@ -454,17 +455,47 @@ final class QuranHifzVoiceService: ObservableObject {
     private func buildContextualVocabularyHints() -> [String] {
         guard let surah else { return [] }
         var hints: [String] = []
+        var seen = Set<String>()
         let upper = min(surah.ayahs.count, targetAyahNumber + 2)
         if targetAyahNumber >= 1 && targetAyahNumber <= upper {
             for aNum in targetAyahNumber...upper {
                 let words = QuranWordByWordService.splitUthmaniWords(surah.ayahs[aNum - 1].arabic)
-                for w in words.prefix(24) {
+                for w in words.prefix(26) {
                     let clean = QuranTextNormalizer.normalizeArabic(w)
-                    if !clean.isEmpty { hints.append(clean) }
+                    if !clean.isEmpty && seen.insert(clean).inserted {
+                        hints.append(clean)
+                    }
+                    let msa = Self.uthmaniToMSAHint(w)
+                    if !msa.isEmpty && seen.insert(msa).inserted {
+                        hints.append(msa)
+                    }
                 }
             }
         }
-        return Array(hints.prefix(60))
+        return Array(hints.prefix(96))
+    }
+
+    private nonisolated static func uthmaniToMSAHint(_ uthmani: String) -> String {
+        var norm = normalizeSpokenArabic(uthmani)
+        for pair in [
+            ("صلوه", "صلاة"),
+            ("زكوه", "زكاة"),
+            ("حيوه", "حياة"),
+            ("مشكوه", "مشكاة"),
+            ("غدوه", "غداة"),
+            ("نجوه", "نجاة"),
+            ("سموت", "سماوات"),
+            ("ءامنوا", "آمنوا"),
+            ("قرءان", "قرآن"),
+            ("رحمن", "رحمان"),
+            ("ملئكه", "ملائكة"),
+            ("شيطين", "شياطين")
+        ] {
+            if norm.contains(pair.0) {
+                norm = norm.replacingOccurrences(of: pair.0, with: pair.1)
+            }
+        }
+        return norm
     }
 
     // MARK: - Sequential Uthmani Slot Builder & Fuzzy Phonetic Transcript Matcher
@@ -559,17 +590,34 @@ final class QuranHifzVoiceService: ObservableObject {
         }
     }
 
-    private func processLiveTranscript(_ rawTranscript: String) {
-        let rawTokens = rawTranscript
-            .split(whereSeparator: { $0.isWhitespace || $0.isPunctuation })
-            .map(String.init)
-            .filter { !$0.isEmpty }
+    /// Multi-hypothesis N-best lattice & Tajwid-adaptive matcher:
+    /// Inspects `bestTranscription` plus up to 5 alternative `result.transcriptions` hypotheses,
+    /// handling 1->1, 2->1 split words, 1->2 fast-Hadr compound words, Idgham/Iqlab assimilation, and adaptive recitation tempo!
+    private func processRecognitionResult(_ result: SFSpeechRecognitionResult) {
+        let bestString = result.bestTranscription.formattedString
+        let rawTokens = Self.tokenizeTranscript(bestString)
         guard !rawTokens.isEmpty, !activeSlots.isEmpty else { return }
+
+        // Gather trailing tokens from alternative N-best phonetic hypotheses (#2..#5) for classical Uthmani disambiguation
+        var altTrailingCandidates: [String] = []
+        if result.transcriptions.count > 1 {
+            for alt in result.transcriptions.dropFirst().prefix(4) {
+                let altTokens = Self.tokenizeTranscript(alt.formattedString)
+                for tok in altTokens.suffix(3) where !altTrailingCandidates.contains(tok) {
+                    altTrailingCandidates.append(tok)
+                }
+                if altTokens.count >= 2 {
+                    let tailPair = altTokens[altTokens.count - 2] + altTokens[altTokens.count - 1]
+                    if !altTrailingCandidates.contains(tailPair) {
+                        altTrailingCandidates.append(tailPair)
+                    }
+                }
+            }
+        }
 
         // Allow 1-token lookback in case SFSpeechRecognizer refined the last partial word
         var asrIdx = max(0, min(rawTokens.count - 1, consumedASRTokenCount > 0 ? consumedASRTokenCount - 1 : 0))
         if rawTokens.count < consumedASRTokenCount {
-            // Recognition stream reset its partial hypothesis
             asrIdx = 0
             consumedASRTokenCount = 0
         }
@@ -577,8 +625,23 @@ final class QuranHifzVoiceService: ObservableObject {
         var didAdvanceVeiled = false
         var latestMatchedSurface: String? = nil
 
+        func recordMatchedSlot(_ slot: TargetWordSlot) {
+            if slot.isVeiledSlot && slot.veiledOrdinal > revealedVeiledCount {
+                revealedVeiledCount = slot.veiledOrdinal
+                latestMatchedSurface = slot.displayArabic
+                didAdvanceVeiled = true
+                let now = ProcessInfo.processInfo.systemUptime
+                if lastMatchUptime > 0 {
+                    let dt = now - lastMatchUptime
+                    if dt >= 0.12 && dt <= 2.4 {
+                        emaSecondsPerWord = emaSecondsPerWord * 0.68 + dt * 0.32
+                    }
+                }
+                lastMatchUptime = now
+            }
+        }
+
         while asrIdx < rawTokens.count && slotCursor < activeSlots.count {
-            // Auto-skip already-revealed slots if cursor landed on one
             let currentSlot = activeSlots[slotCursor]
             if currentSlot.isVeiledSlot && currentSlot.veiledOrdinal <= revealedVeiledCount {
                 slotCursor += 1
@@ -590,29 +653,56 @@ final class QuranHifzVoiceService: ObservableObject {
                 ? (rawTokens[asrIdx] + rawTokens[asrIdx + 1])
                 : nil
 
-            // 1. Direct match on current slot (single ASR token OR merged pair like "يا" + "أيها" == "يَـٰٓأَيُّهَا")
+            // 1A. Compound 1-Token -> 2-Slots Fast-Hadr Fusion (e.g. "فيقلوبهم" == "فِي" + "قُلُوبِهِمْ" or "منربهم" == "مِن" + "رَّبِّهِمْ")
+            if slotCursor + 1 < activeSlots.count,
+               Self.matchesCompoundTwoSlots(spoken: spokenSingle, first: currentSlot, second: activeSlots[slotCursor + 1]) {
+                let nextSlot = activeSlots[slotCursor + 1]
+                recordMatchedSlot(currentSlot)
+                recordMatchedSlot(nextSlot)
+                slotCursor += 2
+                asrIdx += 1
+                consumedASRTokenCount = asrIdx
+                continue
+            }
+
+            // 1B. Direct 1->1 match on current slot
             if Self.matchesSlot(spoken: spokenSingle, slot: currentSlot) {
-                if currentSlot.isVeiledSlot {
-                    revealedVeiledCount = max(revealedVeiledCount, currentSlot.veiledOrdinal)
-                    latestMatchedSurface = currentSlot.displayArabic
-                    didAdvanceVeiled = true
-                }
+                recordMatchedSlot(currentSlot)
                 slotCursor += 1
                 asrIdx += 1
                 consumedASRTokenCount = asrIdx
                 continue
             }
 
+            // 1C. Split 2->1 match (e.g. "يا" + "أيها" == "يَـٰٓأَيُّهَا")
             if let merged = spokenMergedNext, Self.matchesSlot(spoken: merged, slot: currentSlot) {
-                if currentSlot.isVeiledSlot {
-                    revealedVeiledCount = max(revealedVeiledCount, currentSlot.veiledOrdinal)
-                    latestMatchedSurface = currentSlot.displayArabic
-                    didAdvanceVeiled = true
-                }
+                recordMatchedSlot(currentSlot)
                 slotCursor += 1
                 asrIdx += 2
                 consumedASRTokenCount = asrIdx
                 continue
+            }
+
+            // 1D. At the live trailing edge of speech, consult N-best alternative hypotheses (#2..#5)
+            let isAtTrailingFrontier = (asrIdx >= rawTokens.count - 2)
+            if isAtTrailingFrontier && !altTrailingCandidates.isEmpty {
+                if altTrailingCandidates.contains(where: { Self.matchesSlot(spoken: $0, slot: currentSlot) }) {
+                    recordMatchedSlot(currentSlot)
+                    slotCursor += 1
+                    asrIdx += 1
+                    consumedASRTokenCount = asrIdx
+                    continue
+                }
+                if slotCursor + 1 < activeSlots.count,
+                   altTrailingCandidates.contains(where: { Self.matchesCompoundTwoSlots(spoken: $0, first: currentSlot, second: activeSlots[slotCursor + 1]) }) {
+                    let nextSlot = activeSlots[slotCursor + 1]
+                    recordMatchedSlot(currentSlot)
+                    recordMatchedSlot(nextSlot)
+                    slotCursor += 2
+                    asrIdx += 1
+                    consumedASRTokenCount = asrIdx
+                    continue
+                }
             }
 
             // 2. If `currentSlot` is an ALREADY-OPEN word in `.randomCloze` mode, allow matching directly onto the next veiled slot!
@@ -620,11 +710,7 @@ final class QuranHifzVoiceService: ObservableObject {
                slotCursor + 1 < activeSlots.count {
                 let nextSlot = activeSlots[slotCursor + 1]
                 if Self.matchesSlot(spoken: spokenSingle, slot: nextSlot) {
-                    if nextSlot.isVeiledSlot {
-                        revealedVeiledCount = max(revealedVeiledCount, nextSlot.veiledOrdinal)
-                        latestMatchedSurface = nextSlot.displayArabic
-                        didAdvanceVeiled = true
-                    }
+                    recordMatchedSlot(nextSlot)
                     slotCursor += 2
                     asrIdx += 1
                     consumedASRTokenCount = asrIdx
@@ -639,18 +725,9 @@ final class QuranHifzVoiceService: ObservableObject {
                 let slot2 = activeSlots[slotCursor + 2]
                 if Self.matchesSlot(spoken: rawTokens[asrIdx], slot: slot1)
                     && Self.matchesSlot(spoken: rawTokens[asrIdx + 1], slot: slot2) {
-                    let targetOrdinal = max(
-                        currentSlot.isVeiledSlot ? currentSlot.veiledOrdinal : 0,
-                        max(
-                            slot1.isVeiledSlot ? slot1.veiledOrdinal : 0,
-                            slot2.isVeiledSlot ? slot2.veiledOrdinal : 0
-                        )
-                    )
-                    if targetOrdinal > revealedVeiledCount {
-                        revealedVeiledCount = targetOrdinal
-                        latestMatchedSurface = slot2.displayArabic
-                        didAdvanceVeiled = true
-                    }
+                    recordMatchedSlot(currentSlot)
+                    recordMatchedSlot(slot1)
+                    recordMatchedSlot(slot2)
                     slotCursor += 3
                     asrIdx += 2
                     consumedASRTokenCount = asrIdx
@@ -676,13 +753,22 @@ final class QuranHifzVoiceService: ObservableObject {
             if finishedVerse {
                 consumedASRTokenCount = rawTokens.count
                 let completedAyah = targetAyahNumber
+                // Adapt verse transition delay to the reciter's live Tartil vs Hadr tempo (135ms..235ms)
+                let adaptiveDelayNs = UInt64(min(235_000_000.0, max(135_000_000.0, emaSecondsPerWord * 340_000_000.0)))
                 Task { @MainActor [weak self] in
-                    try? await Task.sleep(nanoseconds: 240_000_000)
+                    try? await Task.sleep(nanoseconds: adaptiveDelayNs)
                     guard let self, self.isListening, self.targetAyahNumber == completedAyah else { return }
                     self.advanceToNextUnrevealedVerseIfPossible()
                 }
             }
         }
+    }
+
+    private nonisolated static func tokenizeTranscript(_ rawTranscript: String) -> [String] {
+        rawTranscript
+            .split(whereSeparator: { $0.isWhitespace || $0.isPunctuation })
+            .map(String.init)
+            .filter { !$0.isEmpty }
     }
 
     private func advanceToNextUnrevealedVerseIfPossible() {
@@ -705,7 +791,62 @@ final class QuranHifzVoiceService: ObservableObject {
         restartRecognitionStreamPreservingEngine()
     }
 
-    // MARK: - Qur'anic Uthmani <-> Modern Standard Arabic Phonetic Equivalence
+    // MARK: - Qur'anic Uthmani <-> Modern Standard Arabic + Tajwid Phonetic Equivalence
+
+    private nonisolated static func matchesCompoundTwoSlots(
+        spoken: String,
+        first: TargetWordSlot,
+        second: TargetWordSlot
+    ) -> Bool {
+        let spokenNorm = normalizeSpokenArabic(spoken)
+        guard spokenNorm.count >= 4 else { return false }
+
+        let combinedExact = first.normalizedExact + second.normalizedExact
+        if spokenNorm == combinedExact {
+            return true
+        }
+
+        let spokenRasm = consonantalRasmSkeleton(spoken)
+        let combinedRasm = collapseAdjacentDuplicateScalars(first.rasmSkeleton + second.rasmSkeleton)
+        guard spokenRasm.count >= 3, combinedRasm.count >= 3 else { return false }
+
+        if spokenRasm == combinedRasm {
+            return true
+        }
+
+        // Tajwid Idgham (ن + ي/ر/م/ل/و/ن -> assimilated) & Iqlab (ن + ب -> م + ب) across the two-word boundary!
+        if first.rasmSkeleton.last == "ن", let nextLead = second.rasmSkeleton.first {
+            let droppedNoon = collapseAdjacentDuplicateScalars(String(first.rasmSkeleton.dropLast()) + second.rasmSkeleton)
+            if ("يرملون".contains(nextLead) && spokenRasm == droppedNoon) {
+                return true
+            }
+            if nextLead == "ب" {
+                let iqlabMeem = collapseAdjacentDuplicateScalars(String(first.rasmSkeleton.dropLast()) + "م" + second.rasmSkeleton)
+                if spokenRasm == iqlabMeem {
+                    return true
+                }
+            }
+        }
+
+        if spokenRasm.count >= 5 && combinedRasm.count >= 5 && abs(spokenRasm.count - combinedRasm.count) <= 1 {
+            if levenshteinWithinOne(spokenRasm, combinedRasm) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private nonisolated static func collapseAdjacentDuplicateScalars(_ s: String) -> String {
+        var out = ""
+        out.reserveCapacity(s.count)
+        var prev: UnicodeScalar? = nil
+        for sc in s.unicodeScalars {
+            if prev == sc { continue }
+            out.unicodeScalars.append(sc)
+            prev = sc
+        }
+        return out
+    }
 
     private nonisolated static func matchesSlot(spoken: String, slot: TargetWordSlot) -> Bool {
         let spokenNorm = normalizeSpokenArabic(spoken)
@@ -720,12 +861,18 @@ final class QuranHifzVoiceService: ObservableObject {
             return true
         }
 
-        // Handle optional "و" / "ف" conjunction attachment differences in ASR ("والشمس" vs "و الشمس")
+        // Tajwid internal Iqlab (أنبئهم -> أمبئهم) & Lam-Shamsiyyah assimilation tolerance
+        let assimilatedSpoken = spokenRasm.replacingOccurrences(of: "مب", with: "نب")
+        if !assimilatedSpoken.isEmpty && assimilatedSpoken == slot.rasmSkeleton {
+            return true
+        }
+
+        // Handle optional "و" / "ف" / "ب" / "ل" prefix attachment differences in ASR ("والشمس" vs "و الشمس")
         if spokenRasm.count >= 3 && slot.rasmSkeleton.count >= 3 {
-            if spokenRasm.dropFirst() == slot.rasmSkeleton[...] && (spokenRasm.first == "و" || spokenRasm.first == "ف") {
+            if spokenRasm.dropFirst() == slot.rasmSkeleton[...] && ("وفبل".contains(spokenRasm.first!)) {
                 return true
             }
-            if slot.rasmSkeleton.dropFirst() == spokenRasm[...] && (slot.rasmSkeleton.first == "و" || slot.rasmSkeleton.first == "ف") {
+            if slot.rasmSkeleton.dropFirst() == spokenRasm[...] && ("وفبل".contains(slot.rasmSkeleton.first!)) {
                 return true
             }
         }
@@ -749,6 +896,7 @@ final class QuranHifzVoiceService: ObservableObject {
     nonisolated static func normalizeSpokenArabic(_ text: String) -> String {
         var out = ""
         out.reserveCapacity(text.count)
+        var lastAppended: UnicodeScalar? = nil
         for scalar in text.unicodeScalars {
             let v = scalar.value
             // Skip harakat, tatweel, Qur'anic pause/tajwid annotations, zero-width & ornate brackets
@@ -762,21 +910,30 @@ final class QuranHifzVoiceService: ObservableObject {
                 || v == 0xFEFF {
                 continue
             }
-            switch v {
-            case 0x0671, 0x0622, 0x0623, 0x0625:
-                out.unicodeScalars.append(UnicodeScalar(0x0627)!) // ا
-            case 0x0649, 0x06CC:
-                out.unicodeScalars.append(UnicodeScalar(0x064A)!) // ي
-            case 0x0629:
-                out.unicodeScalars.append(UnicodeScalar(0x0647)!) // ه
-            case 0x0624:
-                out.unicodeScalars.append(UnicodeScalar(0x0648)!) // ؤ -> و
-            case 0x0626:
-                out.unicodeScalars.append(UnicodeScalar(0x064A)!) // ئ -> ي
-            default:
-                if (v >= 0x0621 && v <= 0x064A) {
-                    out.unicodeScalars.append(scalar)
+            let mapped: UnicodeScalar? = {
+                switch v {
+                case 0x0671, 0x0622, 0x0623, 0x0625:
+                    return UnicodeScalar(0x0627) // ا
+                case 0x0649, 0x06CC:
+                    return UnicodeScalar(0x064A) // ي
+                case 0x0629:
+                    return UnicodeScalar(0x0647) // ه (Waqf/MSA equivalence)
+                case 0x0624:
+                    return UnicodeScalar(0x0648) // ؤ -> و
+                case 0x0626:
+                    return UnicodeScalar(0x064A) // ئ -> ي
+                default:
+                    return (v >= 0x0621 && v <= 0x064A) ? scalar : nil
                 }
+            }()
+            if let m = mapped {
+                // Collapse elongated Madd vowels (اااا -> ا, ووو -> و, ييي -> ي) produced during 4-6 harakat Madd!
+                let isLongVowel = (m.value == 0x0627 || m.value == 0x0648 || m.value == 0x064A)
+                if isLongVowel && lastAppended == m {
+                    continue
+                }
+                out.unicodeScalars.append(m)
+                lastAppended = m
             }
         }
         return out

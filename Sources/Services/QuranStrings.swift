@@ -711,7 +711,7 @@ enum L {
         m(l, en: "More Colors", id: "Warna Lainnya", nl: "Meer kleuren", fr: "Autres couleurs", de: "Weitere Farben", zh: "更多配色", ja: "その他のテーマ")
     }
     static func sheetDisplay(_ l: AppLanguage) -> String {
-        m(l, en: "Display & Type", id: "Tampilan Bacaan", nl: "Weergave & schrift", fr: "Affichage & police", de: "Anzeige & Schrift", zh: "显示与字号", ja: "表示と書体")
+        m(l, en: "Display & Font", id: "Tampilan & Font", nl: "Weergave & font", fr: "Affichage & police", de: "Anzeige & Schrift", zh: "显示与字体", ja: "表示とフォント")
     }
     static func themeRowSub(_ l: AppLanguage, _ count: Int) -> String { sheetEditions(l, count) }
     static func sheetJump(_ l: AppLanguage) -> String {

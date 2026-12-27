@@ -296,12 +296,10 @@ struct KhatamPlannerSheet: View {
         let daysLeft = Int(ceil(Double(max(1, remainingPages)) / Double(dailyTarget)))
         let estDate = Calendar.current.date(byAdding: .day, value: daysLeft, to: Date()) ?? Date()
         let resumePage = store.lastRead?.page ?? 1
-        let estFormatted: String = {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: lang.localeIdentifier)
-            f.dateStyle = .medium
-            return f.string(from: estDate)
-        }()
+        let estFormatted = QuranCachedDateFormatter.mediumDate(
+            from: estDate,
+            localeID: lang.localeIdentifier
+        )
 
         QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(

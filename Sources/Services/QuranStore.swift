@@ -859,9 +859,19 @@ final class QuranStore: ObservableObject {
         self.appearanceMode = AppearanceMode.persisted
         self.arabicFontChoice = ArabicFontChoice(rawValue: ud.string(forKey: Keys.arabicFont) ?? "") ?? .amiriQuran
         let savedArabSize = ud.double(forKey: Keys.arabicSize)
-        self.arabicFontSize = savedArabSize >= 20 ? savedArabSize : 31
         let savedTransSize = ud.double(forKey: Keys.translationSize)
-        self.translationFontSize = savedTransSize >= 11 ? savedTransSize : 14.5
+        if !ud.bool(forKey: "alquran.didApplyFontDefaultV4955") {
+            let resolvedArab: Double = (savedArabSize >= 18 && abs(savedArabSize - 31.0) > 0.01) ? savedArabSize : 22.0
+            let resolvedTrans: Double = (savedTransSize >= 10.5 && abs(savedTransSize - 14.5) > 0.01) ? savedTransSize : 12.5
+            self.arabicFontSize = resolvedArab
+            self.translationFontSize = resolvedTrans
+            ud.set(resolvedArab, forKey: Keys.arabicSize)
+            ud.set(resolvedTrans, forKey: Keys.translationSize)
+            ud.set(true, forKey: "alquran.didApplyFontDefaultV4955")
+        } else {
+            self.arabicFontSize = savedArabSize >= 18 ? savedArabSize : 22.0
+            self.translationFontSize = savedTransSize >= 10.5 ? savedTransSize : 12.5
+        }
         let savedLine = ud.double(forKey: Keys.arabicLineSpacing)
         self.arabicLineSpacing = savedLine >= 4 ? savedLine : 10
         self.showArabic = ud.object(forKey: Keys.showArabic) as? Bool ?? true

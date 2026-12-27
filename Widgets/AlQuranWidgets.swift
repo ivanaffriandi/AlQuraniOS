@@ -2235,9 +2235,9 @@ private struct PrayerWidgetView: View {
                     hijriDay: entry.hijriDay,
                     solarDiscDiameter: 62,
                     lunarDiscDiameter: 86,
-                    anchorXFraction: 0.50,
-                    anchorYFraction: 0.21,
-                    transitDriftSpan: 24.0
+                    anchorXFraction: 0.72,
+                    anchorYFraction: 0.19,
+                    transitDriftSpan: 18.0
                 )
             }
             .widgetURL(URL(string: "alquran://prayer"))
@@ -2253,7 +2253,7 @@ private struct PrayerWidgetView: View {
                         .foregroundStyle(skySecondary)
                         .lineLimit(1)
 
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 14)
 
                     Text(snap.nextPrayer.kind.title(for: lang))
                         .font(.system(size: 14, weight: .semibold))
@@ -2346,11 +2346,11 @@ private struct PrayerWidgetView: View {
                     date: entry.date,
                     snapshot: snap,
                     hijriDay: entry.hijriDay,
-                    solarDiscDiameter: 50,
-                    lunarDiscDiameter: 68,
-                    anchorXFraction: 0.35,
-                    anchorYFraction: 0.25,
-                    transitDriftSpan: 12.0
+                    solarDiscDiameter: 46,
+                    lunarDiscDiameter: 60,
+                    anchorXFraction: 0.36,
+                    anchorYFraction: 0.22,
+                    transitDriftSpan: 10.0
                 )
             }
             .widgetURL(URL(string: "alquran://prayer"))
@@ -3434,143 +3434,151 @@ private struct WorshipTrackerWidgetView: View {
                 WidgetAstronomicalSkyBackdrop(date: entry.date, snapshot: entry.snapshot)
             }
         } else {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(alignment: .center) {
-                    VStack(alignment: .leading, spacing: 1.5) {
-                        Text(AppLanguage.m(lang, en: "Daily Worship", id: "Ibadah Harian", nl: "Dagelijkse aanbidding", fr: "Adoration quotidienne", de: "Tägliche Gebete", zh: "每日功修", ja: "日々の礼拝"))
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(skyPrimary)
-                        Text("\(doneCount)/5 " + AppLanguage.m(lang, en: "prayers", id: "sholat", nl: "gebeden", fr: "prières", de: "Gebete", zh: "番礼拜", ja: "礼拝"))
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(skySecondary)
+            VStack(alignment: .leading, spacing: 0) {
+                // Upper Sky Header: Left worship & Imsak/Maghrib info, Right compact Fasting pill, Center-Right 100% Open Sky for Moon/Sun!
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(AppLanguage.m(lang, en: "Daily Worship", id: "Ibadah Harian", nl: "Aanbidding", fr: "Adoration", de: "Gebete", zh: "每日功修", ja: "日々の礼拝"))
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(skyPrimary)
+
+                            Text("\(doneCount)/5")
+                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                .foregroundStyle(skyGold)
+                                .widgetAccentable()
+                        }
+
+                        HStack(spacing: 5) {
+                            Text("\(AppLanguage.imsakWord(lang)) \(entry.imsakTime) · \(AppLanguage.maghribWord(lang)) \(entry.maghribTime)")
+                                .lineLimit(1)
+                            if entry.qadhaRemaining > 0 && !entry.isRamadan {
+                                Text("· Qadha \(entry.qadhaRemaining)")
+                                    .foregroundStyle(skyGold)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundStyle(skySecondary)
                     }
                     .shadow(color: textShadowColor, radius: 4, x: 0, y: 1.5)
 
-                    Spacer()
+                    Spacer(minLength: 8)
 
                     Button(intent: ToggleWidgetFastingIntent()) {
-                        HStack(spacing: 4.5) {
-                            if entry.fastedToday {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 9, weight: .black))
-                            } else {
-                                Image(systemName: "moon.stars")
-                                    .font(.system(size: 10, weight: .semibold))
-                            }
+                        HStack(spacing: 4) {
+                            Image(systemName: entry.fastedToday ? "checkmark" : "moon.stars")
+                                .font(.system(size: 9, weight: entry.fastedToday ? .black : .semibold))
                             Text(
                                 entry.isRamadan
                                     ? AppLanguage.m(lang, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
                                     : AppLanguage.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
                             )
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 10.5, weight: .semibold))
                         }
                         .foregroundStyle(
                             entry.fastedToday
                                 ? (isGlass ? Color.black : pearlInk)
                                 : skyPrimary
                         )
-                        .padding(.horizontal, 11)
-                        .frame(height: 25)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
                         .background(
                             entry.fastedToday
-                                ? (isGlass ? Color.primary : Color.white.opacity(0.92))
+                                ? (isGlass ? Color.primary : Color.white.opacity(0.90))
                                 : (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.15)),
                             in: Capsule(style: .continuous)
                         )
                         .overlay(
                             Capsule(style: .continuous)
-                                .strokeBorder(Color.white.opacity(entry.fastedToday ? 0.0 : 0.20), lineWidth: 0.55)
+                                .strokeBorder(Color.white.opacity(entry.fastedToday ? 0.0 : 0.22), lineWidth: 0.55)
                         )
                     }
                     .buttonStyle(.plain)
                     .invalidatableContent()
                 }
 
-                // Unified Native Frosted Segmented Prayer Log Track (Zero Clunky Dark Bordered Boxes!)
-                HStack(spacing: 4) {
+                // Generous unobstructed sky stage so the photorealistic 3D Moon / Sun shines completely clear above the bottom rail!
+                Spacer(minLength: 24)
+
+                // Low-Profile Translucent Bottom Docked 5-Prayer Log Capsules (Never occludes the Moon!)
+                HStack(spacing: 4.5) {
                     ForEach(obligatoryPrayers) { pKind in
                         let isDone = entry.completed.contains(pKind.rawValue)
                         let isNext = (pKind == entry.snapshot.nextPrayer.kind)
 
                         Button(intent: ToggleWidgetPrayerIntent(prayerID: pKind.rawValue)) {
-                            VStack(spacing: 4.5) {
-                                ZStack {
-                                    if isDone {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 9.5, weight: .black))
-                                            .foregroundStyle(isGlass ? Color.black : pearlInk)
-                                    } else {
+                            HStack(spacing: 4) {
+                                if isDone {
+                                    ZStack {
                                         Circle()
-                                            .fill(isNext ? skyGold : skyPrimary.opacity(0.32))
-                                            .frame(width: isNext ? 5.0 : 4.0, height: isNext ? 5.0 : 4.0)
+                                            .fill(isGlass ? Color.primary : Color.white.opacity(0.94))
+                                            .frame(width: 13.5, height: 13.5)
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 7.5, weight: .black))
+                                            .foregroundStyle(isGlass ? Color.black : pearlInk)
                                     }
+                                    .widgetAccentable()
+                                } else {
+                                    Circle()
+                                        .fill(isNext ? skyGold : skyPrimary.opacity(0.34))
+                                        .frame(width: isNext ? 5.0 : 3.8, height: isNext ? 5.0 : 3.8)
+                                        .widgetAccentable()
                                 }
-                                .frame(height: 11)
-                                .widgetAccentable()
 
                                 Text(pKind.shortLabel(for: lang))
                                     .font(.system(size: 10.5, weight: (isDone || isNext) ? .semibold : .medium))
-                                    .foregroundStyle(
-                                        isDone
-                                            ? (isGlass ? Color.black : pearlInk)
-                                            : (isNext ? skyPrimary : skySecondary)
-                                    )
+                                    .foregroundStyle(isDone ? skyPrimary : (isNext ? skyGold : skySecondary))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                             }
+                            .padding(.horizontal, 4)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 44)
+                            .frame(height: 29)
                             .background(
-                                Group {
-                                    if isDone {
-                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                            .fill(isGlass ? Color.primary : Color.white.opacity(0.92))
-                                    } else if isNext {
-                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                            .fill(isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.14))
-                                    }
-                                }
+                                Capsule(style: .continuous)
+                                    .fill(
+                                        isDone
+                                            ? (isGlass ? Color.primary.opacity(0.20) : Color.white.opacity(0.22))
+                                            : (isNext
+                                                ? (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.13))
+                                                : Color.clear)
+                                    )
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(
+                                        isDone
+                                            ? Color.white.opacity(isGlass ? 0.34 : 0.42)
+                                            : (isNext ? skyGold.opacity(0.45) : Color.clear),
+                                        lineWidth: 0.65
+                                    )
                             )
                         }
                         .buttonStyle(.plain)
                         .invalidatableContent()
                     }
                 }
-                .padding(3.5)
+                .padding(3)
                 .background(
-                    RoundedRectangle(cornerRadius: 14.5, style: .continuous)
-                        .fill(isGlass ? Color.primary.opacity(0.08) : Color.white.opacity(0.11))
+                    Capsule(style: .continuous)
+                        .fill(isGlass ? Color.primary.opacity(0.08) : Color.black.opacity(0.20))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14.5, style: .continuous)
+                    Capsule(style: .continuous)
                         .strokeBorder(Color.white.opacity(isGlass ? 0.14 : 0.18), lineWidth: 0.6)
                 )
-
-                HStack {
-                    Text("\(AppLanguage.imsakWord(lang)) \(entry.imsakTime)")
-                    Spacer()
-                    if entry.qadhaRemaining > 0 && !entry.isRamadan {
-                        Text("Qadha \(entry.qadhaRemaining)")
-                            .foregroundStyle(skyGold)
-                            .widgetAccentable()
-                        Spacer()
-                    }
-                    Text("\(AppLanguage.maghribWord(lang)) \(entry.maghribTime)")
-                }
-                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                .foregroundStyle(skySecondary)
-                .shadow(color: textShadowColor, radius: 3, x: 0, y: 1)
             }
             .background {
                 WidgetGiantCelestialStage(
                     date: entry.date,
                     snapshot: entry.snapshot,
                     hijriDay: entry.hijriDay,
-                    solarDiscDiameter: 46,
+                    solarDiscDiameter: 48,
                     lunarDiscDiameter: 62,
-                    anchorXFraction: 0.54,
-                    anchorYFraction: 0.19,
-                    transitDriftSpan: 12.0
+                    anchorXFraction: 0.64,
+                    anchorYFraction: 0.31,
+                    transitDriftSpan: 8.0
                 )
             }
             .widgetURL(URL(string: "alquran://prayer"))

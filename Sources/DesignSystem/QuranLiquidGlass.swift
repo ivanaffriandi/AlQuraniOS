@@ -39,6 +39,118 @@ extension Notification.Name {
     static let quranActiveTabReselected = Notification.Name("QuranActiveTabReselected")
 }
 
+enum AppMotion {
+    /// Interruptible, velocity-preserving iOS 26 / 27 Liquid Glass interactive springs.
+    static let glassPress = Animation.spring(duration: 0.26, bounce: 0.16)
+    static let glassMorph = Animation.spring(duration: 0.38, bounce: 0.12)
+    static let wheelSnap = Animation.spring(duration: 0.34, bounce: 0.08)
+    static let microSettle = Animation.spring(duration: 0.22, bounce: 0.04)
+}
+
+// MARK: - Thermal-Smart & Power-Aware Compositor Policy (100% Preserves Native Liquid Glass!)
+
+@MainActor
+final class PerformancePolicyManager: ObservableObject {
+    static let shared = PerformancePolicyManager()
+
+    @Published private(set) var thermalState: ProcessInfo.ThermalState
+    @Published private(set) var isLowPowerModeEnabled: Bool
+
+    /// Native Liquid Glass refraction stays 100% active at all times; only non-essential continuous 24fps ambient loops pause under thermal/battery pressure.
+    var allowsContinuousAmbientShaders: Bool {
+        !isLowPowerModeEnabled && thermalState != .serious && thermalState != .critical
+    }
+
+    private init() {
+        let info = ProcessInfo.processInfo
+        self.thermalState = info.thermalState
+        self.isLowPowerModeEnabled = info.isLowPowerModeEnabled
+
+        NotificationCenter.default.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshPolicyState()
+            }
+        }
+        NotificationCenter.default.addObserver(
+            forName: Notification.Name.NSProcessInfoPowerStateDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshPolicyState()
+            }
+        }
+    }
+
+    private func refreshPolicyState() {
+        let info = ProcessInfo.processInfo
+        let nextThermal = info.thermalState
+        let nextLowPower = info.isLowPowerModeEnabled
+        if thermalState != nextThermal {
+            thermalState = nextThermal
+        }
+        if isLowPowerModeEnabled != nextLowPower {
+            isLowPowerModeEnabled = nextLowPower
+        }
+    }
+}
+
+// MARK: - Zero-Allocation Static DateFormatter Cache
+
+@MainActor
+enum QuranCachedDateFormatter {
+    private static var formatCache: [String: DateFormatter] = [:]
+    private static var mediumStyleCache: [String: DateFormatter] = [:]
+
+    static let isoDayParser: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    static let isoMonthFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM"
+        return f
+    }()
+
+    static func formatter(format: String, localeID: String) -> DateFormatter {
+        let key = "\(localeID)|\(format)"
+        if let cached = formatCache[key] {
+            return cached
+        }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: localeID)
+        f.dateFormat = format
+        formatCache[key] = f
+        return f
+    }
+
+    static func string(from date: Date, format: String, localeID: String) -> String {
+        formatter(format: format, localeID: localeID).string(from: date)
+    }
+
+    static func mediumDate(from date: Date, localeID: String) -> String {
+        if let cached = mediumStyleCache[localeID] {
+            return cached.string(from: date)
+        }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: localeID)
+        f.dateStyle = .medium
+        f.timeStyle = .none
+        mediumStyleCache[localeID] = f
+        return f.string(from: date)
+    }
+}
+
 enum QuranLiquidSpring {
     /// Native iOS 26 / 27 UIKit-calibrated spring curves — fluid physical glide without synthetic wobble.
     static let viscous = Animation.snappy(duration: 0.34, extraBounce: 0.02)
@@ -142,11 +254,21 @@ enum QuranHaptics {
     private static let notifGen = UINotificationFeedbackGenerator()
 
     static func prepareSlider() {
+        lightGen.prepare()
         rigidGen.prepare()
         softGen.prepare()
         mediumGen.prepare()
         selectionGen.prepare()
         notifGen.prepare()
+    }
+
+    static func prewarmAll() {
+        guard isForegroundActive else { return }
+        lightGen.prepare()
+        softGen.prepare()
+        mediumGen.prepare()
+        rigidGen.prepare()
+        selectionGen.prepare()
     }
 
     static func themeSliderDetent() {
@@ -4473,6 +4595,367 @@ struct QuranSwipeActionRow<Content: View>: View {
             if touchGuardToken == token {
                 suppressContentTouches = false
             }
+        }
+    }
+}
+
+// MARK: - Unified Shared-Pass iOS 26 / 27 GlassEffectContainer Wrapper
+
+struct QuranGlassCluster<Content: View>: View {
+    var spacing: CGFloat = 10
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
+    }
+}
+
+// MARK: - Native iOS 26 / 27 Horizontal Cylindrical Drum Wheel Picker
+
+struct QuranHorizontalWheelOption<Value: Hashable>: Identifiable, Equatable {
+    let value: Value
+    let label: String
+    var subtitle: String? = nil
+
+    var id: Value { value }
+}
+
+struct QuranHorizontalWheelPicker<Value: Hashable>: View {
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
+
+    enum Density {
+        /// Compact numeric notches (e.g. 18pt ... 44pt, 11.0 ... 19.0) — shows 5–7 numbers around the drum.
+        case numeric
+        /// Short word/mode labels (e.g. List · Mushaf · Translation) — wide center lens, zero overlap.
+        case label
+        /// Longer font family titles (e.g. KFGQPC Uthmani · Amiri Quran · System).
+        case wideLabel
+    }
+
+    let options: [QuranHorizontalWheelOption<Value>]
+    @Binding var selection: Value
+    var density: Density = .label
+    var height: CGFloat = 36
+    var usesLiquidGlassShell: Bool = false
+    var onChanged: ((Value) -> Void)? = nil
+
+    @State private var scrollPos: CGFloat = 0
+    @State private var dragStartPos: CGFloat = 0
+    @State private var isDragging: Bool = false
+    @State private var didSeedInitial: Bool = false
+
+    private var isDark: Bool {
+        (appearance.preferredColorScheme ?? systemScheme) == .dark
+    }
+
+    private var activeIndex: Int {
+        options.firstIndex(where: { $0.value == selection }) ?? 0
+    }
+
+    private var slotAngle: CGFloat {
+        switch density {
+        case .numeric: return 0.37
+        case .label: return 0.72
+        case .wideLabel: return 0.84
+        }
+    }
+
+    private var pointsPerNotch: CGFloat {
+        switch density {
+        case .numeric: return 28
+        case .label: return 54
+        case .wideLabel: return 68
+        }
+    }
+
+    private func lensWidth(for totalWidth: CGFloat) -> CGFloat {
+        switch density {
+        case .numeric:
+            return min(58, max(46, totalWidth * 0.22))
+        case .label:
+            return min(114, max(86, totalWidth * 0.38))
+        case .wideLabel:
+            return min(154, max(118, totalWidth * 0.48))
+        }
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        GeometryReader { geo in
+            let wheelW = max(120, geo.size.width)
+            let drumRadius = wheelW * 0.47
+            let centerLensW = lensWidth(for: wheelW)
+
+            ZStack {
+                // Outer Track Shell
+                if usesLiquidGlassShell {
+                    Capsule(style: .continuous)
+                        .fill(Color.clear)
+                        .quranGlassCapsule(interactive: true)
+                } else {
+                    Capsule(style: .continuous)
+                        .fill(t.insetSurface)
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(t.hairline, lineWidth: 0.75)
+                        )
+                }
+
+                // Fixed Center iOS Selection Lens Capsule
+                Capsule(style: .continuous)
+                    .fill(isDark ? Color.white.opacity(0.14) : t.elevatedSurface)
+                    .frame(width: centerLensW, height: max(24, height - 6))
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(
+                                isDragging ? t.accent.opacity(0.45) : t.strongHairline,
+                                lineWidth: isDragging ? 1.0 : 0.85
+                            )
+                    )
+                    .shadow(color: Color.black.opacity(isDark ? 0.20 : 0.06), radius: 3, x: 0, y: 1)
+                    .scaleEffect(isDragging ? 1.025 : 1.0)
+                    .animation(AppMotion.glassPress, value: isDragging)
+                    .allowsHitTesting(false)
+
+                // 3D Cylindrical Horizontal Drum Viewport
+                ZStack {
+                    // Precision Inter-Notch Dial Tick Marks
+                    ForEach(0..<max(0, options.count - 1), id: \.self) { tickIdx in
+                        let tickTheta = (CGFloat(tickIdx) + 0.5 - scrollPos) * slotAngle
+                        if abs(tickTheta) < 1.36 {
+                            let depth = max(0, cos(tickTheta))
+                            let xOff = sin(tickTheta) * drumRadius
+                            Capsule(style: .continuous)
+                                .fill(t.secondaryInk.opacity(Double(pow(depth, 1.5)) * (isDark ? 0.34 : 0.24)))
+                                .frame(width: 1.0, height: 6.0 + 3.5 * depth)
+                                .rotation3DEffect(
+                                    .radians(Double(-tickTheta * 0.78)),
+                                    axis: (x: 0, y: 1, z: 0),
+                                    perspective: 0.34
+                                )
+                                .offset(x: xOff)
+                        }
+                    }
+
+                    // Option Labels Projected onto the Horizontal Drum
+                    ForEach(Array(options.enumerated()), id: \.element.id) { idx, item in
+                        let deltaSlots = CGFloat(idx) - scrollPos
+                        let theta = deltaSlots * slotAngle
+                        if abs(theta) < 1.42 {
+                            let depth = max(0, cos(theta))
+                            let xOff = sin(theta) * drumRadius
+                            let centerProximity = max(0, 1.0 - min(1.0, abs(deltaSlots) * 1.15))
+                            let drumScale: CGFloat = 0.74 + 0.26 * depth
+                            let drumOpacity = Double(0.22 + 0.78 * pow(depth, 1.35))
+                            let isCentered = abs(deltaSlots) < 0.45
+
+                            Text(item.label)
+                                .font(
+                                    .system(
+                                        size: density == .numeric ? 13.5 : 12.5,
+                                        weight: isCentered ? .semibold : .medium,
+                                        design: density == .numeric ? .rounded : .default
+                                    )
+                                    .monospacedDigit()
+                                )
+                                .foregroundStyle(
+                                    isCentered
+                                        ? (isDragging ? t.accent : t.primaryInk)
+                                        : t.secondaryInk.opacity(0.90)
+                                )
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.80)
+                                .frame(width: centerLensW - 12)
+                                .scaleEffect(drumScale + centerProximity * 0.02)
+                                .rotation3DEffect(
+                                    .radians(Double(-theta * 0.78)),
+                                    axis: (x: 0, y: 1, z: 0),
+                                    perspective: 0.34
+                                )
+                                .opacity(drumOpacity)
+                                .offset(x: xOff)
+                                .zIndex(Double(depth * 10.0))
+                        }
+                    }
+                }
+                .frame(width: max(80, wheelW - 10), height: height)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.0),
+                            .init(color: .black, location: 0.10),
+                            .init(color: .black, location: 0.90),
+                            .init(color: .clear, location: 1.0)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .allowsHitTesting(false)
+            }
+            .frame(width: wheelW, height: height)
+            .contentShape(Capsule(style: .continuous))
+            .overlay(
+                QuranWheelHorizontalGestureOverlay(
+                    onPanBegan: {
+                        isDragging = true
+                        dragStartPos = scrollPos
+                        QuranHaptics.prepareSlider()
+                    },
+                    onPanChanged: { dx in
+                        guard !options.isEmpty else { return }
+                        let maxIdx = CGFloat(max(0, options.count - 1))
+                        let rawPos = dragStartPos - (dx / pointsPerNotch)
+                        let rubberPos: CGFloat = {
+                            if rawPos < 0 {
+                                return -pow(-rawPos, 0.65) * 0.30
+                            } else if rawPos > maxIdx {
+                                return maxIdx + pow(rawPos - maxIdx, 0.65) * 0.30
+                            }
+                            return rawPos
+                        }()
+                        scrollPos = rubberPos
+
+                        let nearestIdx = min(options.count - 1, max(0, Int(rawPos.rounded())))
+                        let candidate = options[nearestIdx].value
+                        if candidate != selection {
+                            QuranHaptics.selection()
+                            selection = candidate
+                            onChanged?(candidate)
+                        }
+                    },
+                    onPanEnded: { dx, vx in
+                        isDragging = false
+                        guard !options.isEmpty else { return }
+                        let maxIdx = CGFloat(max(0, options.count - 1))
+                        let projectedPos = scrollPos - ((vx * 0.16) / pointsPerNotch)
+                        let targetIdx = min(options.count - 1, max(0, Int(min(maxIdx, max(0, projectedPos)).rounded())))
+                        let targetVal = options[targetIdx].value
+                        if targetVal != selection {
+                            QuranHaptics.selection()
+                            selection = targetVal
+                            onChanged?(targetVal)
+                        } else {
+                            QuranHaptics.soft()
+                        }
+                        withAnimation(AppMotion.wheelSnap) {
+                            scrollPos = CGFloat(targetIdx)
+                        }
+                    },
+                    onTapAtX: { tapX in
+                        guard !options.isEmpty else { return }
+                        let tapOffsetFromCenter = tapX - (wheelW * 0.5)
+                        if abs(tapOffsetFromCenter) <= (centerLensW * 0.42) {
+                            return
+                        }
+                        let clampedSin = min(0.98, max(-0.98, tapOffsetFromCenter / max(1, drumRadius)))
+                        let tappedTheta = asin(clampedSin)
+                        let tappedSlot = (scrollPos + tappedTheta / slotAngle).rounded()
+                        let targetIdx = min(options.count - 1, max(0, Int(tappedSlot)))
+                        let targetVal = options[targetIdx].value
+                        guard targetIdx != activeIndex else { return }
+                        QuranHaptics.selection()
+                        withAnimation(AppMotion.wheelSnap) {
+                            scrollPos = CGFloat(targetIdx)
+                            selection = targetVal
+                        }
+                        onChanged?(targetVal)
+                    }
+                )
+            )
+        }
+        .frame(height: height)
+        .onAppear {
+            scrollPos = CGFloat(activeIndex)
+            didSeedInitial = true
+        }
+        .onChange(of: selection) { _, _ in
+            guard !isDragging, didSeedInitial else { return }
+            let idx = CGFloat(activeIndex)
+            if abs(scrollPos - idx) > 0.01 {
+                withAnimation(AppMotion.wheelSnap) {
+                    scrollPos = idx
+                }
+            }
+        }
+    }
+}
+
+/// Horizontal-only UIKit Pan + Tap recognizer so vertical scrolling inside sheets/popovers never stalls on a horizontal wheel!
+private struct QuranWheelHorizontalGestureOverlay: UIViewRepresentable {
+    var onPanBegan: () -> Void
+    var onPanChanged: (CGFloat) -> Void
+    var onPanEnded: (CGFloat, CGFloat) -> Void
+    var onTapAtX: (CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        view.addGestureRecognizer(pan)
+
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        tap.require(toFail: pan)
+        view.addGestureRecognizer(tap)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.parent = self
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var parent: QuranWheelHorizontalGestureOverlay
+
+        init(parent: QuranWheelHorizontalGestureOverlay) {
+            self.parent = parent
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer,
+                  let view = pan.view else { return true }
+            let vel = pan.velocity(in: view)
+            return abs(vel.x) >= abs(vel.y) * 0.95
+        }
+
+        @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            guard let view = recognizer.view else { return }
+            let dx = recognizer.translation(in: view).x
+            let vx = recognizer.velocity(in: view).x
+            switch recognizer.state {
+            case .began:
+                parent.onPanBegan()
+                parent.onPanChanged(dx)
+            case .changed:
+                parent.onPanChanged(dx)
+            case .ended, .cancelled, .failed:
+                parent.onPanEnded(dx, vx)
+            default:
+                break
+            }
+        }
+
+        @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
+            guard let view = recognizer.view, recognizer.state == .ended else { return }
+            parent.onTapAtX(recognizer.location(in: view).x)
         }
     }
 }

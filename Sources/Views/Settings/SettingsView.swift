@@ -11,6 +11,7 @@ enum SettingsSubpage: String, Hashable, Identifiable {
     case reading
     case tajwidGuide
     case audio
+    case notifications
     case prayerAndHijri
     case prayerTone
     case reminderTone
@@ -34,13 +35,15 @@ enum SettingsSubpage: String, Hashable, Identifiable {
         case .themeAtelier:
             return L.sheetThemes(lang)
         case .reading:
-            return L.m(lang, en: "Reading", id: "Bacaan", nl: "Lezen", fr: "Lecture", de: "Lesen", zh: "阅读", ja: "読書")
+            return L.sheetDisplay(lang)
         case .tajwidGuide:
             return L.tajwidGuideTitle(lang)
         case .audio:
             return L.m(lang, en: "Audio", id: "Audio", nl: "Audio", fr: "Audio", de: "Audio", zh: "音频", ja: "音声")
+        case .notifications:
+            return L.m(lang, en: "Notifications", id: "Notifikasi", nl: "Meldingen", fr: "Notifications", de: "Mitteilungen", zh: "通知与提醒", ja: "通知")
         case .prayerAndHijri:
-            return L.m(lang, en: "Prayer", id: "Sholat", nl: "Gebed", fr: "Prière", de: "Gebet", zh: "礼拜", ja: "礼拝")
+            return L.m(lang, en: "Prayer & Hijri", id: "Sholat & Hijriah", nl: "Gebed & Hijri", fr: "Prière & Hégire", de: "Gebet & Hijri", zh: "礼拜与伊历", ja: "礼拝とヒジュラ暦")
         case .prayerTone:
             return L.m(lang, en: "Prayer Tone", id: "Nada Sholat", nl: "Gebedstoon", fr: "Son prière", de: "Gebetston", zh: "礼拜音", ja: "礼拝通知音")
         case .reminderTone:
@@ -847,6 +850,8 @@ private struct SettingsSubpageHostView: View {
                         typographyCard(lang: lang)
                     case .audio:
                         audioAndDownloadsCard(lang: lang)
+                    case .notifications:
+                        notificationsCard(lang: lang)
                     case .prayerAndHijri:
                         prayerCard(lang: lang)
                         hijriSettingsCard(lang: lang)
@@ -1364,7 +1369,7 @@ private struct SettingsSubpageHostView: View {
                     title: L.arabicSize(lang),
                     valueText: "\(Int(store.arabicFontSize))",
                     value: $store.arabicFontSize,
-                    range: 22...46,
+                    range: 18...44,
                     step: 1,
                     tokens: t
                 )
@@ -1382,7 +1387,7 @@ private struct SettingsSubpageHostView: View {
                     title: L.translationSize(lang),
                     valueText: String(format: "%.1f", store.translationFontSize),
                     value: $store.translationFontSize,
-                    range: 12...20,
+                    range: 11...19.5,
                     step: 0.5,
                     tokens: t
                 )
@@ -2255,35 +2260,29 @@ private struct SettingsSubpageHostView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+            }
+            .padding(16)
+            .quranEditorialSurface(cornerRadius: 18)
+        }
+    }
 
-                Divider().overlay(t.hairline)
-
-                QuranToggleRow(
-                    title: L.m(
-                        lang,
-                        en: "Live Activity",
-                        id: "Aktivitas Langsung",
-                        nl: "Live-activiteit",
-                        fr: "Activité en direct",
-                        de: "Live-Aktivität",
-                        zh: "实时活动",
-                        ja: "ライブアクティビティ"
-                    ),
-                    subtitle: L.m(
-                        lang,
-                        en: "Prayer countdown on Dynamic Island & Lock Screen",
-                        id: "Hitung mundur sholat di Dynamic Island & Layar Kunci",
-                        nl: "Aftellen op Dynamic Island & Toegangsscherm",
-                        fr: "Compte à rebours sur Dynamic Island & Écran verrouillé",
-                        de: "Countdown auf Dynamic Island & Sperrbildschirm",
-                        zh: "在灵动岛与锁屏显示下一礼拜倒计时",
-                        ja: "Dynamic Islandとロック画面にカウントダウン表示"
-                    ),
-                    isOn: $store.prayerLiveActivityEnabled
+    private func notificationsCard(lang: AppLanguage) -> some View {
+        let t = theme.tokens
+        return VStack(alignment: .leading, spacing: 8) {
+            sectionTitle(
+                L.m(
+                    lang,
+                    en: "Alerts & Reminders",
+                    id: "Pengingat & Nada",
+                    nl: "Meldingen & Tonen",
+                    fr: "Alertes & Sons",
+                    de: "Mitteilungen & Töne",
+                    zh: "提醒与提示音",
+                    ja: "通知とサウンド"
                 )
+            )
 
-                Divider().overlay(t.hairline)
-
+            VStack(spacing: 14) {
                 QuranToggleRow(
                     title: L.prayerAlertToggle(lang),
                     subtitle: L.prayerAlertSub(lang),
@@ -2343,7 +2342,7 @@ private struct SettingsSubpageHostView: View {
                         onPushSubpage(.prayerTone)
                     } label: {
                         HStack(spacing: 11) {
-                            Image(systemName: "bell.and.waves.left.and.right.fill")
+                            Image(systemName: "bell.and.waves.left.and.right")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(t.accent)
                                 .frame(width: 30, height: 30)
@@ -2410,7 +2409,7 @@ private struct SettingsSubpageHostView: View {
                         onPushSubpage(.reminderTone)
                     } label: {
                         HStack(spacing: 11) {
-                            Image(systemName: "bell.badge.fill")
+                            Image(systemName: "bell.badge")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(t.accent)
                                 .frame(width: 31, height: 31)
@@ -2468,6 +2467,32 @@ private struct SettingsSubpageHostView: View {
                     }
                     .buttonStyle(.plain)
                 }
+
+                Divider().overlay(t.hairline)
+
+                QuranToggleRow(
+                    title: L.m(
+                        lang,
+                        en: "Live Activity",
+                        id: "Aktivitas Langsung",
+                        nl: "Live-activiteit",
+                        fr: "Activité en direct",
+                        de: "Live-Aktivität",
+                        zh: "实时活动",
+                        ja: "ライブアクティビティ"
+                    ),
+                    subtitle: L.m(
+                        lang,
+                        en: "Prayer countdown on Dynamic Island & Lock Screen",
+                        id: "Hitung mundur sholat di Dynamic Island & Layar Kunci",
+                        nl: "Aftellen op Dynamic Island & Toegangsscherm",
+                        fr: "Compte à rebours sur Dynamic Island & Écran verrouillé",
+                        de: "Countdown auf Dynamic Island & Sperrbildschirm",
+                        zh: "在灵动岛与锁屏显示下一礼拜倒计时",
+                        ja: "Dynamic Islandとロック画面にカウントダウン表示"
+                    ),
+                    isOn: $store.prayerLiveActivityEnabled
+                )
             }
             .padding(16)
             .quranEditorialSurface(cornerRadius: 18)
@@ -4190,111 +4215,187 @@ extension SettingsSubpageHostView {
             return store.selectedReciter.shortName
         }()
 
-        // Group 1: Visual, Reading & Audio
-        VStack(spacing: 0) {
-            subpageDirectoryRow(
-                icon: "swatchpalette",
-                title: SettingsSubpage.appearance.title(for: lang),
-                value: store.effectiveTheme.title(for: lang)
-            ) {
-                onPushSubpage(.appearance)
-            }
+        let onText = L.m(lang, en: "On", id: "Aktif", nl: "Aan", fr: "Activé", de: "Ein", zh: "开启", ja: "オン")
+        let offText = L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "关闭", ja: "オフ")
+        let notifSummary: String = store.prayerNotificationsEnabled
+            ? "\(onText) · \(store.prayerAlertSound.shortTitle(for: lang))"
+            : offText
 
-            subpageRowDivider
-
-            subpageDirectoryRow(
-                icon: "textformat.size",
-                title: SettingsSubpage.reading.title(for: lang),
-                value: "\(Int(store.arabicFontSize))pt · \(store.readerDisplayMode.title(for: lang))"
-            ) {
-                onPushSubpage(.reading)
-            }
-
-            subpageRowDivider
-
-            subpageDirectoryRow(
-                icon: "waveform",
-                title: SettingsSubpage.audio.title(for: lang),
-                value: offlineReciterSummary
-            ) {
-                onPushSubpage(.audio)
-            }
-        }
-        .quranEditorialSurface(cornerRadius: 20)
-
-        // Group 2: Prayer, Widgets, iCloud & Full-Page Journal Lock
-        VStack(spacing: 0) {
-            subpageDirectoryRow(
-                icon: "bell",
-                title: SettingsSubpage.prayerAndHijri.title(for: lang),
-                value: resolvedCity.cityName
-            ) {
-                onPushSubpage(.prayerAndHijri)
-            }
-
-            subpageRowDivider
-
-            subpageDirectoryRow(
-                icon: "square.grid.2x2",
-                title: SettingsSubpage.widgetsAndGoals.title(for: lang),
-                value: L.m(
+        // Category 1: Display, Font & Audio
+        VStack(alignment: .leading, spacing: 7) {
+            sectionTitle(
+                L.m(
                     lang,
-                    en: "\(store.dailyPageGoal) p/day",
-                    id: "\(store.dailyPageGoal) hal/hr",
-                    nl: "\(store.dailyPageGoal) p/dag",
-                    fr: "\(store.dailyPageGoal) p/j",
-                    de: "\(store.dailyPageGoal) S./Tag",
-                    zh: "每日 \(store.dailyPageGoal) 页",
-                    ja: "\(store.dailyPageGoal)頁/日"
+                    en: "Display & Reading",
+                    id: "Tampilan & Bacaan",
+                    nl: "Weergave & Lezen",
+                    fr: "Affichage & Lecture",
+                    de: "Anzeige & Lesen",
+                    zh: "显示与诵读",
+                    ja: "表示と読書"
                 )
-            ) {
-                onPushSubpage(.widgetsAndGoals)
-            }
+            )
 
-            subpageRowDivider
+            VStack(spacing: 0) {
+                subpageDirectoryRow(
+                    icon: "swatchpalette",
+                    title: SettingsSubpage.appearance.title(for: lang),
+                    value: store.effectiveTheme.title(for: lang)
+                ) {
+                    onPushSubpage(.appearance)
+                }
 
-            subpageDirectoryRow(
-                icon: "icloud",
-                title: SettingsSubpage.iCloudSync.title(for: lang),
-                value: store.iCloudSyncEnabled
-                    ? L.m(lang, en: "On", id: "Aktif", nl: "Aan", fr: "Activé", de: "Ein", zh: "开启", ja: "オン")
-                    : L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Désactivé", de: "Aus", zh: "关闭", ja: "オフ")
-            ) {
-                onPushSubpage(.iCloudSync)
+                subpageRowDivider
+
+                subpageDirectoryRow(
+                    icon: "textformat.size",
+                    title: SettingsSubpage.reading.title(for: lang),
+                    value: "\(Int(store.arabicFontSize))pt · \(store.readerDisplayMode.title(for: lang))"
+                ) {
+                    onPushSubpage(.reading)
+                }
+
+                subpageRowDivider
+
+                subpageDirectoryRow(
+                    icon: "waveform",
+                    title: SettingsSubpage.audio.title(for: lang),
+                    value: offlineReciterSummary
+                ) {
+                    onPushSubpage(.audio)
+                }
             }
+            .quranEditorialSurface(cornerRadius: 20)
         }
-        .quranEditorialSurface(cornerRadius: 20)
 
-        // Group 3: Support, Report & About
-        VStack(spacing: 0) {
-            subpageDirectoryRow(
-                icon: "exclamationmark.bubble",
-                title: SettingsSubpage.reportIssue.title(for: lang),
-                value: L.m(
+        // Category 2: Notifications, Prayer Location/Hijri & Widgets
+        VStack(alignment: .leading, spacing: 7) {
+            sectionTitle(
+                L.m(
                     lang,
-                    en: "Bug & Feedback",
-                    id: "Bug & Masukan",
-                    nl: "Bug & Feedback",
-                    fr: "Bug & Retours",
-                    de: "Bug & Feedback",
-                    zh: "问题与建议",
-                    ja: "不具合・ご意見"
+                    en: "Worship & Notifications",
+                    id: "Ibadah & Notifikasi",
+                    nl: "Aanbidding & Meldingen",
+                    fr: "Prière & Notifications",
+                    de: "Gebet & Mitteilungen",
+                    zh: "礼拜与通知",
+                    ja: "礼拝と通知"
                 )
-            ) {
-                onPushSubpage(.reportIssue)
-            }
+            )
 
-            subpageRowDivider
+            VStack(spacing: 0) {
+                subpageDirectoryRow(
+                    icon: "bell.badge",
+                    title: SettingsSubpage.notifications.title(for: lang),
+                    value: notifSummary
+                ) {
+                    onPushSubpage(.notifications)
+                }
 
-            subpageDirectoryRow(
-                icon: "info.circle",
-                title: SettingsSubpage.about.title(for: lang),
-                value: QuranAppVersion.prefixed
-            ) {
-                onPushSubpage(.about)
+                subpageRowDivider
+
+                subpageDirectoryRow(
+                    icon: "location",
+                    title: SettingsSubpage.prayerAndHijri.title(for: lang),
+                    value: "\(resolvedCity.cityName) · \(store.hijriMethod.shortTitle(for: lang))"
+                ) {
+                    onPushSubpage(.prayerAndHijri)
+                }
+
+                subpageRowDivider
+
+                subpageDirectoryRow(
+                    icon: "square.grid.2x2",
+                    title: SettingsSubpage.widgetsAndGoals.title(for: lang),
+                    value: L.m(
+                        lang,
+                        en: "\(store.dailyPageGoal) p/day",
+                        id: "\(store.dailyPageGoal) hal/hr",
+                        nl: "\(store.dailyPageGoal) p/dag",
+                        fr: "\(store.dailyPageGoal) p/j",
+                        de: "\(store.dailyPageGoal) S./Tag",
+                        zh: "每日 \(store.dailyPageGoal) 页",
+                        ja: "\(store.dailyPageGoal)頁/日"
+                    )
+                ) {
+                    onPushSubpage(.widgetsAndGoals)
+                }
             }
+            .quranEditorialSurface(cornerRadius: 20)
         }
-        .quranEditorialSurface(cornerRadius: 20)
+
+        // Category 3: Cloud Sync & Local Backup
+        VStack(alignment: .leading, spacing: 7) {
+            sectionTitle(
+                L.m(
+                    lang,
+                    en: "Data & Backup",
+                    id: "Data & Cadangan",
+                    nl: "Gegevens & Back-up",
+                    fr: "Données & Sauvegarde",
+                    de: "Daten & Backup",
+                    zh: "数据与备份",
+                    ja: "データとバックアップ"
+                )
+            )
+
+            VStack(spacing: 0) {
+                subpageDirectoryRow(
+                    icon: "icloud",
+                    title: SettingsSubpage.iCloudSync.title(for: lang),
+                    value: store.iCloudSyncEnabled ? onText : offText
+                ) {
+                    onPushSubpage(.iCloudSync)
+                }
+            }
+            .quranEditorialSurface(cornerRadius: 20)
+        }
+
+        // Category 4: Support & App Info
+        VStack(alignment: .leading, spacing: 7) {
+            sectionTitle(
+                L.m(
+                    lang,
+                    en: "Support & Info",
+                    id: "Bantuan & Info",
+                    nl: "Hulp & Info",
+                    fr: "Aide & Infos",
+                    de: "Hilfe & Info",
+                    zh: "支持与关于",
+                    ja: "サポートと情報"
+                )
+            )
+
+            VStack(spacing: 0) {
+                subpageDirectoryRow(
+                    icon: "exclamationmark.bubble",
+                    title: SettingsSubpage.reportIssue.title(for: lang),
+                    value: L.m(
+                        lang,
+                        en: "Bug & Feedback",
+                        id: "Bug & Masukan",
+                        nl: "Bug & Feedback",
+                        fr: "Bug & Retours",
+                        de: "Bug & Feedback",
+                        zh: "问题与建议",
+                        ja: "不具合・ご意見"
+                    )
+                ) {
+                    onPushSubpage(.reportIssue)
+                }
+
+                subpageRowDivider
+
+                subpageDirectoryRow(
+                    icon: "info.circle",
+                    title: SettingsSubpage.about.title(for: lang),
+                    value: QuranAppVersion.prefixed
+                ) {
+                    onPushSubpage(.about)
+                }
+            }
+            .quranEditorialSurface(cornerRadius: 20)
+        }
 
         if SettingsView.showDeveloperPreviewMenu {
             VStack(spacing: 0) {

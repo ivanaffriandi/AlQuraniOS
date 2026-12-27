@@ -42,6 +42,7 @@ enum QuranGlyph: Hashable, Sendable {
     case hifzVeilActive
     case readerStudioCluster
     case profileMe
+    case microphone
 
     var systemName: String {
         switch self {
@@ -83,6 +84,7 @@ enum QuranGlyph: Hashable, Sendable {
         case .hifzVeilActive: return "rectangle.portrait.on.rectangle.portrait.fill"
         case .readerStudioCluster: return "circle.grid.2x2"
         case .profileMe: return "person"
+        case .microphone: return "mic"
         }
     }
 
@@ -134,6 +136,8 @@ struct QuranRoundedIcon: View {
             QuranHifzVeilIcon(size: size, isActive: true, strokeWidth: strokeWidth)
         case .readerStudioCluster:
             QuranReaderStudioClusterIcon(size: size, strokeWidth: strokeWidth)
+        case .microphone:
+            QuranMicrophoneOutlineIcon(size: size, strokeWidth: strokeWidth)
         default:
             let resolvedWeight: Font.Weight = {
                 if let weight { return weight }
@@ -1755,6 +1759,41 @@ struct QuranPickVerseCompactIcon: View {
             q.move(to: CGPoint(x: 7.6 * s, y: 15.2 * s))
             q.addLine(to: CGPoint(x: 16.4 * s, y: 15.2 * s))
             ctx.stroke(q, with: .foreground, style: StrokeStyle(lineWidth: lw * 0.95, lineCap: .round))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Pure 1.72pt rounded monoline outline microphone glyph (zero solid fill — matches reader & dock icon family).
+struct QuranMicrophoneOutlineIcon: View {
+    var size: CGFloat = 16
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+            let style = StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
+
+            // 1. Hollow rounded condenser capsule
+            let capsuleRect = CGRect(x: 9.1 * s, y: 3.3 * s, width: 5.8 * s, height: 9.8 * s)
+            let capsulePath = Path(roundedRect: capsuleRect, cornerRadius: 2.9 * s)
+            ctx.stroke(capsulePath, with: .foreground, style: style)
+
+            // 2. Open U-cradle & vertical stand
+            var cradle = Path()
+            cradle.addArc(
+                center: CGPoint(x: 12.0 * s, y: 10.3 * s),
+                radius: 5.8 * s,
+                startAngle: .degrees(0),
+                endAngle: .degrees(180),
+                clockwise: false
+            )
+            cradle.move(to: CGPoint(x: 12.0 * s, y: 16.1 * s))
+            cradle.addLine(to: CGPoint(x: 12.0 * s, y: 20.3 * s))
+            cradle.move(to: CGPoint(x: 9.1 * s, y: 20.3 * s))
+            cradle.addLine(to: CGPoint(x: 14.9 * s, y: 20.3 * s))
+            ctx.stroke(cradle, with: .foreground, style: style)
         }
         .frame(width: size, height: size)
     }

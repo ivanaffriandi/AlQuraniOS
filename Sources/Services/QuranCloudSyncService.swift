@@ -685,8 +685,8 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         if let theme = QuranAppTheme(rawValue: r.selectedThemeRaw) { store.selectedTheme = theme }
         if let appMode = AppearanceMode(rawValue: r.appearanceModeRaw) { store.appearanceMode = appMode }
         if let font = ArabicFontChoice(rawValue: r.arabicFontRaw) { store.arabicFontChoice = font }
-        if r.arabicFontSize >= 20 { store.arabicFontSize = r.arabicFontSize }
-        if r.translationFontSize >= 11 { store.translationFontSize = r.translationFontSize }
+        if r.arabicFontSize >= 18 { store.arabicFontSize = r.arabicFontSize }
+        if r.translationFontSize >= 10.5 { store.translationFontSize = r.translationFontSize }
         if r.arabicLineSpacing >= 4 { store.arabicLineSpacing = r.arabicLineSpacing }
         if let rMode = ReaderDisplayMode(rawValue: r.readerDisplayModeRaw) { store.readerDisplayMode = rMode }
         if let rec = QuranReciter(rawValue: r.selectedReciterRaw) { store.selectedReciter = rec }

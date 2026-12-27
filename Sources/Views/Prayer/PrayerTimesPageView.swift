@@ -926,20 +926,14 @@ struct PrayerTimesPageView: View {
         let cal = Calendar.current
         let todayStart = cal.startOfDay(for: now)
         let upcoming = upcomingSunnahDates(from: now, limit: 5)
-        let monthPrefix: String = {
-            let f = DateFormatter()
-            f.dateFormat = "yyyy-MM"
-            return f.string(from: now)
-        }()
+        let monthPrefix = QuranCachedDateFormatter.isoMonthFormatter.string(from: now)
         let monthCount = store.fastedDateKeys.filter { $0.hasPrefix(monthPrefix) }.count
         let qadhaRemaining = max(0, store.qadhaTargetDays - store.qadhaCompletedDays)
         let weekAnchor = cal.date(byAdding: .day, value: fastingWeekOffset * 7, to: todayStart) ?? todayStart
         let weekDays = currentWeekDates(around: weekAnchor)
         let weekSpanLabel: String = {
             guard let first = weekDays.first, let last = weekDays.last else { return "" }
-            let f = DateFormatter()
-            f.locale = Locale(identifier: lang.localeIdentifier)
-            f.dateFormat = "d MMM"
+            let f = QuranCachedDateFormatter.formatter(format: "d MMM", localeID: lang.localeIdentifier)
             return "\(f.string(from: first)) – \(f.string(from: last))"
         }()
 
@@ -949,12 +943,11 @@ struct PrayerTimesPageView: View {
                ramadanInfo.daysUntil >= 0,
                store.confirmedRamadanStartYear != ramadanInfo.hijriYear {
                 let isH2Window = (0...3).contains(ramadanInfo.daysUntil)
-                let dateText: String = {
-                    let f = DateFormatter()
-                    f.locale = Locale(identifier: lang.localeIdentifier)
-                    f.dateFormat = "EEE, d MMM yyyy"
-                    return f.string(from: ramadanInfo.firstDayDate)
-                }()
+                let dateText = QuranCachedDateFormatter.string(
+                    from: ramadanInfo.firstDayDate,
+                    format: "EEE, d MMM yyyy",
+                    localeID: lang.localeIdentifier
+                )
                 let badgeText: String = {
                     if ramadanInfo.daysUntil == 0 {
                         return L.m(
@@ -1304,12 +1297,10 @@ struct PrayerTimesPageView: View {
                         presetID: store.prayerCityPresetID,
                         deviceTimeZone: currentTimeZone
                     )
-                    let dayFormatter: DateFormatter = {
-                        let f = DateFormatter()
-                        f.locale = Locale(identifier: lang.localeIdentifier)
-                        f.dateFormat = "EEEE, d MMM"
-                        return f
-                    }()
+                    let dayFormatter = QuranCachedDateFormatter.formatter(
+                        format: "EEEE, d MMM",
+                        localeID: lang.localeIdentifier
+                    )
 
                     Divider().overlay(t.hairline)
 
@@ -1490,9 +1481,7 @@ struct PrayerTimesPageView: View {
     ) -> QadhaScheduleProjection {
         let cal = Calendar.current
         let startDay = cal.startOfDay(for: now)
-        let weekdayFmt = DateFormatter()
-        weekdayFmt.locale = Locale(identifier: lang.localeIdentifier)
-        weekdayFmt.dateFormat = "EEEE"
+        let weekdayFmt = QuranCachedDateFormatter.formatter(format: "EEEE", localeID: lang.localeIdentifier)
 
         var recommended: [(date: Date, label: String)] = []
         var matchedCount = 0
@@ -1559,18 +1548,8 @@ struct PrayerTimesPageView: View {
         let ramadanInfo = store.upcomingRamadanStartInfo(from: now)
         let projection = computeQadhaProjection(from: now, remaining: remaining, paceMode: qadhaPaceMode, lang: lang)
 
-        let dateFmt: DateFormatter = {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: lang.localeIdentifier)
-            f.dateFormat = "d MMM yyyy"
-            return f
-        }()
-        let shortDayFmt: DateFormatter = {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: lang.localeIdentifier)
-            f.dateFormat = "EEE, d MMM"
-            return f
-        }()
+        let dateFmt = QuranCachedDateFormatter.formatter(format: "d MMM yyyy", localeID: lang.localeIdentifier)
+        let shortDayFmt = QuranCachedDateFormatter.formatter(format: "EEE, d MMM", localeID: lang.localeIdentifier)
 
         return VStack(alignment: .leading, spacing: 14) {
             // 1. Clean Minimalist Native iOS Qadha Progress & Stepper Card
@@ -2540,10 +2519,7 @@ struct PrayerTimesPageView: View {
     }
 
     private func shortWeekdaySymbol(for date: Date, lang: AppLanguage) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: lang.localeIdentifier)
-        f.dateFormat = "EEEEE"
-        return f.string(from: date).uppercased()
+        QuranCachedDateFormatter.string(from: date, format: "EEEEE", localeID: lang.localeIdentifier).uppercased()
     }
 
     private struct UpcomingSunnahFastItem {
@@ -2561,12 +2537,8 @@ struct PrayerTimesPageView: View {
         let cal = Calendar.current
         let startDay = cal.startOfDay(for: start)
         let lang = store.language
-        let weekdayFmt = DateFormatter()
-        weekdayFmt.locale = Locale(identifier: lang.localeIdentifier)
-        weekdayFmt.dateFormat = "EEEE"
-        let monthFmt = DateFormatter()
-        monthFmt.locale = Locale(identifier: lang.localeIdentifier)
-        monthFmt.dateFormat = "MMM"
+        let weekdayFmt = QuranCachedDateFormatter.formatter(format: "EEEE", localeID: lang.localeIdentifier)
+        let monthFmt = QuranCachedDateFormatter.formatter(format: "MMM", localeID: lang.localeIdentifier)
 
         var found: [UpcomingSunnahFastItem] = []
         for offset in 1...30 {
@@ -2597,11 +2569,8 @@ struct PrayerTimesPageView: View {
     }
 
     private func recentLoggedFastDates(limit: Int) -> [(key: String, date: Date, gregorianText: String, hijriText: String)] {
-        let parser = DateFormatter()
-        parser.dateFormat = "yyyy-MM-dd"
-        let display = DateFormatter()
-        display.locale = Locale(identifier: store.language.localeIdentifier)
-        display.dateFormat = "EEEE, d MMM yyyy"
+        let parser = QuranCachedDateFormatter.isoDayParser
+        let display = QuranCachedDateFormatter.formatter(format: "EEEE, d MMM yyyy", localeID: store.language.localeIdentifier)
 
         return store.fastedDateKeys
             .sorted(by: >)

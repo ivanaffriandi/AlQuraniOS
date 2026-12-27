@@ -131,13 +131,16 @@ struct QuranTactileGrainOverlay: View {
 // MARK: - 2. Astronomical Pinpoint Twinkling Starfield ("Kelap-Kelip Bintang" — Zero Cartoon Icons!)
 
 struct QuranTwinklingStarfieldView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var perfPolicy = PerformancePolicyManager.shared
     var starCount: Int = 30
     var animated: Bool = true
     var brightnessScale: Double = 1.0
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !animated)) { timeline in
-            let t = animated ? timeline.date.timeIntervalSinceReferenceDate : 12.4
+        let shouldAnimate = animated && scenePhase == .active && perfPolicy.allowsContinuousAmbientShaders
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !shouldAnimate)) { timeline in
+            let t = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 12.4
             Canvas { ctx, size in
                 guard size.width > 8, size.height > 8 else { return }
                 for i in 0..<starCount {
@@ -287,8 +290,8 @@ struct QuranInAppCelestialSkyBackdrop: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
-            let orbX = isSquare ? w * 0.78 : w * 0.84
-            let orbY = isSquare ? h * 0.26 : h * 0.30
+            let orbX = isSquare ? w * 0.78 : w * 0.80
+            let orbY = isSquare ? h * 0.25 : h * 0.27
 
             ZStack {
                 LinearGradient(
@@ -306,11 +309,11 @@ struct QuranInAppCelestialSkyBackdrop: View {
                 }
 
                 if isDaytimeSunVisible {
-                    let sunDiameter: CGFloat = isSquare ? 56 : 66
+                    let sunDiameter: CGFloat = isSquare ? 54 : 60
                     QuranPhotorealisticSunDisc(diameter: sunDiameter)
                         .position(x: orbX, y: orbY)
                 } else {
-                    let moonDiameter: CGFloat = isSquare ? 68 : 82
+                    let moonDiameter: CGFloat = isSquare ? 66 : 72
                     QuranPhotorealisticMoonDisc(
                         illumination: lunarIllumination,
                         isWaxing: isWaxingMoon,

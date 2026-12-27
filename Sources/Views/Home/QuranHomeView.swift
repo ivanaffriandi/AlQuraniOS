@@ -1213,12 +1213,11 @@ struct QuranHomeView: View {
     private func ramadanApproachingReminderBanner(info: QuranStore.UpcomingRamadanStartInfo) -> some View {
         let t = theme.tokens
         let lang = store.language
-        let dateText: String = {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: lang.localeIdentifier)
-            f.dateFormat = "EEE, d MMM"
-            return f.string(from: info.firstDayDate)
-        }()
+        let dateText = QuranCachedDateFormatter.string(
+            from: info.firstDayDate,
+            format: "EEE, d MMM",
+            localeID: lang.localeIdentifier
+        )
         let titleText: String = {
             if info.daysUntil <= 0 {
                 return L.m(
@@ -1981,39 +1980,36 @@ struct QuranHomeView: View {
                 }
                 .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 0) {
+                    // Left-aligned Prayer Header leaves the entire upper-right sky window unobstructed for the 3D Moon / Sun!
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(snap.preset.cityName)
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(skySecondary)
 
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(nextKind.title(for: lang))
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(skyGold)
-
-                                Text(snap.formattedTime(snap.nextPrayer.time))
-                                    .font(.system(size: 26, weight: .bold).monospacedDigit())
-                                    .tracking(-0.8)
-                                    .foregroundStyle(skyPrimary)
-                            }
+                            Text("· \(snap.formattedCountdown)")
+                                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(skyGold)
                         }
-                        .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
 
-                        Spacer(minLength: 8)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(nextKind.title(for: lang))
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(skyGold)
 
-                        Text(snap.formattedCountdown)
-                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(skyGold)
-                            .padding(.horizontal, 9.5)
-                            .frame(height: 24)
-                            .background(Color.white.opacity(0.14), in: Capsule(style: .continuous))
+                            Text(snap.formattedTime(snap.nextPrayer.time))
+                                .font(.system(size: 25, weight: .bold).monospacedDigit())
+                                .tracking(-0.8)
+                                .foregroundStyle(skyPrimary)
+                        }
                     }
+                    .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
 
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 18)
 
-                    HStack(spacing: 4) {
+                    // Sleek Low-Profile Translucent 5-Prayer Log Dock (Never covers the Moon!)
+                    HStack(spacing: 4.5) {
                         ForEach(obligatory) { pKind in
                             let done = completedToday.contains(pKind.rawValue)
                             let isNext = (pKind == nextKind)
@@ -2024,37 +2020,41 @@ struct QuranHomeView: View {
                                     store.toggleWorshipPrayer(pKind.rawValue, for: now)
                                 }
                             } label: {
-                                VStack(spacing: 3.5) {
-                                    ZStack {
-                                        if done {
-                                            Image(systemName: "checkmark")
-                                                .font(.system(size: 8.5, weight: .black))
-                                                .foregroundStyle(pearlInk)
-                                        } else {
+                                HStack(spacing: 4) {
+                                    if done {
+                                        ZStack {
                                             Circle()
-                                                .fill(isNext ? skyGold : skyPrimary.opacity(0.34))
-                                                .frame(width: isNext ? 4.5 : 3.8, height: isNext ? 4.5 : 3.8)
+                                                .fill(Color.white.opacity(0.94))
+                                                .frame(width: 13.5, height: 13.5)
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 7.5, weight: .black))
+                                                .foregroundStyle(pearlInk)
                                         }
+                                    } else {
+                                        Circle()
+                                            .fill(isNext ? skyGold : skyPrimary.opacity(0.34))
+                                            .frame(width: isNext ? 5.0 : 3.8, height: isNext ? 5.0 : 3.8)
                                     }
-                                    .frame(height: 10)
 
                                     Text(pKind.shortLabel(for: lang))
                                         .font(.system(size: 10.5, weight: (done || isNext) ? .semibold : .medium))
-                                        .foregroundStyle(done ? pearlInk : (isNext ? skyPrimary : skySecondary))
+                                        .foregroundStyle(done ? skyPrimary : (isNext ? skyGold : skySecondary))
                                         .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
                                 }
+                                .padding(.horizontal, 4)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 40)
+                                .frame(height: 29)
                                 .background(
-                                    Group {
-                                        if done {
-                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .fill(Color.white.opacity(0.92))
-                                        } else if isNext {
-                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .fill(Color.white.opacity(0.14))
-                                        }
-                                    }
+                                    Capsule(style: .continuous)
+                                        .fill(done ? Color.white.opacity(0.22) : (isNext ? Color.white.opacity(0.13) : Color.clear))
+                                )
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(
+                                            done ? Color.white.opacity(0.42) : (isNext ? skyGold.opacity(0.45) : Color.clear),
+                                            lineWidth: 0.65
+                                        )
                                 )
                             }
                             .buttonStyle(.plain)
@@ -2062,11 +2062,11 @@ struct QuranHomeView: View {
                     }
                     .padding(3)
                     .background(
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .fill(Color.white.opacity(0.12))
+                        Capsule(style: .continuous)
+                            .fill(Color.black.opacity(0.20))
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        Capsule(style: .continuous)
                             .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6)
                     )
                 }

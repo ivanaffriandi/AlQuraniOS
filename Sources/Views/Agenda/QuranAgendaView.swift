@@ -92,12 +92,11 @@ struct QuranAgendaView: View {
                             VStack(alignment: .leading, spacing: 18) {
                                 if store.shouldShowRamadanStartReminder(),
                                    let ramadanInfo = store.upcomingRamadanStartInfo() {
-                                    let projectedDateLabel: String = {
-                                        let df = DateFormatter()
-                                        df.locale = Locale(identifier: lang.localeIdentifier)
-                                        df.dateFormat = "EEEE, d MMM"
-                                        return df.string(from: ramadanInfo.firstDayDate)
-                                    }()
+                                    let projectedDateLabel = QuranCachedDateFormatter.string(
+                                        from: ramadanInfo.firstDayDate,
+                                        format: "EEEE, d MMM",
+                                        localeID: lang.localeIdentifier
+                                    )
                                     Button {
                                         QuranHaptics.selection()
                                         store.openHijriCalendarPage()
@@ -547,7 +546,9 @@ struct QuranAgendaView: View {
         }()
 
         let rowCount = max(4, buildMonthCells(for: baseMonthDate).count / 7)
-        let fallbackExpandedH: CGFloat = CGFloat(rowCount * 48 + max(0, rowCount - 1) * 4 + 44)
+        let rowsH: Int = rowCount * 48
+        let gapsH: Int = max(0, rowCount - 1) * 4
+        let fallbackExpandedH: CGFloat = CGFloat(rowsH + gapsH + 44)
         let targetExpandedH = max(measuredCompactHeight + 90, isDraggingCalendarHandle ? max(measuredExpandedHeight, fallbackExpandedH) : measuredExpandedHeight)
         let span = max(80, targetExpandedH - measuredCompactHeight)
         let baseH = isMonthExpanded ? targetExpandedH : measuredCompactHeight

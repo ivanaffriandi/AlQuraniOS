@@ -782,7 +782,20 @@ enum JournalPhotoStorage {
         }
     }
 
+    private static let didRegisterMemoryObserver: Bool = {
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: nil
+        ) { _ in
+            imageCache.removeAllObjects()
+            thumbCache.removeAllObjects()
+        }
+        return true
+    }()
+
     static func loadImage(named fileName: String) -> UIImage? {
+        _ = didRegisterMemoryObserver
         let key = fileName as NSString
         if let cached = imageCache.object(forKey: key) { return cached }
         let url = directoryURL.appendingPathComponent(fileName)
@@ -793,6 +806,7 @@ enum JournalPhotoStorage {
 
     /// Ultra-fast ImageIO downsampled thumbnail (avoids decoding 1440px JPEG during Notes list scrolling!).
     static func loadThumbnail(named fileName: String, maxPixelSize: Int = 200) -> UIImage? {
+        _ = didRegisterMemoryObserver
         let cacheKey = "\(fileName)-\(maxPixelSize)" as NSString
         if let cached = thumbCache.object(forKey: cacheKey) { return cached }
         let url = directoryURL.appendingPathComponent(fileName)
