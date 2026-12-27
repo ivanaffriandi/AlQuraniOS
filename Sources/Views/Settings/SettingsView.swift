@@ -5198,16 +5198,30 @@ private struct MeManazilLunarStreakWidget: View {
     private var capsuleSkyColors: (top: Color, bottom: Color) {
         let trait = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
         let accentUI = UIColor(tokens.accent).resolvedColor(with: trait)
-        let duskTop = isDark
-            ? UIColor(red: 0.048, green: 0.075, blue: 0.140, alpha: 1.0)
-            : UIColor(red: 0.165, green: 0.245, blue: 0.388, alpha: 1.0)
-        let duskBot = isDark
-            ? UIColor(red: 0.088, green: 0.132, blue: 0.225, alpha: 1.0)
-            : UIColor(red: 0.228, green: 0.328, blue: 0.492, alpha: 1.0)
-        return (
-            MeProfileOpticalSilkSurface.mixRGB(duskTop, with: accentUI, amount: isDark ? 0.14 : 0.22),
-            MeProfileOpticalSilkSurface.mixRGB(duskBot, with: accentUI, amount: isDark ? 0.20 : 0.28)
-        )
+        let insetUI = UIColor(tokens.insetSurface).resolvedColor(with: trait)
+
+        var ah: CGFloat = 0, aSat: CGFloat = 0, av: CGFloat = 0, aa: CGFloat = 1
+        let hasAccentHSB = accentUI.getHue(&ah, saturation: &aSat, brightness: &av, alpha: &aa)
+        var ih: CGFloat = 0, iSat: CGFloat = 0, iv: CGFloat = 0, ia: CGFloat = 1
+        let hasInsetHSB = insetUI.getHue(&ih, saturation: &iSat, brightness: &iv, alpha: &ia)
+
+        if (!hasAccentHSB || aSat < 0.08) && (!hasInsetHSB || iSat < 0.08) {
+            // Pure obsidian-charcoal nocturnal sky for monochrome Ink theme
+            return isDark
+                ? (Color(red: 0.072, green: 0.074, blue: 0.084), Color(red: 0.128, green: 0.132, blue: 0.148))
+                : (Color(red: 0.145, green: 0.148, blue: 0.165), Color(red: 0.225, green: 0.230, blue: 0.255))
+        }
+
+        var hueGap = abs(ih - ah)
+        if hueGap > 0.5 { hueGap = 1.0 - hueGap }
+        let skyHue: CGFloat = (isDark && iSat >= 0.10 && hueGap > 0.18) ? ih : ah
+        let refSat: CGFloat = max(aSat, iSat)
+        let topSat = isDark ? min(0.56, max(0.24, refSat * 0.64)) : min(0.48, max(0.22, refSat * 0.54))
+        let botSat = isDark ? min(0.52, max(0.22, refSat * 0.58)) : min(0.44, max(0.20, refSat * 0.48))
+
+        let topUI = UIColor(hue: skyHue, saturation: topSat, brightness: isDark ? 0.14 : 0.25, alpha: 1.0)
+        let botUI = UIColor(hue: skyHue, saturation: botSat, brightness: isDark ? 0.23 : 0.36, alpha: 1.0)
+        return (Color(uiColor: topUI), Color(uiColor: botUI))
     }
 
     var body: some View {

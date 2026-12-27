@@ -270,6 +270,38 @@ struct QuranSpecialTazhibPalette: Sendable {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
+        case .fuchsia:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color.white, Color(red: 1.00, green: 0.92, blue: 0.97), Color(red: 0.96, green: 0.78, blue: 0.56)]
+                    : [Color(red: 0.28, green: 0.04, blue: 0.20), Color(red: 0.72, green: 0.02, blue: 0.48)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .crimson:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color.white, Color(red: 1.00, green: 0.93, blue: 0.94), Color(red: 0.95, green: 0.79, blue: 0.52)]
+                    : [Color(red: 0.30, green: 0.05, blue: 0.11), Color(red: 0.68, green: 0.07, blue: 0.21)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .cobalt:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color.white, Color(red: 0.90, green: 0.95, blue: 1.00), Color(red: 0.94, green: 0.82, blue: 0.56)]
+                    : [Color(red: 0.05, green: 0.12, blue: 0.36), Color(red: 0.08, green: 0.26, blue: 0.74)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .violet:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color.white, Color(red: 0.95, green: 0.92, blue: 1.00), Color(red: 0.95, green: 0.80, blue: 0.58)]
+                    : [Color(red: 0.16, green: 0.06, blue: 0.36), Color(red: 0.42, green: 0.12, blue: 0.76)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
         default:
             return LinearGradient(
                 colors: isDark

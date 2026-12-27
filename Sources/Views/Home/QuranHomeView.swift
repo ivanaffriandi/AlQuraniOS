@@ -2665,71 +2665,114 @@ struct HomeWidgetAtmosphericBackdrop: View {
     let tokens: QuranThemeTokens
     let isDark: Bool
 
+    private static func mix(_ base: Color, with tint: Color, amount: CGFloat, isDark: Bool) -> Color {
+        let trait = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+        let bUI = UIColor(base).resolvedColor(with: trait)
+        let tUI = UIColor(tint).resolvedColor(with: trait)
+        var br: CGFloat = 0, bg: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 1
+        var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 1
+        if !bUI.getRed(&br, green: &bg, blue: &bb, alpha: &ba) {
+            var bw: CGFloat = 0
+            bUI.getWhite(&bw, alpha: &ba)
+            br = bw; bg = bw; bb = bw
+        }
+        if !tUI.getRed(&tr, green: &tg, blue: &tb, alpha: &ta) {
+            var tw: CGFloat = 0
+            tUI.getWhite(&tw, alpha: &ta)
+            tr = tw; tg = tw; tb = tw
+        }
+        let k = min(1.0, max(0.0, amount))
+        return Color(
+            red: Double(br + (tr - br) * k),
+            green: Double(bg + (tg - bg) * k),
+            blue: Double(bb + (tb - bb) * k)
+        )
+    }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         let hour = Calendar.current.component(.hour, from: Date())
         let isNight = hour >= 19 || hour < 5
         let isDawn = (5...10).contains(hour)
 
+        let surface = tokens.elevatedSurface
+        let inset = tokens.insetSurface
+        let canvas = tokens.canvas
+        let accent = tokens.accent
+        let gold = tokens.softGold
+
         ZStack {
             switch kind {
             case .dailyVerse:
                 LinearGradient(
-                    colors: isDark
-                        ? [Color(red: 0.088, green: 0.100, blue: 0.125), Color(red: 0.062, green: 0.070, blue: 0.088)]
-                        : [Color(red: 0.985, green: 0.972, blue: 0.945), Color(red: 0.955, green: 0.935, blue: 0.896)],
+                    colors: [
+                        Self.mix(surface, with: gold, amount: isDark ? 0.055 : 0.045, isDark: isDark),
+                        Self.mix(surface, with: inset, amount: isDark ? 0.42 : 0.36, isDark: isDark)
+                    ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 RadialGradient(
                     colors: [
-                        tokens.accent.opacity(isDark ? 0.14 : 0.09),
+                        accent.opacity(isDark ? 0.16 : 0.10),
+                        gold.opacity(isDark ? 0.06 : 0.04),
                         .clear
                     ],
                     center: .topTrailing,
                     startRadius: 8,
-                    endRadius: 155
+                    endRadius: 160
                 )
 
             case .adhkar:
                 if isDawn {
                     LinearGradient(
-                        colors: isDark
-                            ? [Color(red: 0.10, green: 0.15, blue: 0.25), Color(red: 0.20, green: 0.18, blue: 0.24)]
-                            : [Color(red: 0.99, green: 0.95, blue: 0.90), Color(red: 0.96, green: 0.90, blue: 0.86)],
+                        colors: [
+                            Self.mix(surface, with: gold, amount: isDark ? 0.10 : 0.085, isDark: isDark),
+                            Self.mix(surface, with: accent, amount: isDark ? 0.08 : 0.06, isDark: isDark)
+                        ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                     RadialGradient(
-                        colors: [Color(red: 1.0, green: 0.80, blue: 0.52).opacity(isDark ? 0.24 : 0.36), .clear],
-                        center: UnitPoint(x: 0.85, y: 0.15),
+                        colors: [
+                            gold.opacity(isDark ? 0.22 : 0.20),
+                            accent.opacity(isDark ? 0.08 : 0.05),
+                            .clear
+                        ],
+                        center: UnitPoint(x: 0.85, y: 0.16),
                         startRadius: 4,
-                        endRadius: 135
+                        endRadius: 138
                     )
                 } else if isNight {
                     LinearGradient(
-                        colors: isDark
-                            ? [Color(red: 0.045, green: 0.072, blue: 0.155), Color(red: 0.085, green: 0.118, blue: 0.220)]
-                            : [Color(red: 0.90, green: 0.93, blue: 0.98), Color(red: 0.84, green: 0.88, blue: 0.95)],
+                        colors: [
+                            Self.mix(surface, with: canvas, amount: isDark ? 0.32 : 0.22, isDark: isDark),
+                            Self.mix(surface, with: accent, amount: isDark ? 0.13 : 0.09, isDark: isDark)
+                        ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                     RadialGradient(
-                        colors: [Color(red: 0.72, green: 0.84, blue: 1.0).opacity(isDark ? 0.20 : 0.32), .clear],
+                        colors: [
+                            accent.opacity(isDark ? 0.20 : 0.14),
+                            gold.opacity(isDark ? 0.07 : 0.05),
+                            .clear
+                        ],
                         center: UnitPoint(x: 0.84, y: 0.18),
                         startRadius: 4,
-                        endRadius: 130
+                        endRadius: 132
                     )
                 } else {
                     LinearGradient(
-                        colors: isDark
-                            ? [Color(red: 0.085, green: 0.132, blue: 0.195), Color(red: 0.068, green: 0.098, blue: 0.148)]
-                            : [Color(red: 0.93, green: 0.96, blue: 0.99), Color(red: 0.97, green: 0.95, blue: 0.92)],
+                        colors: [
+                            Self.mix(surface, with: accent, amount: isDark ? 0.095 : 0.065, isDark: isDark),
+                            Self.mix(surface, with: inset, amount: isDark ? 0.38 : 0.30, isDark: isDark)
+                        ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                     RadialGradient(
-                        colors: [tokens.accent.opacity(isDark ? 0.18 : 0.12), .clear],
+                        colors: [accent.opacity(isDark ? 0.18 : 0.11), .clear],
                         center: UnitPoint(x: 0.82, y: 0.16),
                         startRadius: 6,
                         endRadius: 135
@@ -2738,34 +2781,37 @@ struct HomeWidgetAtmosphericBackdrop: View {
 
             case .fasting:
                 LinearGradient(
-                    colors: isDark
-                        ? [Color(red: 0.042, green: 0.068, blue: 0.158), Color(red: 0.115, green: 0.140, blue: 0.270), Color(red: 0.220, green: 0.155, blue: 0.215)]
-                        : [Color(red: 0.92, green: 0.94, blue: 0.98), Color(red: 0.97, green: 0.94, blue: 0.92), Color(red: 0.98, green: 0.92, blue: 0.84)],
+                    colors: [
+                        Self.mix(surface, with: accent, amount: isDark ? 0.12 : 0.075, isDark: isDark),
+                        Self.mix(surface, with: inset, amount: isDark ? 0.34 : 0.26, isDark: isDark),
+                        Self.mix(surface, with: gold, amount: isDark ? 0.11 : 0.085, isDark: isDark)
+                    ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
                 RadialGradient(
                     colors: [
-                        Color(red: 1.0, green: 0.94, blue: 0.78).opacity(isDark ? 0.24 : 0.34),
-                        Color(red: 0.76, green: 0.85, blue: 1.0).opacity(isDark ? 0.08 : 0.0),
+                        gold.opacity(isDark ? 0.22 : 0.18),
+                        accent.opacity(isDark ? 0.09 : 0.05),
                         .clear
                     ],
                     center: UnitPoint(x: 0.84, y: 0.22),
                     startRadius: 4,
-                    endRadius: 96
+                    endRadius: 104
                 )
 
             case .qibla:
                 LinearGradient(
-                    colors: isDark
-                        ? [Color(red: 0.055, green: 0.112, blue: 0.138), Color(red: 0.040, green: 0.075, blue: 0.098)]
-                        : [Color(red: 0.91, green: 0.95, blue: 0.96), Color(red: 0.95, green: 0.97, blue: 0.98)],
+                    colors: [
+                        Self.mix(surface, with: accent, amount: isDark ? 0.09 : 0.06, isDark: isDark),
+                        Self.mix(surface, with: inset, amount: isDark ? 0.44 : 0.34, isDark: isDark)
+                    ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 Canvas { ctx, sz in
                     let center = CGPoint(x: sz.width * 0.82, y: sz.height * 0.78)
-                    let lineColor = (isDark ? Color.white : tokens.accent).opacity(isDark ? 0.06 : 0.08)
+                    let lineColor = accent.opacity(isDark ? 0.12 : 0.10)
                     for r in [sz.width * 0.28, sz.width * 0.48, sz.width * 0.68] {
                         let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
                         ctx.stroke(Path(ellipseIn: rect), with: .color(lineColor), lineWidth: 0.8)
@@ -2774,24 +2820,39 @@ struct HomeWidgetAtmosphericBackdrop: View {
 
             case .khatam:
                 LinearGradient(
-                    colors: isDark
-                        ? [Color(red: 0.068, green: 0.098, blue: 0.132), Color(red: 0.048, green: 0.068, blue: 0.094)]
-                        : [Color(red: 0.94, green: 0.97, blue: 0.95), Color(red: 0.97, green: 0.98, blue: 0.96)],
+                    colors: [
+                        Self.mix(surface, with: accent, amount: isDark ? 0.08 : 0.055, isDark: isDark),
+                        Self.mix(surface, with: inset, amount: isDark ? 0.38 : 0.28, isDark: isDark)
+                    ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
                 RadialGradient(
-                    colors: [tokens.accent.opacity(isDark ? 0.16 : 0.11), .clear],
-                    center: UnitPoint(x: 0.88, y: 0.12),
+                    colors: [
+                        accent.opacity(isDark ? 0.17 : 0.11),
+                        gold.opacity(isDark ? 0.06 : 0.04),
+                        .clear
+                    ],
+                    center: UnitPoint(x: 0.88, y: 0.14),
                     startRadius: 6,
-                    endRadius: 135
+                    endRadius: 138
                 )
             }
+
+            // Subtle top optical specular edge so every widget matches native iOS surface elevation
+            LinearGradient(
+                colors: [
+                    Color.white.opacity(isDark ? 0.045 : 0.42),
+                    .clear
+                ],
+                startPoint: .top,
+                endPoint: UnitPoint(x: 0.5, y: 0.38)
+            )
         }
         .clipShape(shape)
         .overlay(
             shape.strokeBorder(
-                isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.065),
+                tokens.hairline.opacity(isDark ? 0.95 : 0.90),
                 lineWidth: 0.75
             )
         )

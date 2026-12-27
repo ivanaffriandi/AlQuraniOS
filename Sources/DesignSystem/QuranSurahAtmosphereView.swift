@@ -264,14 +264,43 @@ private enum SurahColorHarmonics {
             )
         }
 
-        func shiftedHSB(hueDelta: Double, satScale: Double, brightDelta: Double) -> RGBA {
+        var hsb: (h: Double, s: Double, v: Double) {
             let ui = UIColor(red: CGFloat(min(1, max(0, r))), green: CGFloat(min(1, max(0, g))), blue: CGFloat(min(1, max(0, b))), alpha: 1.0)
             var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
-            guard ui.getHue(&h, saturation: &s, brightness: &v, alpha: &a) else { return self }
-            var nextH = Double(h) + hueDelta
+            guard ui.getHue(&h, saturation: &s, brightness: &v, alpha: &a) else {
+                return (0, 0, max(r, max(g, b)))
+            }
+            return (Double(h), Double(s), Double(v))
+        }
+
+        /// Shortest-arc HSB tonal grading toward a target theme hue so every Surah keeps its 3D atmospheric luminance & golden-ratio nuance while harmonizing 100% with ANY active app theme (zero clashing green/brown hills on pink/violet/cobalt/monochrome themes!).
+        func gradedToThemeHue(
+            targetHue: Double,
+            huePull: Double,
+            satScale: Double,
+            minSat: Double,
+            maxSat: Double,
+            brightDelta: Double
+        ) -> RGBA {
+            let cur = hsb
+            if maxSat <= 0.04 {
+                let nextS = min(maxSat, cur.s * satScale)
+                let nextV = min(0.99, max(0.05, cur.v + brightDelta))
+                let out = UIColor(hue: CGFloat(targetHue - floor(targetHue)), saturation: CGFloat(max(0, nextS)), brightness: CGFloat(nextV), alpha: 1.0)
+                var nr: CGFloat = 0, ng: CGFloat = 0, nb: CGFloat = 0, na: CGFloat = 0
+                out.getRed(&nr, green: &ng, blue: &nb, alpha: &na)
+                return RGBA(r: Double(nr), g: Double(ng), b: Double(nb), a: 1.0)
+            }
+            let wrappedTarget = targetHue - floor(targetHue)
+            var delta = wrappedTarget - cur.h
+            if delta > 0.5 { delta -= 1.0 }
+            if delta < -0.5 { delta += 1.0 }
+            var nextH = cur.h + delta * min(1.0, max(0.0, huePull))
             nextH = nextH - floor(nextH)
-            let nextS = min(0.96, max(0.03, Double(s) * satScale))
-            let nextV = min(0.99, max(0.04, Double(v) + brightDelta))
+
+            let scaledS = cur.s < 0.04 ? (minSat * 0.65) : (cur.s * satScale)
+            let nextS = min(maxSat, max(minSat, scaledS))
+            let nextV = min(0.99, max(0.05, cur.v + brightDelta))
             let out = UIColor(hue: CGFloat(nextH), saturation: CGFloat(nextS), brightness: CGFloat(nextV), alpha: 1.0)
             var nr: CGFloat = 0, ng: CGFloat = 0, nb: CGFloat = 0, na: CGFloat = 0
             out.getRed(&nr, green: &ng, blue: &nb, alpha: &na)
@@ -290,56 +319,84 @@ private enum SurahColorHarmonics {
         tokens: QuranThemeTokens
     ) -> SurahHorizonPalette {
         let n = Double(max(1, min(114, surahNumber)))
-        // Low-discrepancy golden-ratio sequence keeps all 114 Surahs distinct while anchoring deeply to the active theme & Light/Dark mode!
+        // Low-discrepancy golden-ratio sequence keeps all 114 Surahs organically distinct while staying inside the active theme's harmonious analogous family!
         let phi1 = fmod(n * 0.6180339887, 1.0)
         let phi2 = fmod(n * 0.3819660113 + 0.17, 1.0)
         let phi3 = fmod(n * 0.7548776662 + 0.31, 1.0)
 
-        let hueDelta = (phi1 - 0.5) * 0.14         // Subtle ±50° organic shift so colors stay deeply loyal to the active theme
-        let glowHueDelta = (phi2 - 0.5) * 0.11
-        let brightDelta = (phi2 - 0.5) * (isDark ? 0.038 : 0.045)
+        let surahHueOffset = (phi1 - 0.5) * 0.072   // ±13° analogous nuance around the active theme hue
+        let glowHueOffset = (phi2 - 0.5) * 0.055
+        let brightDelta = (phi2 - 0.5) * (isDark ? 0.036 : 0.042)
 
         let canvasRGB = RGBA.from(tokens.canvas, isDark: isDark)
         let surfaceRGB = RGBA.from(tokens.elevatedSurface, isDark: isDark)
+        let insetRGB = RGBA.from(tokens.insetSurface, isDark: isDark)
         let accentRGB = RGBA.from(tokens.accent, isDark: isDark)
         let goldRGB = RGBA.from(tokens.softGold, isDark: isDark)
 
-        // Detect low-chroma editorial themes (e.g. Ink / Ivory) so saturation automatically calms down to match the theme's character!
-        let accentMax = max(accentRGB.r, max(accentRGB.g, accentRGB.b))
-        let accentMin = min(accentRGB.r, min(accentRGB.g, accentRGB.b))
-        let accentChroma = accentMax - accentMin
-        let themeSatFactor = (accentChroma < 0.14) ? 0.42 : (0.82 + min(0.28, accentChroma * 0.45))
-        let satScale = (0.88 + phi3 * 0.20) * themeSatFactor
+        let accentChroma = max(accentRGB.r, max(accentRGB.g, accentRGB.b)) - min(accentRGB.r, min(accentRGB.g, accentRGB.b))
+        let insetChroma = max(insetRGB.r, max(insetRGB.g, insetRGB.b)) - min(insetRGB.r, min(insetRGB.g, insetRGB.b))
+        let isMonochromeTheme = accentChroma < 0.08 && insetChroma < 0.08
+
+        let accentHSB = accentRGB.hsb
+        let insetHSB = insetRGB.hsb
+        let goldHSB = goldRGB.hsb
+
+        // For dual-hue nocturnal editions (e.g. Ramadan Dark midnight-navy surface + gold accent), anchor the sky & mountains in the midnight surface hue while illuminating the horizon in gold!
+        var hueGap = abs(insetHSB.h - accentHSB.h)
+        if hueGap > 0.5 { hueGap = 1.0 - hueGap }
+        let dominantThemeHue: Double = (isDark && insetChroma >= 0.09 && hueGap > 0.18)
+            ? insetHSB.h
+            : accentHSB.h
+
+        let targetHue = dominantThemeHue + surahHueOffset
+        // Blend horizon glow hue softly between theme gold & theme accent for warm natural atmospheric scattering
+        var glowDelta = goldHSB.h - dominantThemeHue
+        if glowDelta > 0.5 { glowDelta -= 1.0 }
+        if glowDelta < -0.5 { glowDelta += 1.0 }
+        let targetGlowHue = dominantThemeHue + glowDelta * 0.58 + glowHueOffset
+
+        let baseSatFactor: Double = isMonochromeTheme
+            ? 0.08
+            : (0.76 + min(0.24, max(accentChroma, insetChroma) * 0.34))
+        let satScale = (0.90 + phi3 * 0.16) * baseSatFactor
+
+        let skyMinSat = isMonochromeTheme ? 0.0 : (isDark ? 0.14 : 0.06)
+        let skyMaxSat = isMonochromeTheme ? 0.025 : (isDark ? 0.44 : 0.26)
+        let ridgeMinSat = isMonochromeTheme ? 0.0 : (isDark ? 0.18 : 0.15)
+        let ridgeMaxSat = isMonochromeTheme ? 0.032 : (isDark ? 0.52 : 0.48)
+        let glowMinSat = isMonochromeTheme ? 0.02 : (isDark ? 0.18 : 0.14)
+        let glowMaxSat = isMonochromeTheme ? 0.12 : (isDark ? 0.48 : 0.42)
 
         let zenith = RGBA.from(p.skyZenith, isDark: isDark)
-            .shiftedHSB(hueDelta: hueDelta, satScale: satScale, brightDelta: brightDelta)
-            .mixed(with: canvasRGB, amount: isDark ? 0.38 : 0.36)
-            .mixed(with: accentRGB, amount: isDark ? 0.16 : 0.11)
+            .gradedToThemeHue(targetHue: targetHue, huePull: 0.86, satScale: satScale * 0.88, minSat: skyMinSat, maxSat: skyMaxSat, brightDelta: brightDelta)
+            .mixed(with: canvasRGB, amount: isDark ? 0.36 : 0.34)
+            .mixed(with: accentRGB, amount: isMonochromeTheme ? 0.02 : (isDark ? 0.12 : 0.08))
 
         let mid = RGBA.from(p.skyMid, isDark: isDark)
-            .shiftedHSB(hueDelta: hueDelta * 0.85, satScale: satScale, brightDelta: brightDelta * 0.8)
-            .mixed(with: surfaceRGB, amount: isDark ? 0.34 : 0.32)
-            .mixed(with: accentRGB, amount: isDark ? 0.14 : 0.10)
+            .gradedToThemeHue(targetHue: targetHue, huePull: 0.84, satScale: satScale * 0.86, minSat: skyMinSat, maxSat: skyMaxSat, brightDelta: brightDelta * 0.8)
+            .mixed(with: surfaceRGB, amount: isDark ? 0.32 : 0.30)
+            .mixed(with: accentRGB, amount: isMonochromeTheme ? 0.02 : (isDark ? 0.10 : 0.07))
 
         let glow = RGBA.from(p.horizonGlow, isDark: isDark)
-            .shiftedHSB(hueDelta: glowHueDelta, satScale: min(1.14, satScale * 1.04), brightDelta: 0)
-            .mixed(with: goldRGB, amount: isDark ? 0.28 : 0.24)
-            .mixed(with: accentRGB, amount: isDark ? 0.14 : 0.12)
+            .gradedToThemeHue(targetHue: targetGlowHue, huePull: 0.82, satScale: satScale * 0.92, minSat: glowMinSat, maxSat: glowMaxSat, brightDelta: 0)
+            .mixed(with: goldRGB, amount: isMonochromeTheme ? 0.10 : (isDark ? 0.24 : 0.20))
+            .mixed(with: surfaceRGB, amount: isDark ? 0.10 : 0.14)
 
         let far = RGBA.from(p.farRidge, isDark: isDark)
-            .shiftedHSB(hueDelta: hueDelta * 0.90, satScale: satScale, brightDelta: brightDelta * 0.6)
-            .mixed(with: accentRGB, amount: isDark ? 0.24 : 0.20)
+            .gradedToThemeHue(targetHue: targetHue, huePull: 0.88, satScale: satScale, minSat: ridgeMinSat, maxSat: ridgeMaxSat, brightDelta: brightDelta * 0.6)
+            .mixed(with: accentRGB, amount: isMonochromeTheme ? 0.04 : (isDark ? 0.18 : 0.15))
             .mixed(with: surfaceRGB, amount: isDark ? 0.16 : 0.14)
 
         let near = RGBA.from(p.nearRidge, isDark: isDark)
-            .shiftedHSB(hueDelta: hueDelta * 0.85, satScale: satScale, brightDelta: brightDelta * 0.5)
-            .mixed(with: accentRGB, amount: isDark ? 0.22 : 0.18)
-            .mixed(with: canvasRGB, amount: isDark ? 0.20 : 0.12)
+            .gradedToThemeHue(targetHue: targetHue, huePull: 0.90, satScale: satScale * 1.04, minSat: ridgeMinSat, maxSat: ridgeMaxSat, brightDelta: brightDelta * 0.5)
+            .mixed(with: accentRGB, amount: isMonochromeTheme ? 0.05 : (isDark ? 0.20 : 0.16))
+            .mixed(with: canvasRGB, amount: isDark ? 0.22 : 0.10)
 
         let water = RGBA.from(p.waterOrMist, isDark: isDark)
-            .shiftedHSB(hueDelta: (hueDelta + glowHueDelta) * 0.5, satScale: satScale, brightDelta: brightDelta * 0.5)
-            .mixed(with: accentRGB, amount: isDark ? 0.22 : 0.16)
-            .mixed(with: surfaceRGB, amount: isDark ? 0.16 : 0.16)
+            .gradedToThemeHue(targetHue: (targetHue + targetGlowHue) * 0.5, huePull: 0.85, satScale: satScale * 0.90, minSat: skyMinSat, maxSat: ridgeMaxSat * 0.85, brightDelta: brightDelta * 0.5)
+            .mixed(with: accentRGB, amount: isMonochromeTheme ? 0.03 : (isDark ? 0.16 : 0.12))
+            .mixed(with: surfaceRGB, amount: 0.18)
 
         return SurahHorizonPalette(
             skyZenith: zenith.color,
@@ -2208,76 +2265,36 @@ struct QuranThemeHorizonPreview: View {
                        Color(red: 0.77, green: 0.86, blue: 0.79), Color(red: 0.92, green: 0.85, blue: 0.69), Color(red: 0.81, green: 0.86, blue: 0.78))
             case .fuchsia:
                 return isDark
-                    ? (Color(red: 0.24, green: 0.01, blue: 0.16), Color(red: 0.56, green: 0.02, blue: 0.38),
-                       Color(red: 0.38, green: 0.02, blue: 0.26), Color(red: 0.78, green: 0.02, blue: 0.52), Color(red: 0.957, green: 0.05, blue: 0.631),
-                       Color(red: 0.22, green: 0.01, blue: 0.15), Color(red: 0.64, green: 0.02, blue: 0.44), Color(red: 0.32, green: 0.02, blue: 0.22))
-                    : (Color(red: 0.99, green: 0.62, blue: 0.86), Color(red: 0.97, green: 0.42, blue: 0.78),
-                       Color(red: 0.98, green: 0.54, blue: 0.83), Color(red: 1.00, green: 0.76, blue: 0.92), Color(red: 0.957, green: 0.22, blue: 0.68),
-                       Color(red: 0.957, green: 0.12, blue: 0.65), Color(red: 0.96, green: 0.32, blue: 0.73), Color(red: 0.94, green: 0.20, blue: 0.66))
-            case .cerise:
-                return isDark
-                    ? (Color(red: 0.25, green: 0.01, blue: 0.10), Color(red: 0.58, green: 0.02, blue: 0.24),
-                       Color(red: 0.40, green: 0.02, blue: 0.17), Color(red: 0.80, green: 0.04, blue: 0.33), Color(red: 0.96, green: 0.08, blue: 0.40),
-                       Color(red: 0.22, green: 0.01, blue: 0.09), Color(red: 0.66, green: 0.03, blue: 0.28), Color(red: 0.34, green: 0.02, blue: 0.14))
-                    : (Color(red: 1.00, green: 0.64, blue: 0.78), Color(red: 0.99, green: 0.44, blue: 0.65),
-                       Color(red: 0.99, green: 0.56, blue: 0.72), Color(red: 1.00, green: 0.78, blue: 0.87), Color(red: 1.00, green: 0.24, blue: 0.50),
-                       Color(red: 0.98, green: 0.16, blue: 0.46), Color(red: 0.99, green: 0.34, blue: 0.58), Color(red: 0.96, green: 0.22, blue: 0.49))
+                    ? (Color(red: 0.11, green: 0.03, blue: 0.09), Color(red: 0.34, green: 0.06, blue: 0.25),
+                       Color(red: 0.22, green: 0.05, blue: 0.17), Color(red: 0.54, green: 0.08, blue: 0.38), Color(red: 0.46, green: 0.13, blue: 0.32),
+                       Color(red: 0.10, green: 0.03, blue: 0.08), Color(red: 0.40, green: 0.08, blue: 0.29), Color(red: 0.18, green: 0.04, blue: 0.14))
+                    : (Color(red: 0.99, green: 0.91, blue: 0.96), Color(red: 0.98, green: 0.85, blue: 0.92),
+                       Color(red: 0.97, green: 0.80, blue: 0.90), Color(red: 1.00, green: 0.94, blue: 0.98), Color(red: 0.97, green: 0.76, blue: 0.86),
+                       Color(red: 0.93, green: 0.48, blue: 0.77), Color(red: 0.95, green: 0.62, blue: 0.80), Color(red: 0.91, green: 0.52, blue: 0.76))
             case .crimson:
                 return isDark
-                    ? (Color(red: 0.24, green: 0.02, blue: 0.06), Color(red: 0.54, green: 0.03, blue: 0.13),
-                       Color(red: 0.38, green: 0.02, blue: 0.09), Color(red: 0.76, green: 0.04, blue: 0.18), Color(red: 0.90, green: 0.08, blue: 0.22),
-                       Color(red: 0.22, green: 0.02, blue: 0.05), Color(red: 0.62, green: 0.03, blue: 0.15), Color(red: 0.32, green: 0.02, blue: 0.08))
-                    : (Color(red: 1.00, green: 0.66, blue: 0.72), Color(red: 0.97, green: 0.44, blue: 0.53),
-                       Color(red: 0.98, green: 0.56, blue: 0.64), Color(red: 1.00, green: 0.80, blue: 0.84), Color(red: 0.94, green: 0.22, blue: 0.34),
-                       Color(red: 0.90, green: 0.14, blue: 0.27), Color(red: 0.95, green: 0.32, blue: 0.42), Color(red: 0.88, green: 0.18, blue: 0.30))
-            case .tangerine:
-                return isDark
-                    ? (Color(red: 0.25, green: 0.07, blue: 0.01), Color(red: 0.58, green: 0.18, blue: 0.02),
-                       Color(red: 0.40, green: 0.12, blue: 0.01), Color(red: 0.82, green: 0.26, blue: 0.02), Color(red: 0.96, green: 0.34, blue: 0.04),
-                       Color(red: 0.22, green: 0.06, blue: 0.01), Color(red: 0.68, green: 0.22, blue: 0.02), Color(red: 0.34, green: 0.10, blue: 0.01))
-                    : (Color(red: 1.00, green: 0.72, blue: 0.56), Color(red: 1.00, green: 0.54, blue: 0.30),
-                       Color(red: 1.00, green: 0.64, blue: 0.44), Color(red: 1.00, green: 0.84, blue: 0.74), Color(red: 1.00, green: 0.38, blue: 0.08),
-                       Color(red: 0.98, green: 0.32, blue: 0.04), Color(red: 1.00, green: 0.46, blue: 0.18), Color(red: 0.96, green: 0.35, blue: 0.06))
-            case .citrine:
-                return isDark
-                    ? (Color(red: 0.22, green: 0.14, blue: 0.01), Color(red: 0.52, green: 0.34, blue: 0.02),
-                       Color(red: 0.36, green: 0.24, blue: 0.01), Color(red: 0.74, green: 0.50, blue: 0.02), Color(red: 0.90, green: 0.64, blue: 0.04),
-                       Color(red: 0.20, green: 0.12, blue: 0.01), Color(red: 0.60, green: 0.40, blue: 0.02), Color(red: 0.30, green: 0.19, blue: 0.01))
-                    : (Color(red: 1.00, green: 0.86, blue: 0.44), Color(red: 0.99, green: 0.76, blue: 0.22),
-                       Color(red: 1.00, green: 0.82, blue: 0.34), Color(red: 1.00, green: 0.92, blue: 0.68), Color(red: 0.98, green: 0.68, blue: 0.04),
-                       Color(red: 0.96, green: 0.62, blue: 0.02), Color(red: 0.99, green: 0.72, blue: 0.14), Color(red: 0.94, green: 0.64, blue: 0.04))
-            case .emerald:
-                return isDark
-                    ? (Color(red: 0.01, green: 0.20, blue: 0.10), Color(red: 0.02, green: 0.46, blue: 0.24),
-                       Color(red: 0.02, green: 0.32, blue: 0.17), Color(red: 0.04, green: 0.64, blue: 0.34), Color(red: 0.06, green: 0.78, blue: 0.42),
-                       Color(red: 0.01, green: 0.18, blue: 0.09), Color(red: 0.03, green: 0.54, blue: 0.28), Color(red: 0.02, green: 0.26, blue: 0.14))
-                    : (Color(red: 0.54, green: 0.93, blue: 0.73), Color(red: 0.32, green: 0.86, blue: 0.58),
-                       Color(red: 0.44, green: 0.90, blue: 0.66), Color(red: 0.74, green: 0.97, blue: 0.85), Color(red: 0.10, green: 0.78, blue: 0.44),
-                       Color(red: 0.06, green: 0.72, blue: 0.39), Color(red: 0.22, green: 0.82, blue: 0.51), Color(red: 0.10, green: 0.74, blue: 0.42))
-            case .turquoise:
-                return isDark
-                    ? (Color(red: 0.01, green: 0.18, blue: 0.24), Color(red: 0.02, green: 0.42, blue: 0.54),
-                       Color(red: 0.02, green: 0.30, blue: 0.38), Color(red: 0.04, green: 0.60, blue: 0.74), Color(red: 0.06, green: 0.74, blue: 0.88),
-                       Color(red: 0.01, green: 0.16, blue: 0.22), Color(red: 0.03, green: 0.50, blue: 0.62), Color(red: 0.02, green: 0.24, blue: 0.31))
-                    : (Color(red: 0.54, green: 0.90, blue: 0.98), Color(red: 0.30, green: 0.82, blue: 0.94),
-                       Color(red: 0.42, green: 0.86, blue: 0.96), Color(red: 0.74, green: 0.95, blue: 1.00), Color(red: 0.08, green: 0.74, blue: 0.88),
-                       Color(red: 0.04, green: 0.68, blue: 0.84), Color(red: 0.20, green: 0.78, blue: 0.91), Color(red: 0.08, green: 0.70, blue: 0.85))
+                    ? (Color(red: 0.12, green: 0.03, blue: 0.06), Color(red: 0.34, green: 0.06, blue: 0.14),
+                       Color(red: 0.22, green: 0.05, blue: 0.10), Color(red: 0.52, green: 0.09, blue: 0.20), Color(red: 0.45, green: 0.15, blue: 0.18),
+                       Color(red: 0.11, green: 0.03, blue: 0.05), Color(red: 0.40, green: 0.09, blue: 0.16), Color(red: 0.18, green: 0.04, blue: 0.08))
+                    : (Color(red: 0.99, green: 0.92, blue: 0.94), Color(red: 0.98, green: 0.87, blue: 0.89),
+                       Color(red: 0.97, green: 0.82, blue: 0.86), Color(red: 1.00, green: 0.95, blue: 0.96), Color(red: 0.97, green: 0.79, blue: 0.78),
+                       Color(red: 0.89, green: 0.44, blue: 0.55), Color(red: 0.94, green: 0.60, blue: 0.63), Color(red: 0.88, green: 0.48, blue: 0.56))
             case .cobalt:
                 return isDark
-                    ? (Color(red: 0.02, green: 0.07, blue: 0.26), Color(red: 0.04, green: 0.18, blue: 0.62),
-                       Color(red: 0.03, green: 0.12, blue: 0.44), Color(red: 0.06, green: 0.26, blue: 0.84), Color(red: 0.12, green: 0.34, blue: 0.98),
-                       Color(red: 0.02, green: 0.06, blue: 0.24), Color(red: 0.05, green: 0.22, blue: 0.72), Color(red: 0.03, green: 0.10, blue: 0.36))
-                    : (Color(red: 0.62, green: 0.75, blue: 1.00), Color(red: 0.40, green: 0.58, blue: 1.00),
-                       Color(red: 0.52, green: 0.67, blue: 1.00), Color(red: 0.78, green: 0.86, blue: 1.00), Color(red: 0.16, green: 0.38, blue: 1.00),
-                       Color(red: 0.08, green: 0.30, blue: 0.98), Color(red: 0.28, green: 0.48, blue: 1.00), Color(red: 0.14, green: 0.34, blue: 0.98))
+                    ? (Color(red: 0.03, green: 0.06, blue: 0.18), Color(red: 0.08, green: 0.19, blue: 0.48),
+                       Color(red: 0.05, green: 0.13, blue: 0.34), Color(red: 0.12, green: 0.29, blue: 0.68), Color(red: 0.16, green: 0.34, blue: 0.64),
+                       Color(red: 0.03, green: 0.06, blue: 0.16), Color(red: 0.10, green: 0.24, blue: 0.56), Color(red: 0.05, green: 0.11, blue: 0.28))
+                    : (Color(red: 0.90, green: 0.93, blue: 1.00), Color(red: 0.85, green: 0.90, blue: 0.99),
+                       Color(red: 0.81, green: 0.88, blue: 0.99), Color(red: 0.95, green: 0.97, blue: 1.00), Color(red: 0.83, green: 0.89, blue: 0.98),
+                       Color(red: 0.46, green: 0.63, blue: 0.96), Color(red: 0.62, green: 0.75, blue: 0.97), Color(red: 0.52, green: 0.67, blue: 0.95))
             case .violet:
                 return isDark
-                    ? (Color(red: 0.12, green: 0.02, blue: 0.26), Color(red: 0.30, green: 0.04, blue: 0.62),
-                       Color(red: 0.20, green: 0.03, blue: 0.44), Color(red: 0.44, green: 0.06, blue: 0.84), Color(red: 0.54, green: 0.10, blue: 0.98),
-                       Color(red: 0.11, green: 0.02, blue: 0.24), Color(red: 0.36, green: 0.05, blue: 0.72), Color(red: 0.17, green: 0.02, blue: 0.36))
-                    : (Color(red: 0.78, green: 0.62, blue: 1.00), Color(red: 0.64, green: 0.40, blue: 1.00),
-                       Color(red: 0.72, green: 0.52, blue: 1.00), Color(red: 0.88, green: 0.78, blue: 1.00), Color(red: 0.52, green: 0.16, blue: 1.00),
-                       Color(red: 0.46, green: 0.08, blue: 0.98), Color(red: 0.58, green: 0.28, blue: 1.00), Color(red: 0.48, green: 0.14, blue: 0.98))
+                    ? (Color(red: 0.08, green: 0.04, blue: 0.17), Color(red: 0.23, green: 0.09, blue: 0.46),
+                       Color(red: 0.15, green: 0.06, blue: 0.32), Color(red: 0.35, green: 0.15, blue: 0.66), Color(red: 0.40, green: 0.18, blue: 0.56),
+                       Color(red: 0.07, green: 0.03, blue: 0.15), Color(red: 0.28, green: 0.12, blue: 0.54), Color(red: 0.13, green: 0.06, blue: 0.26))
+                    : (Color(red: 0.93, green: 0.91, blue: 1.00), Color(red: 0.91, green: 0.87, blue: 0.99),
+                       Color(red: 0.87, green: 0.82, blue: 0.98), Color(red: 0.97, green: 0.95, blue: 1.00), Color(red: 0.92, green: 0.83, blue: 0.96),
+                       Color(red: 0.68, green: 0.54, blue: 0.94), Color(red: 0.80, green: 0.67, blue: 0.95), Color(red: 0.71, green: 0.58, blue: 0.93))
             case .mist:
                 return isDark
                     ? (Color(red: 0.09, green: 0.17, blue: 0.30), Color(red: 0.19, green: 0.34, blue: 0.52),

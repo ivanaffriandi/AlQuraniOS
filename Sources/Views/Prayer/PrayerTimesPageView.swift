@@ -3025,8 +3025,8 @@ private struct PrayerHeroAmbientBackdrop: View {
         }
 
         return (
-            skyTint: Self.mixedThemeColor(rawSky, anchor: tokens.accent, anchorWeight: isDark ? 0.52 : 0.46, isDark: isDark),
-            horizonTint: Self.mixedThemeColor(rawHorizon, anchor: tokens.softGold, anchorWeight: isDark ? 0.56 : 0.52, isDark: isDark),
+            skyTint: Self.mixedThemeColor(rawSky, anchor: tokens.accent, anchorWeight: isDark ? 0.78 : 0.74, isDark: isDark),
+            horizonTint: Self.mixedThemeColor(rawHorizon, anchor: tokens.softGold, anchorWeight: isDark ? 0.76 : 0.72, isDark: isDark),
             waveTint: tokens.accent,
             orbYFrac: orbY,
             isNight: night

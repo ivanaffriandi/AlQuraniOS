@@ -193,16 +193,11 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
     case linen
     case ink
     case fuchsia
-    case cerise
     case crimson
-    case tangerine
-    case citrine
-    case emerald
-    case turquoise
-    case cobalt
     case violet
-    case sage
+    case cobalt
     case mist
+    case sage
     case dusk
     case dune
     case jumuah
@@ -225,10 +220,11 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         switch rawValue {
         case "minimal": return .ivory
         case "parchment": return .madinah
-        case "forest": return .sage
-        case "sky", "ocean": return .mist
+        case "forest", "emerald": return .sage
+        case "sky", "ocean", "turquoise": return .mist
         case "rose", "indigo": return .dusk
-        case "amber": return .dune
+        case "amber", "tangerine", "citrine": return .dune
+        case "cerise": return .fuchsia
         default: return nil
         }
     }
@@ -266,10 +262,6 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.fuchsia, .japanese): return "フクシア"
         case (.fuchsia, _): return "Fuchsia"
 
-        case (.cerise, .chinese): return "玫红"
-        case (.cerise, .japanese): return "チェリーピンク"
-        case (.cerise, _): return "Cerise"
-
         case (.crimson, .indonesian): return "Krimson"
         case (.crimson, .dutch): return "Karmozijn"
         case (.crimson, .french): return "Cramoisi"
@@ -277,35 +269,6 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.crimson, .chinese): return "绯红"
         case (.crimson, .japanese): return "クリムゾン"
         case (.crimson, _): return "Crimson"
-
-        case (.tangerine, .indonesian): return "Mandarin"
-        case (.tangerine, .french): return "Mandarine"
-        case (.tangerine, .german): return "Mandarine"
-        case (.tangerine, .chinese): return "炽橙"
-        case (.tangerine, .japanese): return "タンジェリン"
-        case (.tangerine, _): return "Tangerine"
-
-        case (.citrine, .indonesian): return "Sitrin"
-        case (.citrine, .dutch): return "Citrien"
-        case (.citrine, .german): return "Citrin"
-        case (.citrine, .chinese): return "明黄"
-        case (.citrine, .japanese): return "シトリン"
-        case (.citrine, _): return "Citrine"
-
-        case (.emerald, .indonesian): return "Zamrud"
-        case (.emerald, .dutch): return "Smaragd"
-        case (.emerald, .french): return "Émeraude"
-        case (.emerald, .german): return "Smaragd"
-        case (.emerald, .chinese): return "翡翠"
-        case (.emerald, .japanese): return "エメラルド"
-        case (.emerald, _): return "Emerald"
-
-        case (.turquoise, .indonesian): return "Toska"
-        case (.turquoise, .dutch): return "Turkoois"
-        case (.turquoise, .german): return "Türkis"
-        case (.turquoise, .chinese): return "青绿松石"
-        case (.turquoise, .japanese): return "ターコイズ"
-        case (.turquoise, _): return "Turquoise"
 
         case (.cobalt, .indonesian): return "Kobalt"
         case (.cobalt, .dutch): return "Kobalt"
@@ -402,24 +365,14 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
             case (.linen, true):    return (0xEC9F6E, 0xC87A4A)
             case (.ink, false):     return (0x2D2E33, 0x17181B)
             case (.ink, true):      return (0x9497A1, 0x676A73)
-            case (.fuchsia, false): return (0xF400A1, 0xC40082)
-            case (.fuchsia, true):  return (0xFF33B8, 0xF400A1)
-            case (.cerise, false):  return (0xFF005C, 0xCC0049)
-            case (.cerise, true):   return (0xFF4284, 0xFF005C)
-            case (.crimson, false): return (0xE0002B, 0xB30022)
-            case (.crimson, true):  return (0xFF4265, 0xE0002B)
-            case (.tangerine, false): return (0xFF4D00, 0xCC3D00)
-            case (.tangerine, true):  return (0xFF7338, 0xFF4D00)
-            case (.citrine, false): return (0xF5A300, 0xCC8400)
-            case (.citrine, true):  return (0xFFCA28, 0xF5A300)
-            case (.emerald, false): return (0x00B359, 0x008A44)
-            case (.emerald, true):  return (0x24EB88, 0x00B359)
-            case (.turquoise, false): return (0x00AED1, 0x0085A3)
-            case (.turquoise, true):  return (0x2EE0FF, 0x00AED1)
-            case (.cobalt, false):  return (0x003CFF, 0x002CC2)
-            case (.cobalt, true):   return (0x5988FF, 0x003CFF)
-            case (.violet, false):  return (0x7B00FF, 0x5E00C7)
-            case (.violet, true):   return (0xB870FF, 0x7B00FF)
+            case (.fuchsia, false): return (0xF400A1, 0xBE007D)
+            case (.fuchsia, true):  return (0xFF4DC0, 0xF400A1)
+            case (.crimson, false): return (0xCF0A36, 0x9E0628)
+            case (.crimson, true):  return (0xFF5272, 0xD10A38)
+            case (.cobalt, false):  return (0x1242EB, 0x0A2CB5)
+            case (.cobalt, true):   return (0x6692FF, 0x1A4BF0)
+            case (.violet, false):  return (0x701CE6, 0x5210B5)
+            case (.violet, true):   return (0xB67AFF, 0x7624EB)
             case (.sage, false):    return (0x5E9674, 0x3F7555)
             case (.sage, true):     return (0x7AD1A2, 0x4FA678)
             case (.mist, false):    return (0x367AC9, 0x1F5CA6)
@@ -462,41 +415,21 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
         case (.ink, true):
             return L.m(language, en: "Black & gray", id: "Hitam & abu-abu", nl: "Zwart & grijs", fr: "Noir & gris", de: "Schwarz & Grau", zh: "黑灰配色", ja: "ブラック・グレー")
         case (.fuchsia, false):
-            return L.m(language, en: "Bold fuchsia pink", id: "Pink fuchsia pekat", nl: "Fel fuchsiaroze", fr: "Rose fuchsia intense", de: "Kräftiges Fuchsiapink", zh: "浓郁品红粉", ja: "ビビッドフクシア")
+            return L.m(language, en: "Bold jewel fuchsia", id: "Pink fuchsia pekat", nl: "Diep fuchsiaroze", fr: "Rose fuchsia intense", de: "Sattes Fuchsiapink", zh: "浓郁品红", ja: "ジュエルフクシア")
         case (.fuchsia, true):
-            return L.m(language, en: "Deep fuchsia pink", id: "Fuchsia gelap pekat", nl: "Diep fuchsiaroze", fr: "Fuchsia nocturne intense", de: "Tiefes Fuchsiapink", zh: "深邃品红粉", ja: "ディープフクシア")
-        case (.cerise, false):
-            return L.m(language, en: "Vivid hot rose", id: "Pink rose menyala", nl: "Helder ceriseroze", fr: "Rose cerise vif", de: "Leuchtendes Kirschrosa", zh: "鲜艳玫红", ja: "ビビッドローズ")
-        case (.cerise, true):
-            return L.m(language, en: "Deep hot rose", id: "Rose gelap menyala", nl: "Diep ceriseroze", fr: "Cerise sombre vif", de: "Tiefes Kirschrosa", zh: "深邃玫红", ja: "ディープローズ")
+            return L.m(language, en: "Nocturnal fuchsia", id: "Fuchsia malam pekat", nl: "Nachtelijk fuchsia", fr: "Fuchsia nocturne", de: "Tiefes Nachtfuchsia", zh: "深邃品红", ja: "ディープフクシア")
         case (.crimson, false):
-            return L.m(language, en: "Bold crimson red", id: "Merah krimson berani", nl: "Fel karmozijnrood", fr: "Rouge cramoisi vif", de: "Kräftiges Karmesinrot", zh: "浓郁绯红", ja: "ボールドクリムゾン")
+            return L.m(language, en: "Ruby garnet red", id: "Merah delima pekat", nl: "Robijnrood", fr: "Rouge grenat intense", de: "Sattes Rubinrot", zh: "浓郁石榴红", ja: "ルビークリムゾン")
         case (.crimson, true):
-            return L.m(language, en: "Deep crimson red", id: "Merah krimson gelap", nl: "Diep karmozijnrood", fr: "Cramoisi sombre intense", de: "Tiefes Karmesinrot", zh: "深邃绯红", ja: "ディープクリムゾン")
-        case (.tangerine, false):
-            return L.m(language, en: "Fiery tangerine", id: "Oranye terang pekat", nl: "Vurig mandarijnoranje", fr: "Orange mandarine vif", de: "Feuriges Mandarinenorange", zh: "炽烈亮橙", ja: "ビビッドオレンジ")
-        case (.tangerine, true):
-            return L.m(language, en: "Deep ember orange", id: "Oranye bara pekat", nl: "Diep gloedoranje", fr: "Orange braise profond", de: "Tiefes Glutorange", zh: "深邃炽橙", ja: "ディープオレンジ")
-        case (.citrine, false):
-            return L.m(language, en: "Bold solar yellow", id: "Kuning emas menyala", nl: "Helder citroengeel", fr: "Jaune citrine intense", de: "Kräftiges Sonnengelb", zh: "明亮金黄", ja: "ソーラーイエロー")
-        case (.citrine, true):
-            return L.m(language, en: "Deep saffron gold", id: "Kuning safron gelap", nl: "Diep saffraangoud", fr: "Or safran profond", de: "Tiefes Safrangold", zh: "深邃琥珀黄", ja: "ディープシトリン")
-        case (.emerald, false):
-            return L.m(language, en: "Vivid emerald green", id: "Hijau zamrud pekat", nl: "Helder smaragdgroen", fr: "Vert émeraude intense", de: "Kräftiges Smaragdgrün", zh: "浓郁翡翠绿", ja: "ビビッドエメラルド")
-        case (.emerald, true):
-            return L.m(language, en: "Deep malachite green", id: "Zamrud gelap pekat", nl: "Diep smaragdgroen", fr: "Émeraude nocturne", de: "Tiefes Smaragdgrün", zh: "深邃翡翠绿", ja: "ディープエメラルド")
-        case (.turquoise, false):
-            return L.m(language, en: "Bold electric cyan", id: "Toska sian pekat", nl: "Helder turkoois", fr: "Turquoise électrique", de: "Kräftiges Türkis", zh: "亮丽松石青", ja: "エレクトリックシアン")
-        case (.turquoise, true):
-            return L.m(language, en: "Deep lagoon cyan", id: "Toska gelap pekat", nl: "Diep laguneturkoois", fr: "Turquoise profond", de: "Tiefes Lagunentürkis", zh: "深邃松石青", ja: "ディープターコイズ")
+            return L.m(language, en: "Deep velvet ruby", id: "Merah delima gelap", nl: "Diep robijnrood", fr: "Grenat nocturne", de: "Tiefes Samtrubin", zh: "深邃绯红", ja: "ディープクリムゾン")
         case (.cobalt, false):
-            return L.m(language, en: "Electric cobalt blue", id: "Biru kobalt elektrik", nl: "Elektrisch kobaltblauw", fr: "Bleu cobalt électrique", de: "Elektrisches Kobaltblau", zh: "电光钴蓝", ja: "エレクトリックコバルト")
+            return L.m(language, en: "Royal cobalt blue", id: "Biru kobalt pekat", nl: "Koningskobalt", fr: "Bleu cobalt royal", de: "Königliches Kobaltblau", zh: "皇家钴蓝", ja: "ロイヤルコバルト")
         case (.cobalt, true):
-            return L.m(language, en: "Deep ultramarine", id: "Biru kobalt gelap", nl: "Diep ultramarijn", fr: "Outremer profond", de: "Tiefes Ultramarin", zh: "深邃群青蓝", ja: "ディープコバルト")
+            return L.m(language, en: "Midnight ultramarine", id: "Biru kobalt malam", nl: "Diep ultramarijn", fr: "Outremer nocturne", de: "Tiefes Ultramarin", zh: "深邃群青", ja: "ディープコバルト")
         case (.violet, false):
-            return L.m(language, en: "Bold electric violet", id: "Ungu violet pekat", nl: "Fel elektrisch violet", fr: "Violet électrique vif", de: "Kräftiges Violett", zh: "浓郁电光紫", ja: "ビビッドバイオレット")
+            return L.m(language, en: "Royal iris violet", id: "Ungu violet pekat", nl: "Koningsviolet", fr: "Violet iris royal", de: "Königliches Violett", zh: "皇家紫罗兰", ja: "ロイヤルバイオレット")
         case (.violet, true):
-            return L.m(language, en: "Deep royal violet", id: "Violet gelap pekat", nl: "Diep koningsviolet", fr: "Violet royal profond", de: "Tiefes Königsviolett", zh: "深邃紫罗兰", ja: "ディープバイオレット")
+            return L.m(language, en: "Deep amethyst night", id: "Violet malam pekat", nl: "Diep amethist", fr: "Améthyste nocturne", de: "Tiefes Amethystviolett", zh: "深邃紫晶", ja: "ディープバイオレット")
         case (.sage, false):
             return L.m(language, en: "Soft green", id: "Hijau lembut", nl: "Zachtgroen", fr: "Vert doux", de: "Sanftes Grün", zh: "浅绿", ja: "ライトグリーン")
         case (.sage, true):
@@ -530,8 +463,7 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
 
     static let essentialThemes: [QuranAppTheme] = [.ivory, .madinah, .linen, .ink]
     static let atmosphericThemes: [QuranAppTheme] = [
-        .fuchsia, .cerise, .crimson, .tangerine, .citrine,
-        .emerald, .turquoise, .cobalt, .violet,
+        .fuchsia, .crimson, .violet, .cobalt,
         .mist, .sage, .dusk, .dune
     ]
     static let specialOccasionThemes: [QuranAppTheme] = [.jumuah, .ramadan, .eid]
@@ -633,165 +565,75 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
             )
 
         case .fuchsia:
-            // Dominant #F400A1 Vivid Magenta-Fuchsia Edition
+            // Curated Bold #F400A1 Jewel Fuchsia Edition — breathable rose-porcelain light surfaces & velvet plum-obsidian dark surfaces
             return Self.adaptive(
-                lightCanvas: 0xFFCBEB, darkCanvas: 0x240218,
-                lightGlow: Color(red: 0.957, green: 0.000, blue: 0.631).opacity(0.32),
-                darkGlow: Color(red: 0.957, green: 0.000, blue: 0.631).opacity(0.40),
-                lightGlow2: Color(red: 1.00, green: 0.20, blue: 0.72).opacity(0.24),
-                darkGlow2: Color(red: 0.72, green: 0.00, blue: 0.88).opacity(0.26),
-                lightCard: 0xFFEBF7, darkCard: 0x360525,
-                lightInset: 0xFAABDC, darkInset: 0x52093A,
-                lightInk: 0x240218, darkInk: 0xFFF0FA,
-                lightSec: 0x6E1B52, darkSec: 0xE294C7,
-                lightBtn: 0xF400A1, darkBtn: 0xFF33B8,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x210015),
-                lightAccent: 0xD9008F, darkAccent: 0xFF42BD,
-                lightGold: 0xC47D18, darkGold: 0xF7CA72
-            )
-
-        case .cerise:
-            // Dominant #FF005C Hot Rose-Cerise Edition
-            return Self.adaptive(
-                lightCanvas: 0xFFCCDE, darkCanvas: 0x240210,
-                lightGlow: Color(red: 1.00, green: 0.00, blue: 0.36).opacity(0.31),
-                darkGlow: Color(red: 1.00, green: 0.00, blue: 0.38).opacity(0.39),
-                lightGlow2: Color(red: 0.96, green: 0.14, blue: 0.56).opacity(0.23),
-                darkGlow2: Color(red: 0.86, green: 0.00, blue: 0.52).opacity(0.25),
-                lightCard: 0xFFEBF2, darkCard: 0x38051A,
-                lightInset: 0xFCACC8, darkInset: 0x540828,
-                lightInk: 0x260210, darkInk: 0xFFF0F5,
-                lightSec: 0x701C3C, darkSec: 0xE695B2,
-                lightBtn: 0xF00056, darkBtn: 0xFF387E,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x22000D),
-                lightAccent: 0xDB004F, darkAccent: 0xFF4587,
-                lightGold: 0xC4821A, darkGold: 0xF6CB74
+                lightCanvas: 0xF9E9F3, darkCanvas: 0x13060F,
+                lightGlow: Color(red: 0.957, green: 0.000, blue: 0.631).opacity(0.20),
+                darkGlow: Color(red: 0.957, green: 0.000, blue: 0.631).opacity(0.28),
+                lightGlow2: Color(red: 0.96, green: 0.42, blue: 0.68).opacity(0.16),
+                darkGlow2: Color(red: 0.72, green: 0.16, blue: 0.62).opacity(0.18),
+                lightCard: 0xFFF9FC, darkCard: 0x1E0B18,
+                lightInset: 0xF0D2E5, darkInset: 0x2D1224,
+                lightInk: 0x220718, darkInk: 0xFAF0F6,
+                lightSec: 0x6E3357, darkSec: 0xC995B5,
+                lightBtn: 0xE60098, darkBtn: 0xFF4DC2,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x1F0314),
+                lightAccent: 0xD9008F, darkAccent: 0xFF59C7,
+                lightGold: 0xBF832C, darkGold: 0xECC478
             )
 
         case .crimson:
-            // Dominant #E0002B Scarlet Crimson Edition
+            // Curated Alhambra Ruby-Garnet Edition — dignified pomegranate crimson with warm champagne highlights
             return Self.adaptive(
-                lightCanvas: 0xFFCDD6, darkCanvas: 0x230309,
-                lightGlow: Color(red: 0.88, green: 0.00, blue: 0.17).opacity(0.30),
-                darkGlow: Color(red: 0.96, green: 0.06, blue: 0.24).opacity(0.38),
-                lightGlow2: Color(red: 1.00, green: 0.24, blue: 0.30).opacity(0.22),
-                darkGlow2: Color(red: 0.78, green: 0.00, blue: 0.26).opacity(0.24),
-                lightCard: 0xFFECF0, darkCard: 0x360610,
-                lightInset: 0xFAADB9, darkInset: 0x520A19,
-                lightInk: 0x260309, darkInk: 0xFFF0F2,
-                lightSec: 0x701E2C, darkSec: 0xE396A3,
-                lightBtn: 0xDC002B, darkBtn: 0xFF3B5C,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x220007),
-                lightAccent: 0xCC0027, darkAccent: 0xFF4A68,
-                lightGold: 0xC6881C, darkGold: 0xF7CD74
-            )
-
-        case .tangerine:
-            // Dominant #FF4D00 Fiery Aerospace Orange Edition
-            return Self.adaptive(
-                lightCanvas: 0xFFD6C2, darkCanvas: 0x240900,
-                lightGlow: Color(red: 1.00, green: 0.30, blue: 0.00).opacity(0.31),
-                darkGlow: Color(red: 1.00, green: 0.34, blue: 0.02).opacity(0.38),
-                lightGlow2: Color(red: 1.00, green: 0.56, blue: 0.08).opacity(0.24),
-                darkGlow2: Color(red: 0.90, green: 0.16, blue: 0.00).opacity(0.25),
-                lightCard: 0xFFF0E8, darkCard: 0x361003,
-                lightInset: 0xFCBA9A, darkInset: 0x521905,
-                lightInk: 0x260A00, darkInk: 0xFFF3ED,
-                lightSec: 0x733018, darkSec: 0xE6A58A,
-                lightBtn: 0xF24800, darkBtn: 0xFF6E2E,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x220800),
-                lightAccent: 0xDC4100, darkAccent: 0xFF773B,
-                lightGold: 0xBD8214, darkGold: 0xF6CB6E
-            )
-
-        case .citrine:
-            // Dominant #F5A300 Solar Saffron-Citrine Edition
-            return Self.adaptive(
-                lightCanvas: 0xFFE9A8, darkCanvas: 0x1F1400,
-                lightGlow: Color(red: 0.98, green: 0.68, blue: 0.00).opacity(0.32),
-                darkGlow: Color(red: 1.00, green: 0.74, blue: 0.04).opacity(0.36),
-                lightGlow2: Color(red: 1.00, green: 0.52, blue: 0.00).opacity(0.22),
-                darkGlow2: Color(red: 0.88, green: 0.48, blue: 0.00).opacity(0.24),
-                lightCard: 0xFFF8E0, darkCard: 0x302003,
-                lightInset: 0xFAD878, darkInset: 0x4A3105,
-                lightInk: 0x241700, darkInk: 0xFFF8E6,
-                lightSec: 0x6E4E12, darkSec: 0xE0C17E,
-                lightBtn: 0xD48300, darkBtn: 0xFFC226,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x211500),
-                lightAccent: 0xBD7200, darkAccent: 0xFFC736,
-                lightGold: 0xB86E00, darkGold: 0xFFD460
-            )
-
-        case .emerald:
-            // Dominant #00B359 Vivid Malachite Emerald Edition
-            return Self.adaptive(
-                lightCanvas: 0xBFF5D9, darkCanvas: 0x011F10,
-                lightGlow: Color(red: 0.00, green: 0.74, blue: 0.37).opacity(0.31),
-                darkGlow: Color(red: 0.04, green: 0.86, blue: 0.46).opacity(0.37),
-                lightGlow2: Color(red: 0.00, green: 0.82, blue: 0.58).opacity(0.22),
-                darkGlow2: Color(red: 0.00, green: 0.58, blue: 0.42).opacity(0.25),
-                lightCard: 0xE8FCF1, darkCard: 0x04301B,
-                lightInset: 0x99EAC0, darkInset: 0x084A2A,
-                lightInk: 0x022413, darkInk: 0xEBFFF4,
-                lightSec: 0x1B6640, darkSec: 0x8AD9B0,
-                lightBtn: 0x00994C, darkBtn: 0x1CE882,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x001F0F),
-                lightAccent: 0x008A44, darkAccent: 0x28EB89,
-                lightGold: 0xBA861E, darkGold: 0xF5CB70
-            )
-
-        case .turquoise:
-            // Dominant #00AED1 Electric Cyan-Turquoise Edition
-            return Self.adaptive(
-                lightCanvas: 0xBEEFFA, darkCanvas: 0x011B24,
-                lightGlow: Color(red: 0.00, green: 0.72, blue: 0.86).opacity(0.32),
-                darkGlow: Color(red: 0.06, green: 0.84, blue: 0.98).opacity(0.37),
-                lightGlow2: Color(red: 0.00, green: 0.82, blue: 0.74).opacity(0.23),
-                darkGlow2: Color(red: 0.00, green: 0.54, blue: 0.82).opacity(0.25),
-                lightCard: 0xE8FAFE, darkCard: 0x042A36,
-                lightInset: 0x96E3F5, darkInset: 0x084052,
-                lightInk: 0x021F28, darkInk: 0xEBFCFF,
-                lightSec: 0x1A5E70, darkSec: 0x88CEE0,
-                lightBtn: 0x008FB3, darkBtn: 0x24DBFA,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x001B22),
-                lightAccent: 0x0080A1, darkAccent: 0x33DFFA,
-                lightGold: 0xBA8822, darkGold: 0xF4CA74
+                lightCanvas: 0xFAEAEF, darkCanvas: 0x14060A,
+                lightGlow: Color(red: 0.82, green: 0.04, blue: 0.22).opacity(0.19),
+                darkGlow: Color(red: 0.92, green: 0.12, blue: 0.30).opacity(0.26),
+                lightGlow2: Color(red: 0.94, green: 0.46, blue: 0.38).opacity(0.14),
+                darkGlow2: Color(red: 0.74, green: 0.14, blue: 0.28).opacity(0.18),
+                lightCard: 0xFFFAFB, darkCard: 0x200B11,
+                lightInset: 0xF1D4DC, darkInset: 0x30121A,
+                lightInk: 0x24080F, darkInk: 0xFAF0F2,
+                lightSec: 0x703542, darkSec: 0xCAA0A9,
+                lightBtn: 0xC40834, darkBtn: 0xFF5C7C,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x21040B),
+                lightAccent: 0xBA0630, darkAccent: 0xFF6684,
+                lightGold: 0xBF852A, darkGold: 0xEDC578
             )
 
         case .cobalt:
-            // Dominant #003CFF Electric Yves-Klein Cobalt Edition
+            // Curated Royal Iznik Cobalt-Ultramarine Edition — crisp architectural sapphire with airy alabaster elevation
             return Self.adaptive(
-                lightCanvas: 0xC9D8FF, darkCanvas: 0x020A26,
-                lightGlow: Color(red: 0.00, green: 0.24, blue: 1.00).opacity(0.31),
-                darkGlow: Color(red: 0.14, green: 0.40, blue: 1.00).opacity(0.40),
-                lightGlow2: Color(red: 0.18, green: 0.52, blue: 1.00).opacity(0.24),
-                darkGlow2: Color(red: 0.04, green: 0.22, blue: 0.92).opacity(0.28),
-                lightCard: 0xEBF0FF, darkCard: 0x06133B,
-                lightInset: 0xA8C0FC, darkInset: 0x0C205C,
-                lightInk: 0x040E2E, darkInk: 0xEEF3FF,
-                lightSec: 0x243D80, darkSec: 0x94AEF0,
-                lightBtn: 0x0038F0, darkBtn: 0x5485FF,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x020A24),
-                lightAccent: 0x0033DB, darkAccent: 0x6390FF,
-                lightGold: 0xBD8A26, darkGold: 0xF5CB76
+                lightCanvas: 0xE9EFFD, darkCanvas: 0x050B1C,
+                lightGlow: Color(red: 0.07, green: 0.26, blue: 0.92).opacity(0.20),
+                darkGlow: Color(red: 0.18, green: 0.42, blue: 0.98).opacity(0.28),
+                lightGlow2: Color(red: 0.26, green: 0.56, blue: 0.98).opacity(0.15),
+                darkGlow2: Color(red: 0.10, green: 0.26, blue: 0.84).opacity(0.20),
+                lightCard: 0xFAFBFD, darkCard: 0x0C1630,
+                lightInset: 0xD2DFFA, darkInset: 0x15244A,
+                lightInk: 0x08132C, darkInk: 0xEEF3FC,
+                lightSec: 0x384E7E, darkSec: 0x9BB0DB,
+                lightBtn: 0x103EE6, darkBtn: 0x6B96FF,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x050D24),
+                lightAccent: 0x0E3AD9, darkAccent: 0x759EFF,
+                lightGold: 0xB88730, darkGold: 0xEAC57A
             )
 
         case .violet:
-            // Dominant #7B00FF Electric Ultra-Violet Edition
+            // Curated Royal Iris-Amethyst Edition — deep twilight violet balanced with warm orchid undertones
             return Self.adaptive(
-                lightCanvas: 0xDEC9FF, darkCanvas: 0x120226,
-                lightGlow: Color(red: 0.48, green: 0.00, blue: 1.00).opacity(0.31),
-                darkGlow: Color(red: 0.58, green: 0.14, blue: 1.00).opacity(0.40),
-                lightGlow2: Color(red: 0.78, green: 0.12, blue: 0.96).opacity(0.23),
-                darkGlow2: Color(red: 0.38, green: 0.00, blue: 0.90).opacity(0.27),
-                lightCard: 0xF3EBFF, darkCard: 0x1D053B,
-                lightInset: 0xC7A6FC, darkInset: 0x2E0A5C,
-                lightInk: 0x16032E, darkInk: 0xF5EEFF,
-                lightSec: 0x4C2480, darkSec: 0xBE99F0,
-                lightBtn: 0x7300F0, darkBtn: 0xB366FF,
-                lightBtnText: .white, darkBtnText: Self.hexColor(0x120026),
-                lightAccent: 0x6800DB, darkAccent: 0xBC75FF,
-                lightGold: 0xBF8828, darkGold: 0xF5CA78
+                lightCanvas: 0xEFEAFA, darkCanvas: 0x0D071A,
+                lightGlow: Color(red: 0.44, green: 0.11, blue: 0.90).opacity(0.20),
+                darkGlow: Color(red: 0.56, green: 0.24, blue: 0.98).opacity(0.28),
+                lightGlow2: Color(red: 0.78, green: 0.34, blue: 0.88).opacity(0.14),
+                darkGlow2: Color(red: 0.42, green: 0.12, blue: 0.82).opacity(0.19),
+                lightCard: 0xFCFAFF, darkCard: 0x170E2B,
+                lightInset: 0xDDD2F5, darkInset: 0x241642,
+                lightInk: 0x170A2E, darkInk: 0xF3EFFC,
+                lightSec: 0x523B7A, darkSec: 0xB29ED6,
+                lightBtn: 0x6818E0, darkBtn: 0xB680FF,
+                lightBtnText: .white, darkBtnText: Self.hexColor(0x120526),
+                lightAccent: 0x6214D6, darkAccent: 0xBD8AFF,
+                lightGold: 0xBA8632, darkGold: 0xECC57C
             )
 
         case .sage:

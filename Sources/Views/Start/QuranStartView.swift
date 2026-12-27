@@ -22,7 +22,8 @@ struct QuranStartView: View {
     @State private var fadeOutBismillah: Bool = false
     @State private var isThemeSliderExpanded: Bool = false
     @State private var isDraggingThemeSlider: Bool = false
-    @State private var themeSliderDragX: CGFloat = 0
+    @State private var themeWheelScrollPos: CGFloat = 0
+    @State private var themeWheelDragStartPos: CGFloat = 0
     @State private var themeSliderIdleTask: Task<Void, Never>? = nil
     @State private var startNameDraft: String = ""
     @State private var shouldAskNameAfterSlide: Bool = false
@@ -209,6 +210,7 @@ struct QuranStartView: View {
         }
         .onAppear {
             AppearanceMode.applyWindowInterfaceStyle(.system)
+            themeWheelScrollPos = CGFloat(QuranAppTheme.allCases.firstIndex(of: store.selectedTheme) ?? 0)
             if !didSeedStartNameState {
                 didSeedStartNameState = true
                 let existingName = store.userDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -227,6 +229,13 @@ struct QuranStartView: View {
             let cleaned = updated.trimmingCharacters(in: .whitespacesAndNewlines)
             if !cleaned.isEmpty {
                 shouldAskNameAfterSlide = false
+            }
+        }
+        .onChange(of: store.selectedTheme) { _, newTheme in
+            if !isDraggingThemeSlider, let idx = QuranAppTheme.allCases.firstIndex(of: newTheme) {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                    themeWheelScrollPos = CGFloat(idx)
+                }
             }
         }
         .onChange(of: isThemeSliderExpanded) { _, expanded in
@@ -258,120 +267,214 @@ struct QuranStartView: View {
     private func topUtilityBar(tokens t: QuranThemeTokens, isDark: Bool, lang: AppLanguage) -> some View {
         let allThemes = QuranAppTheme.allCases
         let activeIdx = allThemes.firstIndex(of: store.selectedTheme) ?? 0
+        let wheelW: CGFloat = 236
+        let wheelH: CGFloat = 38
+        let slotAngle: CGFloat = 0.41
+        let drumRadius: CGFloat = 96
+        let pointsPerNotch: CGFloat = 34
 
         return HStack(alignment: .top, spacing: 10) {
-            // Top-Left Liquid Glass Theme Orb -> Morphs into Tactile Horizontal Liquid Glass Theme Slider Pillbar!
+            // Top-Left Liquid Glass Theme Orb -> Morphs into Tactile Horizontal iOS Cylindrical Picker Wheel Pillbar!
             VStack(alignment: .leading, spacing: 5) {
                 if isThemeSliderExpanded {
-                    GeometryReader { geo in
-                        let pillW = geo.size.width
-                        let pillH: CGFloat = 36
-                        let inset: CGFloat = 4
-                        let knobSize: CGFloat = 28
-                        let maxTravel = max(1, pillW - knobSize - inset * 2)
-                        let stepFrac = CGFloat(activeIdx) / CGFloat(max(1, allThemes.count - 1))
-                        let restingX = stepFrac * maxTravel
-                        let liveX = isDraggingThemeSlider ? min(maxTravel, max(0, themeSliderDragX)) : restingX
+                    ZStack {
+                        // Liquid Glass Pillbar Shell
+                        Capsule(style: .continuous)
+                            .fill(Color.clear)
+                            .quranGlassCapsule(interactive: true)
+                            .matchedGeometryEffect(id: "startTopThemeShell", in: themeRingNamespace)
 
-                        ZStack(alignment: .leading) {
-                            // Liquid Glass Pillbar Shell
-                            Capsule(style: .continuous)
-                                .fill(Color.clear)
-                                .quranGlassCapsule(interactive: true)
-                                .matchedGeometryEffect(id: "startTopThemeShell", in: themeRingNamespace)
+                        // Fixed Center iOS Picker Wheel Selection Lens / Bezel
+                        Circle()
+                            .fill(isDark ? Color.white.opacity(0.14) : Color.white.opacity(0.76))
+                            .frame(width: 28, height: 28)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(
+                                        isDark ? Color.white.opacity(0.42) : Color.black.opacity(0.13),
+                                        lineWidth: 1.0
+                                    )
+                            )
+                            .shadow(color: Color.black.opacity(isDark ? 0.26 : 0.10), radius: 4, x: 0, y: 1.5)
+                            .scaleEffect(isDraggingThemeSlider ? 1.06 : 1.0)
+                            .animation(QuranLiquidSpring.jellyPress, value: isDraggingThemeSlider)
+                            .allowsHitTesting(false)
 
-                            // Subtle Theme Micro-Detent Track Dots
-                            HStack(spacing: 0) {
-                                ForEach(Array(allThemes.enumerated()), id: \.element.id) { idx, option in
-                                    Circle()
-                                        .fill(option.startSwatchGradient(isDark: isDark))
-                                        .frame(width: idx == activeIdx ? 5.8 : 4.1, height: idx == activeIdx ? 5.8 : 4.1)
-                                        .opacity(idx == activeIdx ? 0.96 : 0.65)
-                                        .frame(maxWidth: .infinity)
+                        // 3D Cylindrical Horizontal Drum Viewport (Dial Ticks + Rotating Theme Swatches)
+                        ZStack {
+                            // Subtle Precision Inter-Swatch Dial Tick Marks curving around the horizontal drum
+                            ForEach(0..<max(0, allThemes.count - 1), id: \.self) { tickIdx in
+                                let tickTheta = (CGFloat(tickIdx) + 0.5 - themeWheelScrollPos) * slotAngle
+                                if abs(tickTheta) < 1.38 {
+                                    let depth = max(0, cos(tickTheta))
+                                    let xOff = sin(tickTheta) * drumRadius
+                                    Capsule(style: .continuous)
+                                        .fill(t.primaryInk.opacity(Double(pow(depth, 1.45)) * (isDark ? 0.28 : 0.20)))
+                                        .frame(width: 1.1, height: 7.0 + 3.0 * depth)
+                                        .rotation3DEffect(
+                                            .radians(Double(-tickTheta * 0.80)),
+                                            axis: (x: 0, y: 1, z: 0),
+                                            perspective: 0.36
+                                        )
+                                        .offset(x: xOff)
                                 }
                             }
-                            .padding(.horizontal, inset + knobSize * 0.34)
-                            .allowsHitTesting(false)
 
-                            // Draggable Circular Liquid Glass + Satin Theme Knob ("buletan di dalam pillbarnya")
-                            ZStack {
-                                Circle()
-                                    .fill(isDark ? Color.white.opacity(0.94) : Color.white)
-                                    .shadow(color: Color.black.opacity(isDark ? 0.28 : 0.14), radius: 5, x: 0, y: 2)
+                            // Theme Swatches projected onto the 3D horizontal cylindrical drum
+                            ForEach(Array(allThemes.enumerated()), id: \.element.id) { idx, option in
+                                let deltaSlots = CGFloat(idx) - themeWheelScrollPos
+                                let theta = deltaSlots * slotAngle
+                                if abs(theta) < 1.45 {
+                                    let depth = max(0, cos(theta))
+                                    let xOff = sin(theta) * drumRadius
+                                    let centerProximity = max(0, 1.0 - min(1.0, abs(deltaSlots)))
+                                    let diameter: CGFloat = 17.0 + 3.0 * centerProximity
+                                    let drumScale: CGFloat = 0.56 + 0.44 * depth
+                                    let drumOpacity = Double(pow(depth, 1.16))
 
-                                Circle()
-                                    .fill(store.selectedTheme.startSwatchGradient(isDark: isDark))
-                                    .frame(width: 17, height: 17)
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(
-                                                isDark ? Color.white.opacity(0.36) : Color.black.opacity(0.10),
-                                                lineWidth: 0.75
-                                            )
-                                    )
-                                    .matchedGeometryEffect(id: "startTopThemeSwatch", in: themeRingNamespace)
-                            }
-                            .frame(width: knobSize, height: knobSize)
-                            .scaleEffect(isDraggingThemeSlider ? 1.07 : 1.0)
-                            .animation(QuranLiquidSpring.jellyPress, value: isDraggingThemeSlider)
-                            .offset(x: inset + liveX)
-                            .allowsHitTesting(false)
-                        }
-                        .frame(width: pillW, height: pillH)
-                        .contentShape(Capsule(style: .continuous))
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    cancelThemeSliderIdleTimer()
-                                    let touchX = value.location.x - inset - knobSize * 0.5
-                                    let clamped = min(maxTravel, max(0, touchX))
-                                    if !isDraggingThemeSlider {
-                                        isDraggingThemeSlider = true
-                                        QuranHaptics.prepareSlider()
-                                    }
-                                    themeSliderDragX = clamped
-
-                                    let rawIndex = (clamped / maxTravel) * CGFloat(max(1, allThemes.count - 1))
-                                    let nextIndex = min(allThemes.count - 1, max(0, Int(rawIndex.rounded())))
-                                    let nextTheme = allThemes[nextIndex]
-                                    if nextTheme != store.selectedTheme {
-                                        QuranHaptics.themeSliderDetent()
-                                        withAnimation(.spring(response: 0.54, dampingFraction: 0.83)) {
-                                            store.selectedTheme = nextTheme
+                                    Group {
+                                        if idx == activeIdx {
+                                            Circle()
+                                                .fill(option.startSwatchGradient(isDark: isDark))
+                                                .frame(width: diameter, height: diameter)
+                                                .overlay(
+                                                    Circle()
+                                                        .strokeBorder(
+                                                            isDark ? Color.white.opacity(0.42) : Color.black.opacity(0.12),
+                                                            lineWidth: 0.85
+                                                        )
+                                                )
+                                                .matchedGeometryEffect(id: "startTopThemeSwatch", in: themeRingNamespace)
+                                        } else {
+                                            Circle()
+                                                .fill(option.startSwatchGradient(isDark: isDark))
+                                                .frame(width: diameter, height: diameter)
+                                                .overlay(
+                                                    Circle()
+                                                        .strokeBorder(
+                                                            isDark ? Color.white.opacity(0.30) : Color.black.opacity(0.10),
+                                                            lineWidth: 0.75
+                                                        )
+                                                )
                                         }
                                     }
+                                    .scaleEffect(drumScale)
+                                    .rotation3DEffect(
+                                        .radians(Double(-theta * 0.82)),
+                                        axis: (x: 0, y: 1, z: 0),
+                                        perspective: 0.36
+                                    )
+                                    .opacity(drumOpacity)
+                                    .offset(x: xOff)
+                                    .zIndex(Double(depth * 10.0))
                                 }
-                                .onEnded { value in
-                                    let travelDist = hypot(value.translation.width, value.translation.height)
-                                    let startOnKnob = abs((value.startLocation.x - inset - knobSize * 0.5) - restingX) <= knobSize * 0.65
-                                    isDraggingThemeSlider = false
+                            }
+                        }
+                        .frame(width: wheelW - 14, height: wheelH)
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: .black, location: 0.11),
+                                    .init(color: .black, location: 0.89),
+                                    .init(color: .clear, location: 1.0)
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .allowsHitTesting(false)
+                    }
+                    .frame(width: wheelW, height: wheelH)
+                    .contentShape(Capsule(style: .continuous))
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                cancelThemeSliderIdleTimer()
+                                if !isDraggingThemeSlider {
+                                    isDraggingThemeSlider = true
+                                    themeWheelDragStartPos = themeWheelScrollPos
+                                    QuranHaptics.prepareSlider()
+                                }
+                                let maxIdx = CGFloat(max(0, allThemes.count - 1))
+                                let rawPos = themeWheelDragStartPos - (value.translation.width / pointsPerNotch)
+                                let rubberPos: CGFloat = {
+                                    if rawPos < 0 {
+                                        return -pow(-rawPos, 0.65) * 0.34
+                                    } else if rawPos > maxIdx {
+                                        return maxIdx + pow(rawPos - maxIdx, 0.65) * 0.34
+                                    }
+                                    return rawPos
+                                }()
+                                themeWheelScrollPos = rubberPos
 
-                                    if travelDist < 3.5 && startOnKnob {
-                                        // Tapping the circular knob itself folds the slider pillbar smoothly back into the circular orb!
+                                let nearestIdx = min(allThemes.count - 1, max(0, Int(rawPos.rounded())))
+                                let nextTheme = allThemes[nearestIdx]
+                                if nextTheme != store.selectedTheme {
+                                    QuranHaptics.selection()
+                                    store.selectedTheme = nextTheme
+                                }
+                            }
+                            .onEnded { value in
+                                let travelDist = hypot(value.translation.width, value.translation.height)
+                                isDraggingThemeSlider = false
+                                let maxIdx = CGFloat(max(0, allThemes.count - 1))
+
+                                if travelDist < 4.0 {
+                                    let tapOffsetFromCenter = value.startLocation.x - (wheelW * 0.5)
+                                    if abs(tapOffsetFromCenter) <= 18 {
+                                        // Tapping the centered active swatch folds the horizontal picker wheel back into the circular orb
                                         cancelThemeSliderIdleTimer()
                                         QuranHaptics.light()
                                         withAnimation(QuranLiquidSpring.islandMorph) {
                                             isThemeSliderExpanded = false
                                         }
+                                        return
                                     } else {
-                                        QuranHaptics.soft()
-                                        scheduleThemeSliderAutoCollapse(after: 2.5)
+                                        // Tapping any visible curved side swatch rolls the wheel smoothly to that notch
+                                        let clampedSin = min(0.98, max(-0.98, tapOffsetFromCenter / drumRadius))
+                                        let tappedTheta = asin(clampedSin)
+                                        let tappedSlot = (themeWheelScrollPos + tappedTheta / slotAngle).rounded()
+                                        let targetIdx = min(allThemes.count - 1, max(0, Int(tappedSlot)))
+                                        let targetTheme = allThemes[targetIdx]
+                                        QuranHaptics.selection()
+                                        withAnimation(.spring(response: 0.38, dampingFraction: 0.85)) {
+                                            themeWheelScrollPos = CGFloat(targetIdx)
+                                            store.selectedTheme = targetTheme
+                                        }
+                                        scheduleThemeSliderAutoCollapse(after: 2.6)
+                                        return
                                     }
                                 }
-                        )
-                    }
-                    .frame(maxWidth: 256)
-                    .frame(height: 36)
+
+                                // Inertial flick projection + crisp integer detent snap like native iOS UIPickerView
+                                let velocityWidth = value.predictedEndTranslation.width - value.translation.width
+                                let projectedPos = themeWheelScrollPos - (velocityWidth * 0.42 / pointsPerNotch)
+                                let targetIdx = min(allThemes.count - 1, max(0, Int(min(maxIdx, max(0, projectedPos)).rounded())))
+                                let targetTheme = allThemes[targetIdx]
+                                if targetTheme != store.selectedTheme {
+                                    QuranHaptics.selection()
+                                    store.selectedTheme = targetTheme
+                                } else {
+                                    QuranHaptics.soft()
+                                }
+                                withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
+                                    themeWheelScrollPos = CGFloat(targetIdx)
+                                }
+                                scheduleThemeSliderAutoCollapse(after: 2.6)
+                            }
+                    )
 
                     Text(store.selectedTheme.startPillTitle(for: lang))
                         .id("top-theme-caption-\(store.selectedTheme.rawValue)-\(lang.rawValue)")
                         .font(.system(size: 11, weight: .semibold))
                         .tracking(0.1)
                         .foregroundStyle(t.secondaryInk.opacity(0.88))
-                        .padding(.leading, 8)
+                        .frame(width: wheelW, alignment: .center)
                         .transition(.blurReplace)
                 } else {
                     Button {
+                        themeWheelScrollPos = CGFloat(activeIdx)
                         QuranHaptics.prepareSlider()
                         QuranHaptics.themeSliderDetent()
                         withAnimation(QuranLiquidSpring.islandMorph) {
@@ -841,118 +944,53 @@ struct QuranStartSanctuaryMeshBackdrop: View {
         case .fuchsia:
             return isDark
                 ? [
-                    c(0.20, 0.01, 0.14), c(0.42, 0.02, 0.29), c(0.58, 0.02, 0.40),
-                    c(0.34, 0.02, 0.24), c(0.80, 0.02, 0.54), c(0.66, 0.02, 0.45),
-                    c(0.18, 0.01, 0.13), c(0.50, 0.02, 0.34), c(0.28, 0.02, 0.19)
+                    c(0.09, 0.03, 0.08), c(0.20, 0.05, 0.16), c(0.30, 0.06, 0.23),
+                    c(0.17, 0.04, 0.14), c(0.46, 0.08, 0.33), c(0.40, 0.12, 0.28),
+                    c(0.08, 0.03, 0.08), c(0.32, 0.07, 0.24), c(0.16, 0.04, 0.13)
                 ]
                 : [
-                    c(0.99, 0.72, 0.90), c(0.98, 0.58, 0.84), c(0.99, 0.66, 0.88),
-                    c(0.98, 0.60, 0.85), c(1.00, 0.82, 0.94), c(0.96, 0.32, 0.72),
-                    c(0.957, 0.18, 0.66), c(0.96, 0.36, 0.74), c(0.957, 0.24, 0.69)
-                ]
-
-        case .cerise:
-            return isDark
-                ? [
-                    c(0.22, 0.01, 0.09), c(0.44, 0.02, 0.19), c(0.60, 0.02, 0.26),
-                    c(0.36, 0.02, 0.15), c(0.82, 0.04, 0.34), c(0.68, 0.03, 0.29),
-                    c(0.20, 0.01, 0.08), c(0.52, 0.02, 0.22), c(0.30, 0.02, 0.12)
-                ]
-                : [
-                    c(1.00, 0.74, 0.84), c(0.99, 0.60, 0.75), c(1.00, 0.68, 0.80),
-                    c(0.99, 0.62, 0.76), c(1.00, 0.84, 0.90), c(0.99, 0.34, 0.58),
-                    c(0.98, 0.20, 0.48), c(0.99, 0.38, 0.60), c(0.97, 0.26, 0.52)
+                    c(0.99, 0.93, 0.97), c(0.97, 0.86, 0.93), c(0.99, 0.90, 0.92),
+                    c(0.96, 0.81, 0.91), c(1.00, 0.95, 0.98), c(0.97, 0.78, 0.87),
+                    c(0.92, 0.50, 0.77), c(0.95, 0.64, 0.81), c(0.90, 0.54, 0.77)
                 ]
 
         case .crimson:
             return isDark
                 ? [
-                    c(0.20, 0.02, 0.05), c(0.42, 0.03, 0.10), c(0.56, 0.03, 0.14),
-                    c(0.34, 0.02, 0.08), c(0.76, 0.04, 0.19), c(0.64, 0.03, 0.16),
-                    c(0.18, 0.02, 0.05), c(0.48, 0.03, 0.12), c(0.28, 0.02, 0.07)
+                    c(0.10, 0.03, 0.05), c(0.21, 0.05, 0.10), c(0.30, 0.06, 0.13),
+                    c(0.17, 0.04, 0.08), c(0.44, 0.08, 0.18), c(0.39, 0.13, 0.16),
+                    c(0.09, 0.03, 0.05), c(0.32, 0.08, 0.14), c(0.16, 0.04, 0.08)
                 ]
                 : [
-                    c(1.00, 0.76, 0.80), c(0.98, 0.60, 0.67), c(0.99, 0.68, 0.74),
-                    c(0.98, 0.62, 0.68), c(1.00, 0.86, 0.88), c(0.95, 0.34, 0.44),
-                    c(0.90, 0.18, 0.30), c(0.94, 0.36, 0.46), c(0.89, 0.24, 0.35)
-                ]
-
-        case .tangerine:
-            return isDark
-                ? [
-                    c(0.22, 0.06, 0.01), c(0.44, 0.14, 0.02), c(0.60, 0.20, 0.02),
-                    c(0.36, 0.11, 0.01), c(0.82, 0.28, 0.03), c(0.70, 0.23, 0.02),
-                    c(0.20, 0.05, 0.01), c(0.52, 0.17, 0.02), c(0.30, 0.09, 0.01)
-                ]
-                : [
-                    c(1.00, 0.80, 0.68), c(1.00, 0.68, 0.50), c(1.00, 0.74, 0.58),
-                    c(1.00, 0.70, 0.52), c(1.00, 0.88, 0.80), c(1.00, 0.48, 0.20),
-                    c(0.98, 0.35, 0.06), c(1.00, 0.50, 0.22), c(0.97, 0.40, 0.10)
-                ]
-
-        case .citrine:
-            return isDark
-                ? [
-                    c(0.19, 0.12, 0.01), c(0.38, 0.25, 0.02), c(0.52, 0.35, 0.02),
-                    c(0.31, 0.20, 0.01), c(0.72, 0.50, 0.03), c(0.60, 0.41, 0.02),
-                    c(0.17, 0.11, 0.01), c(0.45, 0.30, 0.02), c(0.26, 0.17, 0.01)
-                ]
-                : [
-                    c(1.00, 0.90, 0.58), c(0.99, 0.84, 0.40), c(1.00, 0.87, 0.48),
-                    c(1.00, 0.85, 0.42), c(1.00, 0.95, 0.76), c(0.99, 0.74, 0.16),
-                    c(0.96, 0.64, 0.04), c(0.98, 0.74, 0.18), c(0.95, 0.68, 0.08)
-                ]
-
-        case .emerald:
-            return isDark
-                ? [
-                    c(0.01, 0.17, 0.09), c(0.02, 0.35, 0.18), c(0.03, 0.48, 0.26),
-                    c(0.02, 0.28, 0.15), c(0.04, 0.64, 0.34), c(0.03, 0.54, 0.29),
-                    c(0.01, 0.15, 0.08), c(0.03, 0.42, 0.22), c(0.02, 0.24, 0.13)
-                ]
-                : [
-                    c(0.68, 0.95, 0.81), c(0.50, 0.90, 0.69), c(0.60, 0.93, 0.76),
-                    c(0.54, 0.91, 0.72), c(0.82, 0.98, 0.90), c(0.24, 0.84, 0.53),
-                    c(0.08, 0.74, 0.41), c(0.26, 0.84, 0.54), c(0.14, 0.77, 0.45)
-                ]
-
-        case .turquoise:
-            return isDark
-                ? [
-                    c(0.01, 0.15, 0.20), c(0.02, 0.32, 0.42), c(0.03, 0.44, 0.56),
-                    c(0.02, 0.26, 0.34), c(0.04, 0.58, 0.74), c(0.03, 0.49, 0.62),
-                    c(0.01, 0.14, 0.18), c(0.03, 0.38, 0.48), c(0.02, 0.22, 0.28)
-                ]
-                : [
-                    c(0.66, 0.92, 0.98), c(0.48, 0.86, 0.96), c(0.58, 0.90, 0.97),
-                    c(0.52, 0.88, 0.96), c(0.82, 0.97, 1.00), c(0.22, 0.80, 0.92),
-                    c(0.06, 0.70, 0.85), c(0.24, 0.80, 0.92), c(0.12, 0.73, 0.87)
+                    c(0.99, 0.94, 0.95), c(0.98, 0.87, 0.90), c(0.99, 0.90, 0.89),
+                    c(0.97, 0.83, 0.87), c(1.00, 0.96, 0.97), c(0.97, 0.80, 0.79),
+                    c(0.88, 0.46, 0.56), c(0.94, 0.62, 0.65), c(0.87, 0.50, 0.57)
                 ]
 
         case .cobalt:
             return isDark
                 ? [
-                    c(0.02, 0.06, 0.22), c(0.04, 0.14, 0.48), c(0.05, 0.20, 0.64),
-                    c(0.03, 0.11, 0.38), c(0.07, 0.27, 0.84), c(0.06, 0.22, 0.72),
-                    c(0.02, 0.05, 0.20), c(0.04, 0.17, 0.56), c(0.03, 0.09, 0.32)
+                    c(0.03, 0.06, 0.16), c(0.06, 0.14, 0.36), c(0.09, 0.20, 0.48),
+                    c(0.05, 0.11, 0.30), c(0.11, 0.26, 0.62), c(0.15, 0.32, 0.58),
+                    c(0.03, 0.05, 0.15), c(0.09, 0.21, 0.50), c(0.05, 0.10, 0.25)
                 ]
                 : [
-                    c(0.72, 0.81, 1.00), c(0.56, 0.69, 1.00), c(0.65, 0.76, 1.00),
-                    c(0.58, 0.71, 1.00), c(0.84, 0.90, 1.00), c(0.30, 0.50, 1.00),
-                    c(0.12, 0.34, 0.98), c(0.32, 0.52, 1.00), c(0.18, 0.40, 0.99)
+                    c(0.92, 0.95, 1.00), c(0.85, 0.90, 0.99), c(0.89, 0.93, 0.99),
+                    c(0.83, 0.89, 0.99), c(0.96, 0.98, 1.00), c(0.84, 0.90, 0.98),
+                    c(0.49, 0.65, 0.96), c(0.64, 0.77, 0.97), c(0.54, 0.69, 0.95)
                 ]
 
         case .violet:
             return isDark
                 ? [
-                    c(0.10, 0.02, 0.22), c(0.24, 0.04, 0.48), c(0.33, 0.05, 0.64),
-                    c(0.19, 0.03, 0.38), c(0.45, 0.07, 0.84), c(0.37, 0.06, 0.72),
-                    c(0.09, 0.02, 0.20), c(0.28, 0.04, 0.56), c(0.15, 0.02, 0.32)
+                    c(0.07, 0.03, 0.15), c(0.16, 0.07, 0.34), c(0.23, 0.10, 0.46),
+                    c(0.13, 0.06, 0.28), c(0.32, 0.14, 0.60), c(0.36, 0.16, 0.50),
+                    c(0.06, 0.03, 0.14), c(0.24, 0.11, 0.48), c(0.12, 0.05, 0.24)
                 ]
                 : [
-                    c(0.84, 0.72, 1.00), c(0.74, 0.56, 1.00), c(0.80, 0.65, 1.00),
-                    c(0.76, 0.58, 1.00), c(0.92, 0.84, 1.00), c(0.60, 0.30, 1.00),
-                    c(0.48, 0.14, 0.98), c(0.62, 0.32, 1.00), c(0.52, 0.20, 0.99)
+                    c(0.95, 0.93, 1.00), c(0.89, 0.85, 0.99), c(0.94, 0.89, 0.98),
+                    c(0.88, 0.83, 0.98), c(0.98, 0.96, 1.00), c(0.92, 0.84, 0.96),
+                    c(0.69, 0.56, 0.94), c(0.81, 0.69, 0.96), c(0.72, 0.60, 0.93)
                 ]
 
         case .mist:
