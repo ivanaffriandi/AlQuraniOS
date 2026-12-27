@@ -1,5 +1,6 @@
 import Foundation
 import CoreLocation
+import WidgetKit
 import SwiftUI
 
 // MARK: - Live Apple-Compass-Grade Qibla & Automatic GPS Location Service
@@ -149,6 +150,7 @@ final class QuranQiblaService: NSObject, ObservableObject {
                 self.detectedCityName = city
                 self.isLocatingGPS = false
                 PrayerCityPreset.saveGPSLocation(latitude: lat, longitude: lon, cityName: city)
+                WidgetCenter.shared.reloadAllTimelines()
                 let newBearing = QuranPrayerCalculator.qiblaBearing(latitude: lat, longitude: lon)
                 self.targetQiblaDegrees = newBearing
                 if self.isCompassSessionActive {

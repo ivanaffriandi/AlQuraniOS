@@ -46,6 +46,18 @@ targets:
         PRODUCT_NAME: AlQuran
         SWIFT_STRICT_CONCURRENCY: minimal
         SKIP_INSTALL: NO
+    entitlements:
+      path: Resources/AlQuran.entitlements
+      properties:
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.com.ivanaffriandi.alquran
+        com.apple.developer.icloud-services:
+          - CloudDocuments
+        com.apple.developer.ubiquity-kvstore-identifier: "$(TeamIdentifierPrefix)com.ivanaffriandi.alquran"
+        com.apple.developer.ubiquity-container-identifiers:
+          - iCloud.com.ivanaffriandi.alquran
+        com.apple.security.application-groups:
+          - group.com.ivanaffriandi.alquran
     info:
       path: Resources/Info.plist
       properties:
@@ -91,6 +103,7 @@ targets:
       - path: Widgets
         excludes:
           - Info.plist
+          - AlQuranWidgets.entitlements
       - path: Resources/Assets.xcassets
       - path: Sources/Services/QuranPrayerTimes.swift
       - path: Sources/Models/QuranLiveActivityAttributes.swift
@@ -103,6 +116,11 @@ targets:
         SWIFT_STRICT_CONCURRENCY: minimal
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
+    entitlements:
+      path: Widgets/AlQuranWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.ivanaffriandi.alquran
     info:
       path: Widgets/Info.plist
       properties:

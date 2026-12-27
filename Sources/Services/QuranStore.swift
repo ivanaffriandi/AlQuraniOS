@@ -312,7 +312,10 @@ final class QuranStore: ObservableObject {
 
     // Language (Default: English)
     @Published var language: AppLanguage {
-        didSet { UserDefaults.standard.set(language.rawValue, forKey: Keys.language) }
+        didSet {
+            UserDefaults.standard.set(language.rawValue, forKey: Keys.language)
+            scheduleWidgetSync()
+        }
     }
 
     // Theme + Separate Appearance Mode (System / Light / Dark) + Automatic Jumu'ah / Major Islamic Day Theme
@@ -511,6 +514,7 @@ final class QuranStore: ObservableObject {
     @Published var activeHabitDateKeys: Set<String> {
         didSet {
             persistCodable(Array(activeHabitDateKeys).sorted(), key: Keys.activeHabitDateKeys)
+            scheduleWidgetSync()
         }
     }
 
@@ -534,7 +538,10 @@ final class QuranStore: ObservableObject {
         }
     }
     @Published var qadhaTargetDays: Int {
-        didSet { UserDefaults.standard.set(qadhaTargetDays, forKey: Keys.qadhaTargetDays) }
+        didSet {
+            UserDefaults.standard.set(qadhaTargetDays, forKey: Keys.qadhaTargetDays)
+            scheduleWidgetSync()
+        }
     }
     @Published var qadhaCompletedDays: Int {
         didSet {
@@ -542,6 +549,7 @@ final class QuranStore: ObservableObject {
             if qadhaCompletedDays > oldValue {
                 recordHabitActivity()
             }
+            scheduleWidgetSync()
         }
     }
     @Published var homeWidgetOrder: [HomeSmartWidgetKind] {
@@ -584,10 +592,16 @@ final class QuranStore: ObservableObject {
         didSet { UserDefaults.standard.set(showDailyVerseOnHome, forKey: Keys.showDailyVerseOnHome) }
     }
     @Published var ramadanFastedDays: Set<Int> {
-        didSet { persistCodable(Array(ramadanFastedDays).sorted(), key: Keys.ramadanFastedDays) }
+        didSet {
+            persistCodable(Array(ramadanFastedDays).sorted(), key: Keys.ramadanFastedDays)
+            scheduleWidgetSync()
+        }
     }
     @Published var ramadanTarawihDays: Set<Int> {
-        didSet { persistCodable(Array(ramadanTarawihDays).sorted(), key: Keys.ramadanTarawihDays) }
+        didSet {
+            persistCodable(Array(ramadanTarawihDays).sorted(), key: Keys.ramadanTarawihDays)
+            scheduleWidgetSync()
+        }
     }
     @Published var ramadanCompletedJuz: Set<Int> {
         didSet { persistCodable(Array(ramadanCompletedJuz).sorted(), key: Keys.ramadanCompletedJuz) }
@@ -596,6 +610,7 @@ final class QuranStore: ObservableObject {
         didSet {
             persistCodable(adhkarCountsToday, key: Keys.adhkarCountsToday)
             UserDefaults.standard.set(Self.todayKey(), forKey: Keys.adhkarCountsDate)
+            scheduleWidgetSync()
         }
     }
     @Published var tasbihCount: Int {
@@ -631,6 +646,7 @@ final class QuranStore: ObservableObject {
             if quranicDuaCompletedToday.count > oldValue.count {
                 recordHabitActivity()
             }
+            scheduleWidgetSync()
         }
     }
 
@@ -700,13 +716,22 @@ final class QuranStore: ObservableObject {
 
     // Personal Notes, Daily Mood Trail & Journaling (with embedded quoted verses)
     @Published var journalNotes: [QuranJournalNote] {
-        didSet { persistCodable(journalNotes, key: Keys.journalNotes) }
+        didSet {
+            persistCodable(journalNotes, key: Keys.journalNotes)
+            scheduleWidgetSync()
+        }
     }
     @Published var dailyMoodByDate: [String: DailyJournalMood] {
-        didSet { persistCodable(dailyMoodByDate, key: Keys.dailyMoodByDate) }
+        didSet {
+            persistCodable(dailyMoodByDate, key: Keys.dailyMoodByDate)
+            scheduleWidgetSync()
+        }
     }
     @Published var dailyMoodValenceByDate: [String: Double] {
-        didSet { persistCodable(dailyMoodValenceByDate, key: Keys.dailyMoodValenceByDate) }
+        didSet {
+            persistCodable(dailyMoodValenceByDate, key: Keys.dailyMoodValenceByDate)
+            scheduleWidgetSync()
+        }
     }
     @Published var userDisplayName: String {
         didSet { UserDefaults.standard.set(userDisplayName, forKey: Keys.userDisplayName) }
@@ -994,6 +1019,8 @@ final class QuranStore: ObservableObject {
         self.confirmedRamadanStartYear = ud.integer(forKey: Keys.confirmedRamadanStartYear)
         self.hasConfiguredRamadanStartOnce = ud.bool(forKey: Keys.hasConfiguredRamadanStartOnce)
         self.lastWelcomedOccasionKey = ud.string(forKey: Keys.lastWelcomedOccasionKey) ?? ""
+        // Ingest any pending interactive Home Screen widget actions FIRST before pushing fresh app snapshot!
+        ingestInteractiveWidgetUpdates(triggerReload: false)
         recalculateUnifiedHabitStreak()
         syncWidgetSharedDefaults()
     }
@@ -1662,112 +1689,169 @@ final class QuranStore: ObservableObject {
     }
 
     func scheduleWidgetSync() {
+        // Persist atomic App Group snapshot & shared UserDefaults immediately (0.1ms) so backgrounding never loses state!
+        writeWidgetSharedStateImmediately()
         widgetSyncTask?.cancel()
         widgetSyncTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 220_000_000)
-            guard !Task.isCancelled else { return }
-            self?.syncWidgetSharedDefaults()
+            try? await Task.sleep(nanoseconds: 75_000_000)
+            guard !Task.isCancelled, self != nil else { return }
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    private func writeWidgetSharedStateImmediately(surahName: String? = nil, surahArabic: String? = nil) {
+        let today = Self.todayKey()
+        let completedList = Array(worshipEntry(for: Date()).completedPrayers)
+        let fastedToday = fastedDateKeys.contains(today) || (isHijriRamadan() && ramadanFastedDays.contains(hijriDayNumber()))
+        let isRamadanNow = isHijriRamadan()
+        let hDay = hijriDayNumber()
+        let activeThemeRaw = effectiveTheme.rawValue
+        let activeAppearanceRaw = appearanceMode.rawValue
+        let effectiveSpot = activeReaderLiveSpot ?? lastRead
+
+        QuranWidgetSharedBridge.mutateSnapshot { snap in
+            snap.languageRaw = language.rawValue
+            snap.themeRaw = activeThemeRaw
+            snap.appearanceRaw = activeAppearanceRaw
+            snap.prayerCityPresetID = prayerCityPresetID
+            if UserDefaults.standard.bool(forKey: "alquran.gpsHasFix") {
+                snap.gpsHasFix = true
+                snap.gpsLatitude = UserDefaults.standard.double(forKey: "alquran.gpsLatitude")
+                snap.gpsLongitude = UserDefaults.standard.double(forKey: "alquran.gpsLongitude")
+                if let city = UserDefaults.standard.string(forKey: "alquran.gpsCityName"), !city.isEmpty {
+                    snap.gpsCityName = city
+                }
+            }
+            snap.hijriMethodRaw = hijriMethod.rawValue
+            snap.hijriDayOffset = hijriDayOffset
+            snap.isRamadan = isRamadanNow
+            snap.hijriDay = hDay
+            snap.dailyPageGoal = max(1, dailyPageGoal)
+            snap.readPagesTodayCount = readPagesToday.count
+            snap.readPagesAllCount = readPagesAllTime.count
+            snap.streakDays = streakDays
+            snap.isTodayStreakActive = isTodayHabitStreakActive
+            snap.todayHabitsDone = todayCompletedHabitPillarsCount
+            snap.qadhaTarget = qadhaTargetDays
+            snap.qadhaCompleted = qadhaCompletedDays
+            snap.qadhaRemaining = max(0, qadhaTargetDays - qadhaCompletedDays)
+            snap.tasbihCount = tasbihCount
+            snap.tasbihCycle = tasbihCycle
+            snap.tasbihPhraseIdx = min(9, max(0, tasbihPhraseIndex))
+            snap.completedPrayersDate = today
+            snap.completedPrayers = completedList
+            snap.fastedToday = fastedToday
+
+            if let lr = effectiveSpot {
+                let canonical = QuranWidgetSharedBridge.canonicalSurahNames(for: lr.surahNumber)
+                snap.lastSurahNumber = lr.surahNumber
+                snap.lastAyahNumber = lr.ayahNumber
+                snap.lastPage = lr.page
+                snap.lastJuz = lr.juz
+                snap.lastSurahName = surahName ?? canonical.latin
+                snap.lastSurahArabic = surahArabic ?? canonical.arabic
+            } else {
+                let canonical = QuranWidgetSharedBridge.canonicalSurahNames(for: 1)
+                snap.lastSurahNumber = 1
+                snap.lastAyahNumber = 1
+                snap.lastPage = 1
+                snap.lastJuz = 1
+                snap.lastSurahName = surahName ?? canonical.latin
+                snap.lastSurahArabic = surahArabic ?? canonical.arabic
+            }
         }
     }
 
     func syncWidgetSharedDefaults(surahName: String? = nil, surahArabic: String? = nil) {
-        let stores: [UserDefaults] = {
-            if let group = UserDefaults(suiteName: "group.com.ivanaffriandi.alquran") {
-                return [group, .standard]
-            }
-            return [.standard]
-        }()
-        let today = Self.todayKey()
-        let completedList = Array(worshipEntry(for: Date()).completedPrayers)
-        let fastedToday = fastedDateKeys.contains(today)
-        let isRamadanNow = isHijriRamadan()
-        let hDay = hijriDayNumber()
-
-        let activeThemeRaw = effectiveTheme.rawValue
-        let activeAppearanceRaw = appearanceMode.rawValue
-
-        for ud in stores {
-            ud.set(language.rawValue, forKey: "widget.language")
-            ud.set(activeThemeRaw, forKey: "widget.themeRaw")
-            ud.set(activeAppearanceRaw, forKey: "widget.appearanceRaw")
-            ud.set(prayerCityPresetID, forKey: "widget.prayerCityPresetID")
-            ud.set(hijriMethod.rawValue, forKey: "widget.hijriMethod")
-            ud.set(hijriDayOffset, forKey: "widget.hijriDayOffset")
-            ud.set(dailyPageGoal, forKey: "widget.dailyPageGoal")
-            ud.set(readPagesToday.count, forKey: "widget.readPagesTodayCount")
-            ud.set(readPagesAllTime.count, forKey: "widget.readPagesAllCount")
-            ud.set(streakDays, forKey: "widget.streakDays")
-            ud.set(todayCompletedHabitPillarsCount, forKey: "widget.todayHabitsDone")
-            ud.set(isTodayHabitStreakActive, forKey: "widget.isTodayStreakActive")
-            ud.set(max(0, qadhaTargetDays - qadhaCompletedDays), forKey: "widget.qadhaRemaining")
-            ud.set(qadhaTargetDays, forKey: "widget.qadhaTarget")
-            ud.set(qadhaCompletedDays, forKey: "widget.qadhaCompleted")
-            ud.set(tasbihCount, forKey: "widget.tasbihCount")
-            ud.set(tasbihCycle, forKey: "widget.tasbihCycle")
-            ud.set(min(9, max(0, tasbihPhraseIndex)), forKey: "widget.tasbihPhraseIdx")
-            ud.set(completedList, forKey: "widget.completedPrayers")
-            ud.set(today, forKey: "widget.completedPrayersDate")
-            ud.set(fastedToday, forKey: "widget.fastedToday")
-            ud.set(isRamadanNow, forKey: "widget.isRamadan")
-            ud.set(hDay, forKey: "widget.hijriDay")
-            if let lr = lastRead {
-                ud.set(lr.surahNumber, forKey: "widget.lastSurahNumber")
-                ud.set(lr.ayahNumber, forKey: "widget.lastAyahNumber")
-                ud.set(lr.page, forKey: "widget.lastPage")
-                ud.set(lr.juz, forKey: "widget.lastJuz")
-            }
-            if let surahName { ud.set(surahName, forKey: "widget.lastSurahName") }
-            if let surahArabic { ud.set(surahArabic, forKey: "widget.lastSurahArabic") }
-        }
+        widgetSyncTask?.cancel()
+        writeWidgetSharedStateImmediately(surahName: surahName, surahArabic: surahArabic)
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    /// Merges any interactive Home Screen widget mutations (Tasbih taps, prayer check-ins, fasting toggles, +1 page logs) back into live app state.
-    func ingestInteractiveWidgetUpdates() {
-        let ud = UserDefaults(suiteName: "group.com.ivanaffriandi.alquran") ?? .standard
+    /// Merges any interactive Home Screen widget mutations (Tasbih taps, Adhkar taps, prayer check-ins, fasting toggles, +1 page logs) back into live app state.
+    func ingestInteractiveWidgetUpdates(triggerReload: Bool = true) {
+        guard let snap = QuranWidgetSharedBridge.readSnapshot() else { return }
         let today = Self.todayKey()
+        var didMutate = false
 
-        if ud.object(forKey: "widget.tasbihDirty") as? Bool == true {
-            tasbihCount = max(0, ud.integer(forKey: "widget.tasbihCount"))
-            ud.set(false, forKey: "widget.tasbihDirty")
+        if snap.tasbihDirty {
+            let nextCount = max(0, snap.tasbihCount)
+            if tasbihCount != nextCount {
+                tasbihCount = nextCount
+            }
+            recordHabitActivity()
+            didMutate = true
         }
-        if ud.object(forKey: "widget.tasbihPhraseDirty") as? Bool == true {
-            tasbihPhraseIndex = max(0, min(9, ud.integer(forKey: "widget.tasbihPhraseIdx")))
-            ud.set(false, forKey: "widget.tasbihPhraseDirty")
+        if snap.tasbihPhraseDirty {
+            let nextIdx = max(0, min(9, snap.tasbihPhraseIdx))
+            if tasbihPhraseIndex != nextIdx {
+                tasbihPhraseIndex = nextIdx
+            }
+            didMutate = true
         }
-
-        if ud.object(forKey: "widget.prayersDirty") as? Bool == true,
-           ud.string(forKey: "widget.completedPrayersDate") == today,
-           let list = ud.array(forKey: "widget.completedPrayers") as? [String] {
+        if snap.adhkarDirty && snap.adhkarDate == today {
+            let widgetKey = "widget_adhkar_\(snap.adhkarIdx)"
+            let recorded = max(adhkarCountsToday[widgetKey] ?? 0, max(1, snap.adhkarCount))
+            adhkarCountsToday[widgetKey] = recorded
+            recordHabitActivity()
+            didMutate = true
+        }
+        if snap.prayersDirty && snap.completedPrayersDate == today {
             var entry = worshipEntry(for: Date())
-            entry.completedPrayers = Set(list)
+            entry.completedPrayers = Set(snap.completedPrayers)
             dailyWorshipByDate[today] = entry.hasAnyActivity ? entry : nil
-            if !list.isEmpty { recordHabitActivity() }
-            ud.set(false, forKey: "widget.prayersDirty")
+            if !snap.completedPrayers.isEmpty {
+                recordHabitActivity()
+            } else {
+                recalculateUnifiedHabitStreak()
+            }
+            didMutate = true
         }
-
-        if ud.object(forKey: "widget.fastingDirty") as? Bool == true,
-           ud.string(forKey: "widget.completedPrayersDate") == today {
-            let isFasted = ud.bool(forKey: "widget.fastedToday")
-            if isFasted {
+        if snap.fastingDirty && snap.completedPrayersDate == today {
+            if snap.fastedToday {
                 fastedDateKeys.insert(today)
+                if isHijriRamadan() {
+                    ramadanFastedDays.insert(hijriDayNumber())
+                }
                 recordHabitActivity()
             } else {
                 fastedDateKeys.remove(today)
+                if isHijriRamadan() {
+                    ramadanFastedDays.remove(hijriDayNumber())
+                }
+                recalculateUnifiedHabitStreak()
             }
-            ud.set(false, forKey: "widget.fastingDirty")
+            didMutate = true
         }
-
-        let extraPages = ud.integer(forKey: "widget.pendingExtraPages")
-        if extraPages > 0 {
-            ud.set(0, forKey: "widget.pendingExtraPages")
-            var cursor = lastRead?.page ?? 1
-            for _ in 0..<min(extraPages, 20) {
-                cursor = min(604, cursor + 1)
+        if snap.pendingExtraPages > 0 {
+            var cursor = (activeReaderLiveSpot ?? lastRead)?.page ?? 0
+            for _ in 0..<min(snap.pendingExtraPages, 30) {
+                cursor = min(604, max(1, cursor + 1))
                 readPagesToday.insert(cursor)
                 readPagesAllTime.insert(cursor)
             }
+            if var lr = lastRead {
+                lr.page = max(lr.page, cursor)
+                lr.updatedAt = Date()
+                lastRead = lr
+            }
             updateStreak(today: today)
+            didMutate = true
+        }
+
+        if didMutate {
+            QuranWidgetSharedBridge.mutateSnapshot { clean in
+                clean.tasbihDirty = false
+                clean.tasbihPhraseDirty = false
+                clean.adhkarDirty = false
+                clean.prayersDirty = false
+                clean.fastingDirty = false
+                clean.pendingExtraPages = 0
+            }
+            writeWidgetSharedStateImmediately()
+            if triggerReload {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
     }
 

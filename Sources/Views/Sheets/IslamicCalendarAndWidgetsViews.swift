@@ -1422,24 +1422,24 @@ struct HomeScreenWidgetsGuideSheet: View {
                 // Horizontal Interactive Widget Gallery Carousel (Astronomical Sun & Real Selenographic Moon + Archival Paper Variations!)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
-                        // 1. Astronomical Sun & Moon Prayer Sky Widget
+                        // 1. Astronomical Giant Sun & Moon Prayer Sky Widget
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {
                                 Text(snap.preset.cityName)
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .foregroundStyle(Color.white.opacity(0.76))
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(Color.white.opacity(0.82))
                                     .lineLimit(1)
                                 Spacer()
                                 Image(systemName: "circle")
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(Color.white.opacity(0.48))
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(Color.white.opacity(0.75))
                             }
                             Spacer(minLength: 4)
                             Text(snap.nextPrayer.kind.title(for: lang))
                                 .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(Color(red: 0.98, green: 0.88, blue: 0.64))
+                                .foregroundStyle(Color(red: 1.0, green: 0.90, blue: 0.66))
                             Text(snap.formattedTime(snap.nextPrayer.time))
-                                .font(.system(size: 26, weight: .semibold).monospacedDigit())
+                                .font(.system(size: 26, weight: .bold).monospacedDigit())
                                 .tracking(-0.8)
                                 .foregroundStyle(Color.white)
                             Capsule()
@@ -1447,33 +1447,37 @@ struct HomeScreenWidgetsGuideSheet: View {
                                 .frame(height: 3.5)
                                 .overlay(alignment: .leading) {
                                     Capsule()
-                                        .fill(Color(red: 0.98, green: 0.88, blue: 0.64))
+                                        .fill(Color(red: 1.0, green: 0.90, blue: 0.66))
                                         .frame(width: 64, height: 3.5)
                                 }
                                 .padding(.top, 3)
                         }
+                        .shadow(color: Color.black.opacity(0.40), radius: 4, x: 0, y: 1.5)
                         .padding(15)
                         .frame(width: 144, height: 144, alignment: .leading)
                         .background {
                             ZStack {
                                 LinearGradient(
                                     colors: [
-                                        Color(red: 0.08, green: 0.25, blue: 0.52),
-                                        Color(red: 0.16, green: 0.39, blue: 0.66),
-                                        Color(red: 0.32, green: 0.52, blue: 0.74)
+                                        Color(red: 0.07, green: 0.22, blue: 0.48),
+                                        Color(red: 0.14, green: 0.36, blue: 0.64),
+                                        Color(red: 0.26, green: 0.48, blue: 0.72)
                                     ],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
-                                RadialGradient(
-                                    colors: [
-                                        Color.white.opacity(0.95),
-                                        Color(red: 1.0, green: 0.92, blue: 0.70).opacity(0.46),
-                                        Color.clear
-                                    ],
-                                    center: UnitPoint(x: 0.76, y: 0.28),
-                                    startRadius: 2,
-                                    endRadius: 34
+                                if let sunCG = InAppWidgetPreviewCelestialTextures.solarPhotosphereImage {
+                                    Image(decorative: sunCG, scale: 2.0)
+                                        .resizable()
+                                        .interpolation(.high)
+                                        .frame(width: 112, height: 112)
+                                        .shadow(color: Color(red: 1.0, green: 0.80, blue: 0.38).opacity(0.50), radius: 14)
+                                        .offset(x: 42, y: -38)
+                                }
+                                LinearGradient(
+                                    colors: [.clear, Color.black.opacity(0.32)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
                                 )
                             }
                             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -1483,78 +1487,57 @@ struct HomeScreenWidgetsGuideSheet: View {
                                 .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
                         )
 
-                        // 2. NEW Lunar Streak Selenographic Moon Widget Preview
+                        // 2. Giant Lunar Streak Selenographic Moon Widget Preview
                         VStack(alignment: .leading, spacing: 3) {
-                            HStack(alignment: .top) {
-                                ZStack {
-                                    RadialGradient(
-                                        colors: [
-                                            Color(red: 1.0, green: 0.97, blue: 0.88).opacity(0.36),
-                                            Color(red: 0.76, green: 0.86, blue: 1.0).opacity(0.12),
-                                            .clear
-                                        ],
-                                        center: .center,
-                                        startRadius: 8,
-                                        endRadius: 34
-                                    )
-                                    .frame(width: 68, height: 68)
-
-                                    Circle()
-                                        .fill(
-                                            RadialGradient(
-                                                colors: [
-                                                    Color(red: 0.98, green: 0.96, blue: 0.91),
-                                                    Color(red: 0.74, green: 0.73, blue: 0.70),
-                                                    Color(red: 0.14, green: 0.18, blue: 0.28)
-                                                ],
-                                                center: UnitPoint(x: 0.65, y: 0.42),
-                                                startRadius: 2,
-                                                endRadius: 32
-                                            )
-                                        )
-                                        .frame(width: 56, height: 56)
-                                        .overlay(
-                                            Circle().strokeBorder(Color.white.opacity(0.28), lineWidth: 0.6)
-                                        )
-                                }
-                                .frame(width: 58, height: 58)
-
-                                Spacer()
-
-                                Text("Streak")
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(Color.white.opacity(0.65))
-                            }
+                            Text("Streak")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.75))
 
                             Spacer(minLength: 4)
 
                             HStack(alignment: .firstTextBaseline, spacing: 3.5) {
                                 Text("\(max(1, store.streakDays))")
-                                    .font(.system(size: 27, weight: .bold).monospacedDigit())
+                                    .font(.system(size: 28, weight: .bold).monospacedDigit())
                                     .tracking(-0.8)
                                     .foregroundStyle(Color.white)
                                 Text(L.daysUnit(lang))
-                                    .font(.system(size: 11.5, weight: .medium))
-                                    .foregroundStyle(Color.white.opacity(0.75))
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(Color.white.opacity(0.78))
                             }
 
                             Text(L.m(lang, en: "Lunar Streak", id: "Streak Bulan", nl: "Maanreeks", fr: "Série lunaire", de: "Mondserie", zh: "月相连续", ja: "月相連続"))
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(Color(red: 0.98, green: 0.90, blue: 0.70))
                         }
+                        .shadow(color: Color.black.opacity(0.42), radius: 4, x: 0, y: 1.5)
                         .padding(15)
                         .frame(width: 144, height: 144, alignment: .leading)
-                        .background(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.038, green: 0.056, blue: 0.122),
-                                    Color(red: 0.088, green: 0.132, blue: 0.252)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        )
+                        .background {
+                            ZStack {
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.032, green: 0.048, blue: 0.112),
+                                        Color(red: 0.075, green: 0.114, blue: 0.218)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                                if let moonCG = InAppWidgetPreviewCelestialTextures.gibbousMoonImage {
+                                    Image(decorative: moonCG, scale: 2.0)
+                                        .resizable()
+                                        .interpolation(.high)
+                                        .frame(width: 116, height: 116)
+                                        .shadow(color: Color.white.opacity(0.24), radius: 12)
+                                        .offset(x: 42, y: -36)
+                                }
+                                LinearGradient(
+                                    colors: [.clear, Color.black.opacity(0.34)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        }
                         .overlay(
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
                                 .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
@@ -1681,54 +1664,52 @@ struct HomeScreenWidgetsGuideSheet: View {
                                 .strokeBorder(Color.white.opacity(0.15), lineWidth: 0.75)
                         )
 
-                        // 6. Small Hijri & Selenographic Moon Phase Widget
+                        // 6. Small Hijri & Giant Selenographic Moon Phase Widget
                         let hComps = store.hijriComponents(for: Date())
                         let hMonthName = QuranStore.canonicalHijriMonthName(hComps.month ?? 1, short: false, language: lang)
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Circle()
-                                    .fill(
-                                        RadialGradient(
-                                            colors: [
-                                                Color(red: 0.99, green: 0.97, blue: 0.91),
-                                                Color(red: 0.72, green: 0.71, blue: 0.68),
-                                                Color(red: 0.16, green: 0.20, blue: 0.30)
-                                            ],
-                                            center: UnitPoint(x: 0.62, y: 0.40),
-                                            startRadius: 1,
-                                            endRadius: 16
-                                        )
-                                    )
-                                    .frame(width: 44, height: 44)
-                                    .shadow(color: Color.white.opacity(0.32), radius: 10)
-                                Spacer()
-                                Text(L.hijriYearFormatted(lang, hComps.year ?? 1448))
-                                    .font(.system(size: 10, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(Color.white.opacity(0.68))
-                            }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(L.hijriYearFormatted(lang, hComps.year ?? 1448))
+                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(Color.white.opacity(0.74))
                             Spacer(minLength: 4)
                             Text("\(store.hijriDayNumber())")
-                                .font(.system(size: 31, weight: .semibold).monospacedDigit())
+                                .font(.system(size: 32, weight: .bold).monospacedDigit())
                                 .tracking(-1.0)
                                 .foregroundStyle(Color.white)
                             Text(hMonthName)
                                 .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.92))
+                                .foregroundStyle(Color.white.opacity(0.94))
                                 .lineLimit(1)
                         }
+                        .shadow(color: Color.black.opacity(0.42), radius: 4, x: 0, y: 1.5)
                         .padding(15)
                         .frame(width: 144, height: 144, alignment: .leading)
-                        .background(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.038, green: 0.056, blue: 0.122),
-                                    Color(red: 0.095, green: 0.144, blue: 0.268)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        )
+                        .background {
+                            ZStack {
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.032, green: 0.048, blue: 0.112),
+                                        Color(red: 0.088, green: 0.134, blue: 0.252)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                                if let moonCG = InAppWidgetPreviewCelestialTextures.gibbousMoonImage {
+                                    Image(decorative: moonCG, scale: 2.0)
+                                        .resizable()
+                                        .interpolation(.high)
+                                        .frame(width: 118, height: 118)
+                                        .shadow(color: Color.white.opacity(0.24), radius: 12)
+                                        .offset(x: 42, y: -36)
+                                }
+                                LinearGradient(
+                                    colors: [.clear, Color.black.opacity(0.34)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        }
                         .overlay(
                             RoundedRectangle(cornerRadius: 24, style: .continuous)
                                 .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
@@ -1816,4 +1797,128 @@ struct HomeScreenWidgetsGuideSheet: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12.5)
     }
+}
+
+private enum InAppWidgetPreviewCelestialTextures {
+    private static func hash2D(_ ix: Int, _ iy: Int) -> Double {
+        var n = ix &* 374761393 &+ iy &* 668265263
+        n = (n ^ (n >> 13)) &* 1274126177
+        n = n ^ (n >> 16)
+        return Double(n & 0x7fffffff) / Double(0x7fffffff)
+    }
+
+    private static func valueNoise(_ x: Double, _ y: Double) -> Double {
+        let ix = Int(floor(x)), iy = Int(floor(y))
+        let fx = x - floor(x), fy = y - floor(y)
+        let ux = fx * fx * (3.0 - 2.0 * fx)
+        let uy = fy * fy * (3.0 - 2.0 * fy)
+        let a = hash2D(ix, iy), b = hash2D(ix + 1, iy)
+        let c = hash2D(ix, iy + 1), d = hash2D(ix + 1, iy + 1)
+        return (a * (1 - ux) + b * ux) * (1 - uy) + (c * (1 - ux) + d * ux) * uy
+    }
+
+    private static func fbm(_ x: Double, _ y: Double, octaves: Int = 4) -> Double {
+        var sum = 0.0, amp = 0.5, freq = 1.0, norm = 0.0
+        for _ in 0..<octaves {
+            sum += amp * valueNoise(x * freq, y * freq)
+            norm += amp; amp *= 0.5; freq *= 2.07
+        }
+        return sum / max(0.0001, norm)
+    }
+
+    static let solarPhotosphereImage: CGImage? = {
+        let dim = 176
+        var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
+        let invR = 2.0 / Double(dim)
+        for py in 0..<dim {
+            let ny = (Double(py) + 0.5) * invR - 1.0
+            for px in 0..<dim {
+                let nx = (Double(px) + 0.5) * invR - 1.0
+                let r2 = nx * nx + ny * ny
+                if r2 > 1.0 { continue }
+                let idx = (py * dim + px) * 4
+                let r = sqrt(r2)
+                let mu = sqrt(max(0.0004, 1.0 - r2))
+                let granA = fbm(nx * 24.0 + 3.1, ny * 24.0 + mu * 6.0, octaves: 4)
+                let granB = fbm(nx * 10.0 - 2.4, ny * 10.0 + 5.1, octaves: 3)
+                let limbFaculae = exp(-pow((mu - 0.42) / 0.20, 2.0)) * max(0.0, granB - 0.48) * 0.42
+                let mod = 0.90 + 0.20 * granA + limbFaculae
+                let sr = min(1.0, (0.50 + 0.66 * mu - 0.16 * mu * mu) * mod * 1.04)
+                let sg = min(1.0, (0.24 + 0.96 * mu - 0.20 * mu * mu) * mod * 0.92)
+                let sb = min(1.0, (0.06 + 1.04 * pow(mu, 1.38) - 0.10 * mu * mu) * mod * 0.70)
+                let edgeAA = max(0.0, min(1.0, (1.0 - r) * Double(dim) * 0.52))
+                let aByte = UInt8((edgeAA * 255.0).rounded())
+                let af = Double(aByte) / 255.0
+                pixels[idx + 0] = UInt8((sr * af * 255.0).rounded())
+                pixels[idx + 1] = UInt8((sg * af * 255.0).rounded())
+                pixels[idx + 2] = UInt8((sb * af * 255.0).rounded())
+                pixels[idx + 3] = aByte
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(
+            width: dim, height: dim, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: dim * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+        )
+    }()
+
+    static let gibbousMoonImage: CGImage? = {
+        let dim = 176
+        var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
+        let maria: [(Double, Double, Double, Double, Double)] = [
+            (33, -17, 21, 24, 0.44), (27, 18, 18, 20, 0.46), (9, 30, 18, 22, 0.45),
+            (17, 58, 12, 14, 0.48), (18, -44, 28, 24, 0.42), (-20, -15, 18, 19, 0.39)
+        ]
+        let sunX = 0.62, sunY = -0.06, sunZ = 0.78
+        let invR = 2.0 / Double(dim)
+        for py in 0..<dim {
+            let ny = (Double(py) + 0.5) * invR - 1.0
+            for px in 0..<dim {
+                let nx = (Double(px) + 0.5) * invR - 1.0
+                let r2 = nx * nx + ny * ny
+                if r2 > 1.0 { continue }
+                let idx = (py * dim + px) * 4
+                let r = sqrt(r2)
+                let nz = sqrt(max(0.0004, 1.0 - r2))
+                let latDeg = asin(max(-1.0, min(1.0, -ny))) * 180.0 / .pi
+                let lonDeg = atan2(nx, nz) * 180.0 / .pi
+                let reg = fbm(lonDeg * 0.16 + 11.0, latDeg * 0.16 + 5.0, octaves: 4)
+                let c0 = fbm(lonDeg * 0.48 + 23.0, latDeg * 0.48 + 17.0, octaves: 4)
+                let c1 = fbm((lonDeg + 0.9) * 0.48 + 23.0, latDeg * 0.48 + 17.0, octaves: 4)
+                var alb = 0.80 + 0.18 * reg + 0.24 * (c1 - c0)
+                var mare = 0.0
+                for m in maria {
+                    let dist = hypot((latDeg - m.0) / m.2, (lonDeg - m.1) / m.3)
+                    if dist < 1.32 {
+                        let f = max(0.0, min(1.0, (1.28 - dist) / 0.82))
+                        mare += f * f * (3.0 - 2.0 * f) * m.4 * (1.0 - mare * 0.6)
+                    }
+                }
+                alb = max(0.18, min(1.0, alb - min(0.56, mare) * 0.92))
+                let dot = nx * sunX + ny * sunY + nz * sunZ + (c1 - c0) * 0.26
+                let term = max(0.0, min(1.0, (dot + 0.05) / 0.12))
+                let smooth = term * term * (3.0 - 2.0 * term)
+                let mu0 = max(0.0, dot)
+                let lommel = (mu0 / max(0.001, mu0 + 0.46 * nz + 0.04)) * 1.52
+                let lit = alb * lommel * smooth
+                let es = alb * 0.08 * (1.0 - smooth)
+                let edgeAA = max(0.0, min(1.0, (1.0 - r) * Double(dim) * 0.52))
+                let aByte = UInt8((edgeAA * 255.0).rounded())
+                let af = Double(aByte) / 255.0
+                pixels[idx + 0] = UInt8((min(1.0, lit * 1.01 + es * 0.8) * af * 255.0).rounded())
+                pixels[idx + 1] = UInt8((min(1.0, lit * 0.99 + es * 0.9) * af * 255.0).rounded())
+                pixels[idx + 2] = UInt8((min(1.0, lit * 0.95 + es * 1.1) * af * 255.0).rounded())
+                pixels[idx + 3] = aByte
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(
+            width: dim, height: dim, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: dim * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+        )
+    }()
 }

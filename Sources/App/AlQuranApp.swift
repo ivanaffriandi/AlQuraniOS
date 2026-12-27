@@ -565,6 +565,8 @@ private struct AlQuranRootView: View {
                     } else {
                         QuranCloudSyncService.shared.probeCloudBackupForRecovery()
                     }
+                    let sObj = repository.surah((store.activeReaderLiveSpot ?? store.lastRead)?.surahNumber ?? 1)
+                    store.syncWidgetSharedDefaults(surahName: sObj?.name, surahArabic: sObj?.arabicName)
                     store.syncPrayerLiveActivity()
                     consumePendingShortcutIfAny()
                     if repository.isLoaded {
@@ -578,8 +580,16 @@ private struct AlQuranRootView: View {
                         )
                     }
                 } else {
+                    if let liveSpot = store.activeReaderLiveSpot {
+                        store.markRead(
+                            surahNumber: liveSpot.surahNumber,
+                            ayahNumber: liveSpot.ayahNumber,
+                            page: liveSpot.page,
+                            juz: liveSpot.juz
+                        )
+                    }
                     store.flushPendingPersistence()
-                    let sObj = repository.surah(store.lastRead?.surahNumber ?? 1)
+                    let sObj = repository.surah((store.activeReaderLiveSpot ?? store.lastRead)?.surahNumber ?? 1)
                     store.syncWidgetSharedDefaults(surahName: sObj?.name, surahArabic: sObj?.arabicName)
                     QuranCloudSyncService.shared.pushNow()
                 }

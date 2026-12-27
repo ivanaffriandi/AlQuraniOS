@@ -42,8 +42,25 @@ if [ ! -d "$APP_BUNDLE" ]; then
   APP_BUNDLE="$ROOT_DIR/build/DerivedDataDevice/Build/Products/Release-iphoneos/AlQuran.app"
 fi
 
-echo "=== 4. Packaging AlQuran.ipa for Physical iPhone ==="
+echo "=== 4. Packaging AlQuran.ipa for Physical iPhone (With Embedded App Group Entitlements for Live Widget Sync) ==="
 cp -R "$APP_BUNDLE" "$ROOT_DIR/build/ipa-stage/Payload/AlQuran.app"
+APPGROUP_ENT="$ROOT_DIR/build/appgroup-shared.entitlements"
+cat > "$APPGROUP_ENT" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.ivanaffriandi.alquran</string>
+	</array>
+</dict>
+</plist>
+EOF
+if [ -d "$ROOT_DIR/build/ipa-stage/Payload/AlQuran.app/PlugIns/AlQuranWidgets.appex" ]; then
+  codesign --force --sign - --entitlements "$APPGROUP_ENT" "$ROOT_DIR/build/ipa-stage/Payload/AlQuran.app/PlugIns/AlQuranWidgets.appex"
+fi
+codesign --force --sign - --entitlements "$APPGROUP_ENT" "$ROOT_DIR/build/ipa-stage/Payload/AlQuran.app"
 (
   cd "$ROOT_DIR/build/ipa-stage"
   zip -qry "$ROOT_DIR/build/out/AlQuran.ipa" Payload
@@ -53,6 +70,7 @@ ls -lh "$ROOT_DIR/build/out/AlQuran.ipa"
 echo "=== 5. Packaging Standalone 1-App-ID AlQuran-NoWidgets.ipa (Best for Sideloadly Free Apple ID) ==="
 cp -R "$APP_BUNDLE" "$ROOT_DIR/build/ipa-nowidgets/Payload/AlQuran.app"
 rm -rf "$ROOT_DIR/build/ipa-nowidgets/Payload/AlQuran.app/PlugIns"
+codesign --force --sign - "$ROOT_DIR/build/ipa-nowidgets/Payload/AlQuran.app"
 (
   cd "$ROOT_DIR/build/ipa-nowidgets"
   zip -qry "$ROOT_DIR/build/out/AlQuran-NoWidgets.ipa" Payload

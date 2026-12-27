@@ -150,17 +150,35 @@ struct PrayerCityPreset: Identifiable, Equatable, Sendable {
     private static let gpsHasFixKey = "alquran.gpsHasFix"
 
     static var hasSavedGPSLocation: Bool {
-        UserDefaults.standard.bool(forKey: gpsHasFixKey)
+        if let snap = QuranWidgetSharedBridge.readSnapshot(), snap.gpsHasFix {
+            return true
+        }
+        return QuranWidgetSharedBridge.primaryDefaults.bool(forKey: gpsHasFixKey)
+            || UserDefaults.standard.bool(forKey: gpsHasFixKey)
     }
 
     static func saveGPSLocation(latitude: Double, longitude: Double, cityName: String?) {
-        let ud = UserDefaults.standard
-        ud.set(latitude, forKey: gpsLatKey)
-        ud.set(longitude, forKey: gpsLonKey)
-        if let cityName, !cityName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            ud.set(cityName, forKey: gpsCityKey)
+        let trimmedCity: String? = {
+            guard let cityName else { return nil }
+            let c = cityName.trimmingCharacters(in: .whitespacesAndNewlines)
+            return c.isEmpty ? nil : c
+        }()
+        for ud in QuranWidgetSharedBridge.allDefaults {
+            ud.set(latitude, forKey: gpsLatKey)
+            ud.set(longitude, forKey: gpsLonKey)
+            if let trimmedCity {
+                ud.set(trimmedCity, forKey: gpsCityKey)
+            }
+            ud.set(true, forKey: gpsHasFixKey)
         }
-        ud.set(true, forKey: gpsHasFixKey)
+        QuranWidgetSharedBridge.mutateSnapshot { snap in
+            snap.gpsHasFix = true
+            snap.gpsLatitude = latitude
+            snap.gpsLongitude = longitude
+            if let trimmedCity {
+                snap.gpsCityName = trimmedCity
+            }
+        }
     }
 
     static func regionalMethod(for timeZone: TimeZone) -> PrayerCalculationMethod {
@@ -238,19 +256,33 @@ struct PrayerCityPreset: Identifiable, Equatable, Sendable {
     ]
 
     static func resolve(presetID: String, deviceTimeZone: TimeZone = .current) -> PrayerCityPreset {
-        if presetID == gpsID, UserDefaults.standard.bool(forKey: gpsHasFixKey) {
-            let ud = UserDefaults.standard
-            let lat = ud.double(forKey: gpsLatKey)
-            let lon = ud.double(forKey: gpsLonKey)
-            let savedCity = ud.string(forKey: gpsCityKey) ?? "GPS"
-            return PrayerCityPreset(
-                id: gpsID,
-                cityName: savedCity,
-                timeZoneID: deviceTimeZone.identifier,
-                latitude: lat,
-                longitude: lon,
-                method: regionalMethod(for: deviceTimeZone)
-            )
+        if presetID == gpsID {
+            if let snap = QuranWidgetSharedBridge.readSnapshot(), snap.gpsHasFix {
+                let city = snap.gpsCityName.isEmpty ? "GPS" : snap.gpsCityName
+                return PrayerCityPreset(
+                    id: gpsID,
+                    cityName: city,
+                    timeZoneID: deviceTimeZone.identifier,
+                    latitude: snap.gpsLatitude,
+                    longitude: snap.gpsLongitude,
+                    method: regionalMethod(for: deviceTimeZone)
+                )
+            }
+            let ud = QuranWidgetSharedBridge.primaryDefaults
+            if ud.bool(forKey: gpsHasFixKey) || UserDefaults.standard.bool(forKey: gpsHasFixKey) {
+                let source = ud.bool(forKey: gpsHasFixKey) ? ud : UserDefaults.standard
+                let lat = source.double(forKey: gpsLatKey)
+                let lon = source.double(forKey: gpsLonKey)
+                let savedCity = source.string(forKey: gpsCityKey) ?? "GPS"
+                return PrayerCityPreset(
+                    id: gpsID,
+                    cityName: savedCity,
+                    timeZoneID: deviceTimeZone.identifier,
+                    latitude: lat,
+                    longitude: lon,
+                    method: regionalMethod(for: deviceTimeZone)
+                )
+            }
         }
 
         if presetID != autoID, presetID != gpsID, let explicit = allPresets.first(where: { $0.id == presetID }) {
@@ -682,5 +714,384 @@ enum QuranPrayerCalculator {
         var r = h.truncatingRemainder(dividingBy: 24.0)
         if r < 0 { r += 24.0 }
         return r
+    }
+}
+
+// MARK: - Instant Cross-Process App <-> WidgetKit Atomic Sync Bridge (Official & Sideloaded App Groups!)
+
+struct QuranWidgetSyncSnapshot: Codable, Sendable {
+    var updatedAt: Double = Date().timeIntervalSince1970
+    var languageRaw: String = "en"
+    var themeRaw: String = "ivory"
+    var appearanceRaw: String = "system"
+    var prayerCityPresetID: String = PrayerCityPreset.autoID
+    var gpsHasFix: Bool = false
+    var gpsLatitude: Double = 0
+    var gpsLongitude: Double = 0
+    var gpsCityName: String = "GPS"
+
+    var hijriMethodRaw: String = "kemenagMabims"
+    var hijriDayOffset: Int = 0
+    var isRamadan: Bool = false
+    var hijriDay: Int = 1
+
+    var dailyPageGoal: Int = 4
+    var readPagesTodayCount: Int = 0
+    var readPagesAllCount: Int = 0
+    var streakDays: Int = 0
+    var isTodayStreakActive: Bool = false
+    var todayHabitsDone: Int = 0
+
+    var lastSurahNumber: Int = 1
+    var lastAyahNumber: Int = 1
+    var lastPage: Int = 1
+    var lastJuz: Int = 1
+    var lastSurahName: String = "Al-Fatihah"
+    var lastSurahArabic: String = "الفاتحة"
+
+    var qadhaTarget: Int = 0
+    var qadhaCompleted: Int = 0
+    var qadhaRemaining: Int = 0
+
+    var tasbihCount: Int = 0
+    var tasbihCycle: Int = 33
+    var tasbihPhraseIdx: Int = 0
+
+    var completedPrayersDate: String = ""
+    var completedPrayers: [String] = []
+    var fastedToday: Bool = false
+
+    var adhkarDate: String = ""
+    var adhkarIdx: Int = 0
+    var adhkarCount: Int = 0
+    var verseOffset: Int = 0
+
+    // Interactive Widget -> App Mutation Flags
+    var tasbihDirty: Bool = false
+    var tasbihPhraseDirty: Bool = false
+    var prayersDirty: Bool = false
+    var fastingDirty: Bool = false
+    var adhkarDirty: Bool = false
+    var pendingExtraPages: Int = 0
+}
+
+enum QuranWidgetSharedBridge {
+    static let canonicalSuiteName = "group.com.ivanaffriandi.alquran"
+    private static let snapshotFileName = "alquran-widget-sync-v2.json"
+    private static let fileLock = NSLock()
+
+    /// Discovers both the canonical App Group ID and any re-signed host App Group ID (e.g. AltStore / SideStore / Sideloadly team-suffixed bundle IDs).
+    static let candidateSuiteNames: [String] = {
+        var list: [String] = []
+        if let bid = Bundle.main.bundleIdentifier, !bid.isEmpty {
+            let hostID: String
+            if bid.hasSuffix(".widgets") {
+                hostID = String(bid.dropLast(".widgets".count))
+            } else {
+                hostID = bid
+            }
+            let dynamicSuite = "group.\(hostID)"
+            if !list.contains(dynamicSuite) {
+                list.append(dynamicSuite)
+            }
+        }
+        if !list.contains(canonicalSuiteName) {
+            list.append(canonicalSuiteName)
+        }
+        return list
+    }()
+
+    static let activeGroupContainerURL: URL? = {
+        let fm = FileManager.default
+        for suite in candidateSuiteNames {
+            if let url = fm.containerURL(forSecurityApplicationGroupIdentifier: suite) {
+                return url
+            }
+        }
+        return nil
+    }()
+
+    static let activeSuiteName: String = {
+        let fm = FileManager.default
+        for suite in candidateSuiteNames {
+            if fm.containerURL(forSecurityApplicationGroupIdentifier: suite) != nil {
+                return suite
+            }
+        }
+        return candidateSuiteNames.first ?? canonicalSuiteName
+    }()
+
+    static var primaryDefaults: UserDefaults {
+        for suite in candidateSuiteNames {
+            if let ud = UserDefaults(suiteName: suite) {
+                return ud
+            }
+        }
+        return .standard
+    }
+
+    static var allDefaults: [UserDefaults] {
+        var result: [UserDefaults] = []
+        for suite in candidateSuiteNames {
+            if let ud = UserDefaults(suiteName: suite) {
+                result.append(ud)
+            }
+        }
+        result.append(.standard)
+        return result
+    }
+
+    private static var snapshotFileURL: URL? {
+        guard let container = activeGroupContainerURL else { return nil }
+        let dir = container.appendingPathComponent("Library/Application Support", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent(snapshotFileName, isDirectory: false)
+    }
+
+    static func todayKey(for date: Date = Date()) -> String {
+        let cal = Calendar.current
+        let comps = cal.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", comps.year ?? 2026, comps.month ?? 1, comps.day ?? 1)
+    }
+
+    static func readSnapshot() -> QuranWidgetSyncSnapshot? {
+        fileLock.lock()
+        defer { fileLock.unlock() }
+        if let url = snapshotFileURL,
+           let data = try? Data(contentsOf: url),
+           let decoded = try? JSONDecoder().decode(QuranWidgetSyncSnapshot.self, from: data) {
+            return decoded
+        }
+        let ud = primaryDefaults
+        guard ud.object(forKey: "widget.language") != nil || ud.object(forKey: "widget.themeRaw") != nil else {
+            return nil
+        }
+        var snap = QuranWidgetSyncSnapshot()
+        snap.languageRaw = ud.string(forKey: "widget.language") ?? "en"
+        snap.themeRaw = ud.string(forKey: "widget.themeRaw") ?? "ivory"
+        snap.appearanceRaw = ud.string(forKey: "widget.appearanceRaw") ?? "system"
+        snap.prayerCityPresetID = ud.string(forKey: "widget.prayerCityPresetID") ?? PrayerCityPreset.autoID
+        snap.gpsHasFix = ud.bool(forKey: "alquran.gpsHasFix")
+        snap.gpsLatitude = ud.double(forKey: "alquran.gpsLatitude")
+        snap.gpsLongitude = ud.double(forKey: "alquran.gpsLongitude")
+        snap.gpsCityName = ud.string(forKey: "alquran.gpsCityName") ?? "GPS"
+        snap.hijriMethodRaw = ud.string(forKey: "widget.hijriMethod") ?? "kemenagMabims"
+        snap.hijriDayOffset = ud.integer(forKey: "widget.hijriDayOffset")
+        snap.isRamadan = ud.bool(forKey: "widget.isRamadan")
+        snap.hijriDay = max(1, ud.integer(forKey: "widget.hijriDay"))
+        let goal = ud.integer(forKey: "widget.dailyPageGoal")
+        snap.dailyPageGoal = goal > 0 ? goal : 4
+        snap.readPagesTodayCount = max(0, ud.integer(forKey: "widget.readPagesTodayCount"))
+        snap.readPagesAllCount = max(0, ud.integer(forKey: "widget.readPagesAllCount"))
+        snap.streakDays = max(0, ud.integer(forKey: "widget.streakDays"))
+        snap.isTodayStreakActive = ud.bool(forKey: "widget.isTodayStreakActive")
+        snap.todayHabitsDone = max(0, ud.integer(forKey: "widget.todayHabitsDone"))
+        let sNum = max(1, min(114, ud.integer(forKey: "widget.lastSurahNumber") == 0 ? 1 : ud.integer(forKey: "widget.lastSurahNumber")))
+        let canonical = canonicalSurahNames(for: sNum)
+        snap.lastSurahNumber = sNum
+        snap.lastAyahNumber = max(1, ud.integer(forKey: "widget.lastAyahNumber"))
+        snap.lastPage = max(1, ud.integer(forKey: "widget.lastPage"))
+        snap.lastJuz = max(1, ud.integer(forKey: "widget.lastJuz"))
+        snap.lastSurahName = ud.string(forKey: "widget.lastSurahName") ?? canonical.latin
+        snap.lastSurahArabic = ud.string(forKey: "widget.lastSurahArabic") ?? canonical.arabic
+        snap.qadhaTarget = max(0, ud.integer(forKey: "widget.qadhaTarget"))
+        snap.qadhaCompleted = max(0, ud.integer(forKey: "widget.qadhaCompleted"))
+        snap.qadhaRemaining = max(0, ud.integer(forKey: "widget.qadhaRemaining"))
+        snap.tasbihCount = max(0, ud.integer(forKey: "widget.tasbihCount"))
+        let cyc = ud.integer(forKey: "widget.tasbihCycle")
+        snap.tasbihCycle = [33, 99].contains(cyc) ? cyc : 33
+        snap.tasbihPhraseIdx = max(0, ud.integer(forKey: "widget.tasbihPhraseIdx"))
+        snap.completedPrayersDate = ud.string(forKey: "widget.completedPrayersDate") ?? ""
+        snap.completedPrayers = (ud.array(forKey: "widget.completedPrayers") as? [String]) ?? []
+        snap.fastedToday = ud.bool(forKey: "widget.fastedToday")
+        snap.adhkarDate = ud.string(forKey: "widget.adhkarDate") ?? ""
+        snap.adhkarIdx = max(0, ud.integer(forKey: "widget.adhkarIdx"))
+        snap.adhkarCount = max(0, ud.integer(forKey: "widget.adhkarCount"))
+        snap.verseOffset = ud.integer(forKey: "widget.verseOffset")
+        snap.tasbihDirty = ud.bool(forKey: "widget.tasbihDirty")
+        snap.tasbihPhraseDirty = ud.bool(forKey: "widget.tasbihPhraseDirty")
+        snap.prayersDirty = ud.bool(forKey: "widget.prayersDirty")
+        snap.fastingDirty = ud.bool(forKey: "widget.fastingDirty")
+        snap.adhkarDirty = ud.bool(forKey: "widget.adhkarDirty")
+        snap.pendingExtraPages = max(0, ud.integer(forKey: "widget.pendingExtraPages"))
+        return snap
+    }
+
+    static func writeSnapshot(_ snapshot: QuranWidgetSyncSnapshot) {
+        var snap = snapshot
+        snap.updatedAt = Date().timeIntervalSince1970
+
+        fileLock.lock()
+        if let url = snapshotFileURL,
+           let encoded = try? JSONEncoder().encode(snap) {
+            try? encoded.write(to: url, options: .atomic)
+        }
+        fileLock.unlock()
+
+        for ud in allDefaults {
+            ud.set(snap.languageRaw, forKey: "widget.language")
+            ud.set(snap.themeRaw, forKey: "widget.themeRaw")
+            ud.set(snap.appearanceRaw, forKey: "widget.appearanceRaw")
+            ud.set(snap.prayerCityPresetID, forKey: "widget.prayerCityPresetID")
+            if snap.gpsHasFix {
+                ud.set(true, forKey: "alquran.gpsHasFix")
+                ud.set(snap.gpsLatitude, forKey: "alquran.gpsLatitude")
+                ud.set(snap.gpsLongitude, forKey: "alquran.gpsLongitude")
+                ud.set(snap.gpsCityName, forKey: "alquran.gpsCityName")
+            }
+            ud.set(snap.hijriMethodRaw, forKey: "widget.hijriMethod")
+            ud.set(snap.hijriDayOffset, forKey: "widget.hijriDayOffset")
+            ud.set(snap.isRamadan, forKey: "widget.isRamadan")
+            ud.set(snap.hijriDay, forKey: "widget.hijriDay")
+            ud.set(snap.dailyPageGoal, forKey: "widget.dailyPageGoal")
+            ud.set(snap.readPagesTodayCount, forKey: "widget.readPagesTodayCount")
+            ud.set(snap.readPagesAllCount, forKey: "widget.readPagesAllCount")
+            ud.set(snap.streakDays, forKey: "widget.streakDays")
+            ud.set(snap.isTodayStreakActive, forKey: "widget.isTodayStreakActive")
+            ud.set(snap.todayHabitsDone, forKey: "widget.todayHabitsDone")
+            ud.set(snap.lastSurahNumber, forKey: "widget.lastSurahNumber")
+            ud.set(snap.lastAyahNumber, forKey: "widget.lastAyahNumber")
+            ud.set(snap.lastPage, forKey: "widget.lastPage")
+            ud.set(snap.lastJuz, forKey: "widget.lastJuz")
+            ud.set(snap.lastSurahName, forKey: "widget.lastSurahName")
+            ud.set(snap.lastSurahArabic, forKey: "widget.lastSurahArabic")
+            ud.set(snap.qadhaTarget, forKey: "widget.qadhaTarget")
+            ud.set(snap.qadhaCompleted, forKey: "widget.qadhaCompleted")
+            ud.set(snap.qadhaRemaining, forKey: "widget.qadhaRemaining")
+            ud.set(snap.tasbihCount, forKey: "widget.tasbihCount")
+            ud.set(snap.tasbihCycle, forKey: "widget.tasbihCycle")
+            ud.set(snap.tasbihPhraseIdx, forKey: "widget.tasbihPhraseIdx")
+            ud.set(snap.completedPrayersDate, forKey: "widget.completedPrayersDate")
+            ud.set(snap.completedPrayers, forKey: "widget.completedPrayers")
+            ud.set(snap.fastedToday, forKey: "widget.fastedToday")
+            ud.set(snap.adhkarDate, forKey: "widget.adhkarDate")
+            ud.set(snap.adhkarIdx, forKey: "widget.adhkarIdx")
+            ud.set(snap.adhkarCount, forKey: "widget.adhkarCount")
+            ud.set(snap.verseOffset, forKey: "widget.verseOffset")
+            ud.set(snap.tasbihDirty, forKey: "widget.tasbihDirty")
+            ud.set(snap.tasbihPhraseDirty, forKey: "widget.tasbihPhraseDirty")
+            ud.set(snap.prayersDirty, forKey: "widget.prayersDirty")
+            ud.set(snap.fastingDirty, forKey: "widget.fastingDirty")
+            ud.set(snap.adhkarDirty, forKey: "widget.adhkarDirty")
+            ud.set(snap.pendingExtraPages, forKey: "widget.pendingExtraPages")
+        }
+    }
+
+    @discardableResult
+    static func mutateSnapshot(_ transform: (inout QuranWidgetSyncSnapshot) -> Void) -> QuranWidgetSyncSnapshot {
+        var current = readSnapshot() ?? QuranWidgetSyncSnapshot()
+        transform(&current)
+        writeSnapshot(current)
+        return current
+    }
+
+    /// Canonical 114-Surah Transliterated & Arabic Names so `lastRead.surahNumber` ALWAYS resolves 100% accurately without stale cache!
+    private static let surahTable: [(latin: String, arabic: String)] = [
+        ("Al-Fatihah", "الفاتحة"), ("Al-Baqarah", "البقرة"), ("Ali 'Imran", "آل عمران"), ("An-Nisa'", "النساء"), ("Al-Ma'idah", "المائدة"),
+        ("Al-An'am", "الأنعام"), ("Al-A'raf", "الأعراف"), ("Al-Anfal", "الأنفال"), ("At-Tawbah", "التوبة"), ("Yunus", "يونس"),
+        ("Hud", "هود"), ("Yusuf", "يوسف"), ("Ar-Ra'd", "الرعد"), ("Ibrahim", "إبراهيم"), ("Al-Hijr", "الحجر"),
+        ("An-Nahl", "النحل"), ("Al-Isra'", "الإسراء"), ("Al-Kahf", "الكهف"), ("Maryam", "مريم"), ("Ta-Ha", "طه"),
+        ("Al-Anbiya'", "الأنبياء"), ("Al-Hajj", "الحج"), ("Al-Mu'minun", "المؤمنون"), ("An-Nur", "النور"), ("Al-Furqan", "الفرقان"),
+        ("Ash-Shu'ara'", "الشعراء"), ("An-Naml", "النمل"), ("Al-Qasas", "القصص"), ("Al-'Ankabut", "العنكبوت"), ("Ar-Rum", "الروم"),
+        ("Luqman", "لقمان"), ("As-Sajdah", "السجدة"), ("Al-Ahzab", "الأحزاب"), ("Saba'", "سبأ"), ("Fatir", "فاطر"),
+        ("Ya-Sin", "يس"), ("As-Saffat", "الصافات"), ("Sad", "ص"), ("Az-Zumar", "الزمر"), ("Ghafir", "غافر"),
+        ("Fussilat", "فصلت"), ("Ash-Shura", "الشورى"), ("Az-Zukhruf", "الزخرف"), ("Ad-Dukhan", "الدخان"), ("Al-Jathiyah", "الجاثية"),
+        ("Al-Ahqaf", "الأحقاف"), ("Muhammad", "محمد"), ("Al-Fath", "الفتح"), ("Al-Hujurat", "الحجرات"), ("Qaf", "ق"),
+        ("Adh-Dhariyat", "الذاريات"), ("At-Tur", "الطور"), ("An-Najm", "النجم"), ("Al-Qamar", "القمر"), ("Ar-Rahman", "الرحمن"),
+        ("Al-Waqi'ah", "الواقعة"), ("Al-Hadid", "حديد"), ("Al-Mujadila", "المجادلة"), ("Al-Hashr", "الحشر"), ("Al-Mumtahanah", "الممتحنة"),
+        ("As-Saff", "الصف"), ("Al-Jumu'ah", "الجمعة"), ("Al-Munafiqun", "المنافقون"), ("At-Taghabun", "التغابن"), ("At-Talaq", "الطلاق"),
+        ("At-Tahrim", "التحريم"), ("Al-Mulk", "الملك"), ("Al-Qalam", "القلم"), ("Al-Haqqah", "الحاقة"), ("Al-Ma'arij", "المعارج"),
+        ("Nuh", "نوح"), ("Al-Jinn", "الجن"), ("Al-Muzzammil", "المزمل"), ("Al-Muddaththir", "المدثر"), ("Al-Qiyamah", "القيامة"),
+        ("Al-Insan", "الإنسان"), ("Al-Mursalat", "المرسلات"), ("An-Naba'", "النبأ"), ("An-Nazi'at", "النازعات"), ("'Abasa", "عبس"),
+        ("At-Takwir", "التكوير"), ("Al-Infitar", "الانفطار"), ("Al-Mutaffifin", "المطففين"), ("Al-Inshiqaq", "الانشقاق"), ("Al-Buruj", "البروج"),
+        ("At-Tariq", "الطارق"), ("Al-A'la", "الأعلى"), ("Al-Ghashiyah", "الغاشية"), ("Al-Fajr", "الفجر"), ("Al-Balad", "البلد"),
+        ("Ash-Shams", "الشمس"), ("Al-Layl", "الليل"), ("Ad-Duha", "الضحى"), ("Ash-Sharh", "الشرح"), ("At-Tin", "التين"),
+        ("Al-'Alaq", "العلق"), ("Al-Qadr", "القدر"), ("Al-Bayyinah", "البينة"), ("Az-Zalzalah", "الزلزلة"), ("Al-'Adiyat", "العاديات"),
+        ("Al-Qari'ah", "القارعة"), ("At-Takathur", "التكاثر"), ("Al-'Asr", "العصر"), ("Al-Humazah", "الهمزة"), ("Al-Fil", "الفيل"),
+        ("Quraysh", "قريش"), ("Al-Ma'un", "الماعون"), ("Al-Kawthar", "الكوثر"), ("Al-Kafirun", "الكافرون"), ("An-Nasr", "النصر"),
+        ("Al-Masad", "المسد"), ("Al-Ikhlas", "الإخلاص"), ("Al-Falaq", "الفلق"), ("An-Nas", "الناس")
+    ]
+
+    static func canonicalSurahNames(for surahNumber: Int) -> (latin: String, arabic: String) {
+        let idx = max(1, min(114, surahNumber)) - 1
+        return surahTable[idx]
+    }
+
+    /// Exact Noon-Anchored Hijri Date & Canonical 7-Language Month Names (100% identical to `QuranStore`!).
+    static func canonicalHijriInfo(
+        for date: Date,
+        methodRaw: String,
+        dayOffset: Int,
+        lang: AppLanguage
+    ) -> (fullText: String, shortText: String, monthName: String, day: Int, month: Int, year: Int) {
+        let calID: Calendar.Identifier = {
+            switch methodRaw {
+            case "hisabMuhammadiyah": return .islamicCivil
+            case "rukyatLocal": return .islamic
+            default: return .islamicUmmAlQura
+            }
+        }()
+        var hCal = Calendar(identifier: calID)
+        hCal.timeZone = .autoupdatingCurrent
+
+        let gCal = Calendar.current
+        let noon = gCal.date(byAdding: .hour, value: 12, to: gCal.startOfDay(for: date)) ?? date
+        let rawMonth = hCal.component(.month, from: noon)
+        let effectiveOffset = (rawMonth == 8 || rawMonth == 9 || rawMonth == 10) ? dayOffset : 0
+        let shifted = gCal.date(byAdding: .day, value: effectiveOffset, to: noon) ?? noon
+        let comps = hCal.dateComponents([.year, .month, .day], from: shifted)
+
+        let dayNum = max(1, min(30, comps.day ?? 1))
+        let monthNum = max(1, min(12, comps.month ?? 1))
+        let yearNum = comps.year ?? 1448
+
+        let mFull = hijriMonthName(monthNum, short: false, language: lang)
+        let mShort = hijriMonthName(monthNum, short: true, language: lang)
+
+        let fullText: String = {
+            switch lang {
+            case .english: return "\(dayNum) \(mFull) \(yearNum) AH"
+            case .chinese: return "伊历 \(yearNum)年 \(mFull) \(dayNum)日"
+            case .japanese: return "ヒジュラ暦 \(yearNum)年 \(mFull) \(dayNum)日"
+            default: return "\(dayNum) \(mFull) \(yearNum) H"
+            }
+        }()
+
+        let shortText: String = {
+            switch lang {
+            case .english: return "\(dayNum) \(mShort) \(yearNum) AH"
+            case .chinese: return "伊历 \(yearNum)年 \(mShort)\(dayNum)日"
+            case .japanese: return "ヒジュラ暦 \(yearNum)年 \(mShort)\(dayNum)日"
+            default: return "\(dayNum) \(mShort) \(yearNum) H"
+            }
+        }()
+
+        return (fullText, shortText, mFull, dayNum, monthNum, yearNum)
+    }
+
+    static func hijriMonthName(_ month: Int, short: Bool, language: AppLanguage) -> String {
+        let idx = max(1, min(12, month)) - 1
+        switch language {
+        case .indonesian:
+            let full = ["Muharram", "Safar", "Rabiul Awal", "Rabiul Akhir", "Jumadil Awal", "Jumadil Akhir", "Rajab", "Sya'ban", "Ramadhan", "Syawal", "Dzulqa'dah", "Dzulhijjah"]
+            let abbr = ["Muh", "Saf", "R.Awl", "R.Akh", "J.Awl", "J.Akh", "Raj", "Sya", "Ram", "Syw", "Dz.Qa", "Dz.Hj"]
+            return short ? abbr[idx] : full[idx]
+        case .chinese:
+            let full = ["穆哈兰姆月", "色法尔月", "伊历三月", "伊历四月", "伊历五月", "伊历六月", "莱哲卜月", "舍尔邦月", "斋月", "闪瓦鲁月", "伊历十一月", "朝觐月"]
+            let abbr = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "斋月", "十月", "十一月", "十二月"]
+            return short ? abbr[idx] : full[idx]
+        case .japanese:
+            let full = ["ムハッラム", "サファル", "ラビー・アル＝アウワル", "ラビー・アッ＝サーニー", "ジュマーダー・アル＝ウーラー", "ジュマーダー・アル＝アーヒラ", "ラジャブ", "シャアバーン", "ラマダン", "シャウワール", "ズー・アル＝カアダ", "ズー・アル＝ヒッジャ"]
+            let abbr = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "ラマダン", "10月", "11月", "12月"]
+            return short ? abbr[idx] : full[idx]
+        case .french:
+            let full = ["Mouharram", "Safar", "Rabi' al-Awwal", "Rabi' ath-Thani", "Joumada al-Oula", "Joumada al-Akhira", "Rajab", "Cha'ban", "Ramadan", "Chawwal", "Dhou al-Qi'da", "Dhou al-Hijja"]
+            let abbr = ["Mouh", "Saf", "Rab I", "Rab II", "Joum I", "Joum II", "Raj", "Cha", "Ram", "Chaw", "Dh-Q", "Dh-H"]
+            return short ? abbr[idx] : full[idx]
+        case .english, .dutch, .german:
+            let full = ["Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", "Jumada al-Ula", "Jumada al-Akhirah", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"]
+            let abbr = ["Muh", "Saf", "Rab I", "Rab II", "Jum I", "Jum II", "Raj", "Sha", "Ram", "Shaw", "Dhu-Q", "Dhu-H"]
+            return short ? abbr[idx] : full[idx]
+        }
     }
 }
