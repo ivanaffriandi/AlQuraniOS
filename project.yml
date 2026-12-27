@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.9.49"
-    CURRENT_PROJECT_VERSION: "99"
+    MARKETING_VERSION: "4.9.50"
+    CURRENT_PROJECT_VERSION: "100"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -118,6 +118,7 @@ targets:
           - AlQuranWidgets.entitlements
       - path: FaithCircleWidget
       - path: Features/FaithCircle/Config/CircleConfig.swift
+      - path: Features/FaithCircle/DesignSystem/CirclePalette.swift
       - path: Features/FaithCircle/Models/FaithCircleModels.swift
       - path: Features/FaithCircle/Storage/CircleWidgetCache.swift
       - path: Resources/Assets.xcassets

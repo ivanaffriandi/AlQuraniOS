@@ -4,91 +4,65 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import AVFoundation
 
-// MARK: - 0. Shared Floating Native iOS 26 / 27 Liquid Glass Subpage Header
+// MARK: - 0. Editorial Color-Block Subpage Top Bar (Exact Reference Circular Back Button + Pill Header)
 
-struct FaithCircleSubpageHeader<Trailing: View>: View {
+struct FaithCircleEditorialSubpageBar<Trailing: View>: View {
     let title: String
-    var showLiveDot: Bool = false
-    let tokens: QuranThemeTokens
+    let isDark: Bool
     let lang: AppLanguage
     let onBack: () -> Void
     @ViewBuilder var trailing: () -> Trailing
 
     init(
         title: String,
-        showLiveDot: Bool = false,
-        tokens: QuranThemeTokens,
+        isDark: Bool,
         lang: AppLanguage,
         onBack: @escaping () -> Void,
         @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }
     ) {
         self.title = title
-        self.showLiveDot = showLiveDot
-        self.tokens = tokens
+        self.isDark = isDark
         self.lang = lang
         self.onBack = onBack
         self.trailing = trailing
     }
 
     var body: some View {
-        glassContainer {
-            HStack(spacing: 8) {
-                Button {
-                    QuranHaptics.light()
-                    onBack()
-                } label: {
-                    QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
-                        .foregroundStyle(tokens.primaryInk)
-                        .frame(width: 40, height: 40)
-                        .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
+        HStack(spacing: 10) {
+            Button {
+                QuranHaptics.light()
+                onBack()
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(CirclePalette.mintSoft)
+                        .frame(width: 42, height: 42)
+                    Image(systemName: "arrowtriangle.left.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(CirclePalette.inkBlack)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L.m(lang, en: "Back", id: "Kembali", nl: "Terug", fr: "Retour", de: "Zurück", zh: "返回", ja: "戻る"))
-
-                HStack(spacing: 7) {
-                    if showLiveDot {
-                        Circle()
-                            .fill(Color.green)
-                            .frame(width: 7, height: 7)
-                    }
-                    Text(title)
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .tracking(-0.15)
-                        .foregroundStyle(tokens.primaryInk)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 15)
-                .frame(height: 40)
-                .quranGlassCapsule(interactive: false)
-
-                Spacer(minLength: 8)
-
-                trailing()
             }
+            .buttonStyle(CircleBouncyButtonStyle())
+            .accessibilityLabel(L.m(lang, en: "Back", id: "Kembali", nl: "Terug", fr: "Retour", de: "Zurück", zh: "返回", ja: "戻る"))
+
+            Text(title)
+                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                .foregroundStyle(CirclePalette.inkBlack)
+                .padding(.horizontal, 16)
+                .frame(height: 42)
+                .background(CirclePalette.warmSand, in: Capsule(style: .continuous))
+
+            Spacer(minLength: 8)
+
+            trailing()
         }
         .quranSubpageFloatingHeaderAnchor()
         .quranAdaptiveCanvasColumn()
         .zIndex(20)
     }
-
-    @ViewBuilder
-    private func glassContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 8) {
-                content()
-            }
-        } else {
-            content()
-        }
-        #else
-        content()
-        #endif
-    }
 }
 
-// MARK: - 1. Native CoreImage Crisp Vector-Sharp QR Code Generator
+// MARK: - 1. Native CoreImage Crisp Vector-Sharp QR Code Generator (`inkBlack` on `creamCanvas`)
 
 enum FaithCircleQRGenerator {
     private static let ciContext = CIContext()
@@ -104,8 +78,8 @@ enum FaithCircleQRGenerator {
 
         let colorFilter = CIFilter.falseColor()
         colorFilter.inputImage = transformed
-        colorFilter.color0 = CIColor(red: 0.06, green: 0.08, blue: 0.12, alpha: 1.0)
-        colorFilter.color1 = CIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
+        colorFilter.color0 = CIColor(red: 23.0 / 255.0, green: 23.0 / 255.0, blue: 23.0 / 255.0, alpha: 1.0)
+        colorFilter.color1 = CIColor(red: 250.0 / 255.0, green: 247.0 / 255.0, blue: 232.0 / 255.0, alpha: 1.0)
 
         guard let colored = colorFilter.outputImage,
               let cgImg = ciContext.createCGImage(colored, from: colored.extent) else {
@@ -115,15 +89,13 @@ enum FaithCircleQRGenerator {
     }
 }
 
-// MARK: - 2. Interactive 3D Touch-Parallax Apple Wallet Invite Pass
+// MARK: - 2. Editorial Color-Block QR Invite Poster Pass (Zero Shadows, Notched Geometry + Tilted Sticker)
 
 struct FaithCircleWalletInviteCardView: View {
     let circleName: String
     let inviteCode: String
     let memberCount: Int
     let maxMembers: Int
-    let tokens: QuranThemeTokens
-    let isDark: Bool
     let lang: AppLanguage
     var copiedBadgeActive: Bool = false
     var onTapCode: (() -> Void)? = nil
@@ -134,93 +106,101 @@ struct FaithCircleWalletInviteCardView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Circle Pass",
-                            id: "Kartu Circle",
-                            nl: "Circle Pass",
-                            fr: "Carte Cercle",
-                            de: "Circle-Karte",
-                            zh: "共修通行卡",
-                            ja: "サークルパス"
+            // Top Botanical DeepTeal Block with Tilted Sticker
+            ZStack(alignment: .topLeading) {
+                CircleOrganicTealBackdrop()
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        CircleTiltedStickerTag(
+                            text: L.m(lang, en: "#CirclePass", id: "#KartuCircle", nl: "#CirclePass", fr: "#CarteCercle", de: "#CirclePass", zh: "#共修邀请卡", ja: "#サークルパス"),
+                            fill: CirclePalette.mustardGold,
+                            textColor: CirclePalette.inkBlack,
+                            angle: -5
                         )
-                    )
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(tokens.secondaryInk)
+
+                        Spacer()
+
+                        Text("\(memberCount)/\(maxMembers)")
+                            .font(.system(size: 12.5, weight: .heavy, design: .rounded).monospacedDigit())
+                            .foregroundStyle(CirclePalette.inkBlack)
+                            .padding(.horizontal, 11)
+                            .frame(height: 28)
+                            .background(CirclePalette.creamCanvas, in: Capsule(style: .continuous))
+                    }
 
                     Text(circleName)
-                        .font(.system(size: 19, weight: .semibold))
-                        .tracking(-0.3)
-                        .foregroundStyle(tokens.primaryInk)
+                        .font(.system(size: 24, weight: .heavy, design: .rounded))
+                        .tracking(-0.5)
+                        .foregroundStyle(CirclePalette.creamCanvas)
                         .lineLimit(1)
                 }
-
-                Spacer(minLength: 10)
-
-                Text("\(memberCount)/\(maxMembers)")
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(tokens.accent)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(tokens.accent.opacity(isDark ? 0.16 : 0.10), in: Capsule(style: .continuous))
+                .padding(.horizontal, 22)
+                .padding(.top, 22)
+                .padding(.bottom, 26)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
-            .padding(.bottom, 16)
+            .frame(height: 118)
 
-            Divider()
-                .overlay(tokens.hairline)
-                .padding(.horizontal, 20)
+            // Bottom Notched Cream QR Poster Body
+            ZStack(alignment: .top) {
+                CircleTopNotchedRoundedShape(cornerRadius: 28, notchWidth: 44, notchDepth: 10)
+                    .fill(CirclePalette.creamCanvas)
 
-            VStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(Color.white)
+                Capsule(style: .continuous)
+                    .fill(CirclePalette.coralRose)
+                    .frame(width: 14, height: 4.5)
+                    .offset(y: 2)
 
-                    if let qrUI = FaithCircleQRGenerator.makeQRImage(for: deepLinkString, dimension: 540) {
-                        Image(uiImage: qrUI)
-                            .interpolation(.none)
-                            .resizable()
-                            .scaledToFit()
-                            .padding(14)
-                    }
-                }
-                .frame(width: 176, height: 176)
+                VStack(spacing: 14) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(CirclePalette.warmSand)
 
-                Button {
-                    onTapCode?()
-                } label: {
-                    HStack(spacing: 6) {
-                        if copiedBadgeActive {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(tokens.accent)
+                        if let qrUI = FaithCircleQRGenerator.makeQRImage(for: deepLinkString, dimension: 540) {
+                            Image(uiImage: qrUI)
+                                .interpolation(.none)
+                                .resizable()
+                                .scaledToFit()
+                                .padding(14)
                         }
-                        Text(
-                            copiedBadgeActive
-                                ? L.m(lang, en: "Copied", id: "Tersalin", nl: "Gekopieerd", fr: "Copié", de: "Kopiert", zh: "已复制", ja: "コピー済")
-                                : "#IMN-\(inviteCode)"
-                        )
-                        .font(.system(size: 16, weight: .semibold, design: copiedBadgeActive ? .default : .monospaced))
-                        .tracking(copiedBadgeActive ? 0 : 1.0)
-                        .foregroundStyle(copiedBadgeActive ? tokens.accent : tokens.primaryInk)
-                        .contentTransition(.numericText())
                     }
-                    .padding(.horizontal, 14)
-                    .frame(height: 32)
-                    .background(tokens.insetSurface, in: Capsule(style: .continuous))
+                    .frame(width: 184, height: 184)
+
+                    Button {
+                        onTapCode?()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: copiedBadgeActive ? "checkmark" : "number")
+                                .font(.system(size: 11.5, weight: .black))
+                            Text(
+                                copiedBadgeActive
+                                    ? L.m(lang, en: "Copied!", id: "Tersalin!", nl: "Gekopieerd!", fr: "Copié !", de: "Kopiert!", zh: "已复制", ja: "コピー済")
+                                    : "IMN-\(inviteCode)"
+                            )
+                            .font(.system(size: 15.5, weight: .heavy, design: copiedBadgeActive ? .rounded : .monospaced))
+                            .tracking(copiedBadgeActive ? 0 : 1.0)
+                        }
+                        .foregroundStyle(copiedBadgeActive ? CirclePalette.inkBlack : CirclePalette.creamCanvas)
+                        .padding(.horizontal, 18)
+                        .frame(height: 38)
+                        .background(
+                            copiedBadgeActive ? CirclePalette.mustardGold : CirclePalette.inkBlack,
+                            in: Capsule(style: .continuous)
+                        )
+                    }
+                    .buttonStyle(CircleBouncyButtonStyle())
+                    .disabled(onTapCode == nil)
                 }
-                .buttonStyle(.plain)
-                .disabled(onTapCode == nil)
+                .padding(.top, 22)
+                .padding(.bottom, 22)
+                .padding(.horizontal, 20)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 20)
+            .offset(y: -12)
+            .padding(.bottom, -12)
         }
-        .frame(width: 304)
-        .quranEditorialSurface(cornerRadius: 24)
+        .frame(width: 308)
+        .background(CirclePalette.deepTeal)
+        .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
     }
 
     static func whatsAppInviteMessage(circleName: String, code: String, lang: AppLanguage) -> String {
@@ -241,7 +221,6 @@ struct FaithCircleWalletInviteCardView: View {
 struct FaithCircleInvitePageView: View {
     @ObservedObject var manager: FaithCircleManager
     @EnvironmentObject private var store: QuranStore
-    @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.dismiss) private var dismiss
@@ -251,11 +230,14 @@ struct FaithCircleInvitePageView: View {
     @State private var dragTilt: CGSize = .zero
 
     private var isDarkResolved: Bool {
-        (appearance.preferredColorScheme ?? systemScheme) == .dark
+        switch appearance {
+        case .light: return false
+        case .dark: return true
+        case .system: return systemScheme == .dark
+        }
     }
 
     var body: some View {
-        let t = theme.tokens
         let lang = store.language
         let room = manager.snapshot.circle
         let code = room?.inviteCode ?? "CIRCLE"
@@ -263,9 +245,11 @@ struct FaithCircleInvitePageView: View {
         let count = manager.snapshot.members.count
         let maxCap = room?.maxMembers ?? CircleConfig.maxCircleMembers
         let shareMsg = FaithCircleWalletInviteCardView.whatsAppInviteMessage(circleName: name, code: code, lang: lang)
+        let isDark = isDarkResolved
 
         ZStack(alignment: .top) {
-            QuranLiquidCanvas()
+            CirclePalette.pageCanvas(isDark: isDark)
+                .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
@@ -274,31 +258,12 @@ struct FaithCircleInvitePageView: View {
                         inviteCode: code,
                         memberCount: count,
                         maxMembers: maxCap,
-                        tokens: t,
-                        isDark: isDarkResolved,
                         lang: lang,
                         copiedBadgeActive: didCopyCode,
                         onTapCode: {
                             copyInviteMessage(shareMsg)
                         }
                     )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(dragTilt == .zero ? 0.0 : (isDarkResolved ? 0.09 : 0.22)),
-                                        .clear
-                                    ],
-                                    startPoint: UnitPoint(
-                                        x: min(1, max(0, 0.5 - dragTilt.width / 180.0)),
-                                        y: min(1, max(0, 0.5 - dragTilt.height / 180.0))
-                                    ),
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .allowsHitTesting(false)
-                    }
                     .rotation3DEffect(
                         .degrees(Double(-dragTilt.height / 16.0)),
                         axis: (x: 1, y: 0, z: 0),
@@ -312,21 +277,21 @@ struct FaithCircleInvitePageView: View {
                     .gesture(
                         DragGesture(minimumDistance: 4)
                             .onChanged { val in
-                                withAnimation(.interactiveSpring(response: 0.22, dampingFraction: 0.78)) {
+                                withAnimation(.interactiveSpring(response: 0.25, dampingFraction: 0.75)) {
                                     dragTilt = CGSize(
-                                        width: max(-140, min(140, val.translation.width)),
-                                        height: max(-140, min(140, val.translation.height))
+                                        width: max(-130, min(130, val.translation.width)),
+                                        height: max(-130, min(130, val.translation.height))
                                     )
                                 }
                             }
                             .onEnded { _ in
                                 QuranHaptics.light()
-                                withAnimation(.interpolatingSpring(mass: 0.45, stiffness: 260, damping: 16)) {
+                                withAnimation(CirclePalette.bouncySpring) {
                                     dragTilt = .zero
                                 }
                             }
                     )
-                    .padding(.top, 10)
+                    .padding(.top, 12)
 
                     VStack(spacing: 10) {
                         if let renderedInviteImage {
@@ -336,14 +301,14 @@ struct FaithCircleInvitePageView: View {
                                 message: Text(shareMsg),
                                 preview: SharePreview("\(name) · #IMN-\(code)", image: renderedInviteImage)
                             ) {
-                                sharePrimaryCapsule(tokens: t, lang: lang)
+                                sharePrimaryCapsule(lang: lang)
                             }
-                            .buttonStyle(QuranLiquidButtonStyle())
+                            .buttonStyle(CircleBouncyButtonStyle())
                         } else {
                             ShareLink(item: shareMsg) {
-                                sharePrimaryCapsule(tokens: t, lang: lang)
+                                sharePrimaryCapsule(lang: lang)
                             }
-                            .buttonStyle(QuranLiquidButtonStyle())
+                            .buttonStyle(CircleBouncyButtonStyle())
                         }
 
                         Button {
@@ -351,95 +316,94 @@ struct FaithCircleInvitePageView: View {
                         } label: {
                             HStack(spacing: 7) {
                                 Image(systemName: didCopyCode ? "checkmark" : "doc.on.doc")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.system(size: 13, weight: .bold))
                                 Text(
                                     didCopyCode
                                         ? L.m(lang, en: "Copied #IMN-\(code)", id: "Tersalin #IMN-\(code)", nl: "Gekopieerd", fr: "Copié", de: "Kopiert", zh: "已复制", ja: "コピー済")
-                                        : L.m(lang, en: "Copy Invite Message", id: "Salin Pesan Undangan", nl: "Kopieer bericht", fr: "Copier le message", de: "Nachricht kopieren", zh: "复制邀请文案", ja: "招待文をコピー")
+                                        : L.m(lang, en: "Copy WhatsApp Message", id: "Salin Pesan WhatsApp", nl: "Kopieer bericht", fr: "Copier le message", de: "Nachricht kopieren", zh: "复制邀请文案", ja: "招待文をコピー")
                                 )
-                                .font(.system(size: 13.5, weight: .medium))
+                                .font(.system(size: 14, weight: .heavy, design: .rounded))
                             }
-                            .foregroundStyle(didCopyCode ? t.accent : t.primaryInk)
+                            .foregroundStyle(CirclePalette.inkBlack)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 44)
-                            .quranEditorialSurface(cornerRadius: 22)
+                            .frame(height: 48)
+                            .background(
+                                didCopyCode ? CirclePalette.mustardGold : CirclePalette.warmSand,
+                                in: Capsule(style: .continuous)
+                            )
                         }
-                        .buttonStyle(QuranLiquidButtonStyle())
+                        .buttonStyle(CircleBouncyButtonStyle())
                     }
-                    .frame(maxWidth: 304)
+                    .frame(maxWidth: 308)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 18)
-                .quranSmartBottomClearance(hasNavbar: false)
+                .padding(.bottom, 48)
                 .quranAdaptiveCanvasColumn()
             }
-            .ignoresSafeArea(edges: .bottom)
             .quranSubpageScrollTopClearance()
             .quranStatusBarScrollBlur()
 
-            FaithCircleSubpageHeader(
-                title: L.m(lang, en: "Invite", id: "Undang", nl: "Uitnodigen", fr: "Inviter", de: "Einladen", zh: "邀请", ja: "招待"),
-                tokens: t,
+            FaithCircleEditorialSubpageBar(
+                title: L.m(lang, en: "Invite Friends", id: "Undang Sahabat", nl: "Uitnodigen", fr: "Inviter", de: "Einladen", zh: "邀请伙伴", ja: "仲間を招待"),
+                isDark: isDark,
                 lang: lang,
                 onBack: { dismiss() }
             )
         }
-        .ignoresSafeArea(edges: .bottom)
         .task(id: code) {
-            renderWalletPassImage(name: name, code: code, count: count, maxCap: maxCap, tokens: t, lang: lang)
+            renderWalletPassImage(name: name, code: code, count: count, maxCap: maxCap, lang: lang)
         }
     }
 
     private func copyInviteMessage(_ msg: String) {
         UIPasteboard.general.string = msg
         QuranHaptics.success()
-        withAnimation(.interpolatingSpring(mass: 0.45, stiffness: 320, damping: 16)) {
+        withAnimation(CirclePalette.bouncySpring) {
             didCopyCode = true
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+            withAnimation(CirclePalette.bouncySpring) {
                 didCopyCode = false
             }
         }
     }
 
-    private func sharePrimaryCapsule(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+    private func sharePrimaryCapsule(lang: AppLanguage) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "square.and.arrow.up")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 14, weight: .bold))
             Text(
                 L.m(
                     lang,
-                    en: "Share Invite",
-                    id: "Bagikan Undangan",
+                    en: "Invite Friends",
+                    id: "Bagikan Kartu QR",
                     nl: "Deel uitnodiging",
-                    fr: "Partager l’invitation",
+                    fr: "Partager la carte",
                     de: "Einladung teilen",
-                    zh: "分享邀请卡",
-                    ja: "招待を共有"
+                    zh: "分享二维码邀请卡",
+                    ja: "QR招待カードを共有"
                 )
             )
-            .font(.system(size: 14.5, weight: .semibold))
+            .font(.system(size: 15, weight: .heavy, design: .rounded))
         }
-        .foregroundStyle(t.primaryButtonLabel)
+        .foregroundStyle(CirclePalette.creamCanvas)
         .frame(maxWidth: .infinity)
-        .frame(height: 46)
-        .background(t.accent, in: Capsule(style: .continuous))
+        .frame(height: 48)
+        .background(CirclePalette.coralRose, in: Capsule(style: .continuous))
     }
 
     @MainActor
-    private func renderWalletPassImage(name: String, code: String, count: Int, maxCap: Int, tokens t: QuranThemeTokens, lang: AppLanguage) {
+    private func renderWalletPassImage(name: String, code: String, count: Int, maxCap: Int, lang: AppLanguage) {
         let card = FaithCircleWalletInviteCardView(
             circleName: name,
             inviteCode: code,
             memberCount: count,
             maxMembers: maxCap,
-            tokens: t,
-            isDark: isDarkResolved,
             lang: lang
         )
-        .padding(16)
-        .background(t.canvas)
+        .padding(18)
+        .background(CirclePalette.creamCanvas)
 
         let renderer = ImageRenderer(content: card)
         renderer.scale = 3.0
@@ -449,7 +413,7 @@ struct FaithCircleInvitePageView: View {
     }
 }
 
-// MARK: - 3. Tactile Six-Box Code Input + Minimalist QR Scanner Drawer
+// MARK: - 3. Tactile Color-Blocked Six-Box Code Input + Minimalist QR Scanner Drawer
 
 struct FaithCircleSixBoxCodeInput: View {
     @Binding var code: String
@@ -472,7 +436,7 @@ struct FaithCircleSixBoxCodeInput: View {
                     }
                     if next != code {
                         QuranHaptics.selection()
-                        withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 380, damping: 16)) {
+                        withAnimation(CirclePalette.bouncySpring) {
                             code = next
                         }
                     }
@@ -483,30 +447,30 @@ struct FaithCircleSixBoxCodeInput: View {
             .autocorrectionDisabled()
             .focused($isFocused)
             .opacity(0.015)
-            .frame(height: 48)
+            .frame(height: 50)
 
             HStack(spacing: 8) {
                 ForEach(0..<6, id: \.self) { idx in
                     let charStr = idx < chars.count ? String(chars[idx]) : ""
                     let isCursor = isFocused && (idx == min(5, chars.count))
                     Text(charStr)
-                        .font(.system(size: 18, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(tokens.primaryInk)
+                        .font(.system(size: 19, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(CirclePalette.inkBlack)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 48)
+                        .frame(height: 50)
                         .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(tokens.insetSurface)
+                            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                .fill(!charStr.isEmpty ? CirclePalette.mustardGold : CirclePalette.warmSand)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            RoundedRectangle(cornerRadius: 15, style: .continuous)
                                 .strokeBorder(
-                                    isCursor ? tokens.accent : (!charStr.isEmpty ? tokens.accent.opacity(0.38) : tokens.hairline),
-                                    lineWidth: isCursor ? 1.4 : 0.8
+                                    isCursor ? CirclePalette.coralRose : CirclePalette.inkBlack.opacity(0.10),
+                                    lineWidth: isCursor ? 2.0 : 1.0
                                 )
                         )
                         .scaleEffect(!charStr.isEmpty ? 1.0 : 0.96)
-                        .animation(.interpolatingSpring(mass: 0.38, stiffness: 360, damping: 16), value: charStr)
+                        .animation(CirclePalette.bouncySpring, value: charStr)
                 }
             }
             .contentShape(Rectangle())
@@ -536,19 +500,19 @@ struct FaithCircleQRScannerDrawer: View {
         } content: {
             VStack(spacing: 14) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(Color.black)
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(CirclePalette.inkBlack)
 
                     if cameraDenied {
                         VStack(spacing: 8) {
                             Image(systemName: "qrcode.viewfinder")
-                                .font(.system(size: 30, weight: .regular))
-                                .foregroundStyle(.white.opacity(0.7))
+                                .font(.system(size: 32, weight: .bold))
+                                .foregroundStyle(CirclePalette.mustardGold)
                             Text(
                                 L.m(
                                     lang,
-                                    en: "Camera unavailable. Paste the invite message instead.",
-                                    id: "Kamera tidak tersedia. Tempel pesan undangan sebagai gantinya.",
+                                    en: "Camera unavailable. Paste the WhatsApp invite message instead.",
+                                    id: "Kamera tidak tersedia. Tempel pesan WhatsApp sebagai gantinya.",
                                     nl: "Camera niet beschikbaar. Plak het bericht.",
                                     fr: "Caméra indisponible. Collez le message.",
                                     de: "Kamera nicht verfügbar. Nachricht einfügen.",
@@ -556,8 +520,8 @@ struct FaithCircleQRScannerDrawer: View {
                                     ja: "カメラを利用できません。招待文を貼り付けてください。"
                                 )
                             )
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(.white.opacity(0.82))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(CirclePalette.creamCanvas)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 22)
                         }
@@ -574,19 +538,19 @@ struct FaithCircleQRScannerDrawer: View {
                                 cameraDenied = true
                             }
                         )
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.75), lineWidth: 1.5)
-                            .frame(width: 170, height: 170)
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(CirclePalette.mustardGold, lineWidth: 2.5)
+                            .frame(width: 174, height: 174)
                     }
                 }
-                .frame(height: 260)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .frame(height: 264)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             }
             .padding(.horizontal, 18)
             .padding(.top, 4)
-            .padding(.bottom, 12)
+            .padding(.bottom, 14)
         }
     }
 }
@@ -688,7 +652,7 @@ private struct FaithCircleAVQRScannerRepresentable: UIViewControllerRepresentabl
     }
 }
 
-// MARK: - 4. Interactive Orbital Onboarding View (Playful Responsive Orbit Emblem + Clean Setup)
+// MARK: - 4. Playful Editorial Color-Block Onboarding Card (Left Screen Coral Header + Notched Cream Body!)
 
 struct FaithCircleOnboardingCardView: View {
     @ObservedObject var manager: FaithCircleManager
@@ -703,133 +667,198 @@ struct FaithCircleOnboardingCardView: View {
     }
 
     @Namespace private var modeSegmentNS
-    @Namespace private var chipMorphNS
     @State private var mode: Mode = .create
     @State private var displayName: String = ""
     @State private var circleName: String = ""
     @State private var inviteCode: String = ""
     @State private var showQRScanner: Bool = false
     @State private var pasteFeedback: String? = nil
-    @State private var emblemAngle: Double = 0
-    @State private var emblemPulse: CGFloat = 1.0
 
     private var nameSuggestions: [String] {
         [
-            L.m(lang, en: "Personal", id: "Personal", nl: "Persoonlijk", fr: "Personnel", de: "Persönlich", zh: "个人", ja: "パーソナル"),
-            L.m(lang, en: "Family", id: "Family", nl: "Familie", fr: "Famille", de: "Familie", zh: "家人", ja: "家族"),
-            L.m(lang, en: "Close Friends", id: "Friends", nl: "Vrienden", fr: "Proches", de: "Freunde", zh: "挚友", ja: "親友")
+            L.m(lang, en: "Subuh Circle", id: "Circle Subuh", nl: "Fajr Circle", fr: "Cercle Fajr", de: "Fajr-Kreis", zh: "晨礼共修", ja: "ファジュル"),
+            L.m(lang, en: "Family", id: "Keluarga", nl: "Familie", fr: "Famille", de: "Familie", zh: "家人", ja: "家族"),
+            L.m(lang, en: "Close Friends", id: "Sahabat", nl: "Vrienden", fr: "Proches", de: "Freunde", zh: "挚友", ja: "親友")
         ]
     }
 
     var body: some View {
-        VStack(spacing: 18) {
-            // Interactive Tactile Orbital Hero Emblem (Responds physically to taps, chips, and code entry!)
-            ZStack {
-                Circle()
-                    .stroke(tokens.hairline, style: StrokeStyle(lineWidth: 1.1, dash: [3, 5]))
-                    .frame(width: 112, height: 112)
-                    .rotationEffect(.degrees(-emblemAngle * 0.6))
-
-                Circle()
-                    .trim(from: 0.08, to: 0.92)
-                    .stroke(tokens.accent.opacity(0.45), style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
-                    .frame(width: 78, height: 78)
-                    .rotationEffect(.degrees(emblemAngle))
-
-                Circle()
-                    .fill(tokens.accent)
-                    .frame(width: 9, height: 9)
-                    .offset(x: 39)
-                    .rotationEffect(.degrees(emblemAngle - 16))
-
-                Circle()
-                    .fill(tokens.elevatedSurface)
-                    .frame(width: 44, height: 44)
+        VStack(spacing: 0) {
+            // Top Playful CoralRose Hero Block (Exact Left Reference Screen Header!)
+            ZStack(alignment: .topTrailing) {
+                CirclePalette.coralRose
                     .overlay(
-                        Circle()
-                            .strokeBorder(tokens.accent, lineWidth: 2.2)
+                        CircleDecorativeCornerLoop()
+                            .stroke(
+                                CirclePalette.creamCanvas.opacity(0.28),
+                                style: StrokeStyle(lineWidth: 1.5, lineCap: .round)
+                            )
                     )
-                    .overlay(
-                        Text(String((circleName.isEmpty ? "C" : circleName).prefix(1)).uppercased())
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(tokens.primaryInk)
-                            .contentTransition(.numericText())
-                    )
-            }
-            .scaleEffect(emblemPulse)
-            .padding(.top, 6)
-            .contentShape(Circle())
-            .onTapGesture {
-                bounceEmblem(spinDelta: 72)
-            }
 
-            // Viscous Segmented Switcher
-            HStack(spacing: 4) {
-                ForEach(Mode.allCases) { item in
-                    let selected = (mode == item)
-                    Button {
-                        QuranHaptics.selection()
-                        bounceEmblem(spinDelta: item == .create ? -55 : 55)
-                        withAnimation(.interpolatingSpring(mass: 0.44, stiffness: 320, damping: 18)) {
-                            mode = item
-                            manager.lastErrorMessage = nil
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Start your Circle",
+                                    id: "Mulai Circle Bersama",
+                                    nl: "Start jouw Circle",
+                                    fr: "Créez votre Cercle",
+                                    de: "Starte deinen Kreis",
+                                    zh: "开启你的私密共修圈",
+                                    ja: "サークルを始めよう"
+                                )
+                            )
+                            .font(.system(size: 24, weight: .heavy, design: .rounded))
+                            .tracking(-0.5)
+                            .foregroundStyle(CirclePalette.creamCanvas)
+
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Shared Khatam, verses, Fajr & heartfelt Aamiin",
+                                    id: "Patungan Khatam, ayat pilihan, Subuh & saling Aamiin",
+                                    nl: "Samen Khatam, verzen, Fajr & Aamiin",
+                                    fr: "Khatam partagé, versets, Fajr & Aamiin",
+                                    de: "Gemeinsamer Khatam, Verse, Fajr & Aamiin",
+                                    zh: "共读古兰、分享经文、晨礼打卡与阿敏互助",
+                                    ja: "共同ハタム・聖句シェア・アーミーンの輪"
+                                )
+                            )
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(CirclePalette.creamCanvas.opacity(0.92))
                         }
-                    } label: {
-                        Text(
-                            item == .create
-                                ? L.m(lang, en: "New Circle", id: "Buat Circle", nl: "Nieuwe Circle", fr: "Nouveau Cercle", de: "Neuer Kreis", zh: "新建共修", ja: "新規サークル")
-                                : L.m(lang, en: "Join Code", id: "Gabung Kode", nl: "Deelnemen", fr: "Rejoindre", de: "Beitreten", zh: "输入口令", ja: "コード参加")
-                        )
-                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? tokens.primaryInk : tokens.secondaryInk)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 35)
-                        .background {
-                            if selected {
-                                Capsule(style: .continuous)
-                                    .fill(tokens.elevatedSurface)
-                                    .matchedGeometryEffect(id: "faithCircleSetupModePill", in: modeSegmentNS)
+
+                        Spacer(minLength: 8)
+
+                        // Overlapping Dual-Circle Avatar Cluster
+                        HStack(spacing: -10) {
+                            ZStack {
+                                Circle()
+                                    .fill(CirclePalette.blushSoft)
+                                    .frame(width: 38, height: 38)
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(CirclePalette.inkBlack)
+                            }
+                            ZStack {
+                                Circle()
+                                    .fill(CirclePalette.mustardGold)
+                                    .frame(width: 38, height: 38)
+                                    .overlay(Circle().strokeBorder(CirclePalette.creamCanvas, lineWidth: 2))
+                                Text(String((displayName.isEmpty ? "S" : displayName).prefix(1)).uppercased())
+                                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(CirclePalette.inkBlack)
                             }
                         }
-                        .contentShape(Capsule(style: .continuous))
                     }
-                    .buttonStyle(.plain)
+
+                    // Tilted Editorial Sticker Row
+                    HStack(spacing: 8) {
+                        CircleTiltedStickerTag(
+                            text: "#30Juz",
+                            fill: CirclePalette.mustardGold,
+                            angle: -5
+                        )
+                        CircleTiltedStickerTag(
+                            text: "#Widget",
+                            fill: CirclePalette.mintSoft,
+                            angle: 4
+                        )
+                        CircleTiltedStickerTag(
+                            text: "#NoRiya",
+                            fill: CirclePalette.blushSoft,
+                            angle: -3
+                        )
+                    }
                 }
-            }
-            .padding(3.5)
-            .background(tokens.insetSurface, in: Capsule(style: .continuous))
-
-            if mode == .create {
-                createSection
-                    .transition(AnyTransition(.blurReplace).combined(with: .scale(scale: 0.98)))
-            } else {
-                joinSection
-                    .transition(AnyTransition(.blurReplace).combined(with: .scale(scale: 0.98)))
+                .padding(.horizontal, 22)
+                .padding(.top, 22)
+                .padding(.bottom, 28)
             }
 
-            if let err = manager.lastErrorMessage {
-                Text(err)
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(Color.red.opacity(0.88))
-                    .multilineTextAlignment(.center)
+            // Bottom Notched Cream Form Block (Zero Icy Blue, Zero Drop Shadows!)
+            ZStack(alignment: .top) {
+                CircleTopNotchedRoundedShape(cornerRadius: 34, notchWidth: 48, notchDepth: 11)
+                    .fill(CirclePalette.creamCanvas)
+
+                Capsule(style: .continuous)
+                    .fill(CirclePalette.creamCanvas)
+                    .frame(width: 14, height: 4.5)
+                    .offset(y: -4)
+
+                VStack(alignment: .leading, spacing: 16) {
+                    // Playful 2-Pill Mode Switcher
+                    HStack(spacing: 8) {
+                        ForEach(Mode.allCases) { item in
+                            let selected = (mode == item)
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(CirclePalette.bouncySpring) {
+                                    mode = item
+                                    manager.lastErrorMessage = nil
+                                }
+                            } label: {
+                                Text(
+                                    item == .create
+                                        ? L.m(lang, en: "New Circle", id: "Buat Circle", nl: "Nieuwe Circle", fr: "Nouveau Cercle", de: "Neuer Kreis", zh: "新建共修", ja: "新規作成")
+                                        : L.m(lang, en: "Join Code", id: "Gabung Kode", nl: "Deelnemen", fr: "Rejoindre", de: "Beitreten", zh: "输入口令", ja: "コード参加")
+                                )
+                                .font(.system(size: 13.5, weight: .heavy, design: .rounded))
+                                .foregroundStyle(selected ? CirclePalette.creamCanvas : CirclePalette.inkBlack)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 40)
+                                .background {
+                                    if selected {
+                                        Capsule(style: .continuous)
+                                            .fill(CirclePalette.inkBlack)
+                                            .matchedGeometryEffect(id: "editorialSetupModePill", in: modeSegmentNS)
+                                    } else {
+                                        Capsule(style: .continuous)
+                                            .fill(CirclePalette.warmSand)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if mode == .create {
+                        createSection
+                    } else {
+                        joinSection
+                    }
+
+                    if let err = manager.lastErrorMessage {
+                        Text(err)
+                            .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(CirclePalette.coralShade)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(CirclePalette.blushSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 24)
+                .padding(.bottom, 22)
             }
+            .offset(y: -14)
+            .padding(.bottom, -14)
         }
-        .padding(18)
-        .quranEditorialSurface(cornerRadius: 24)
+        .background(CirclePalette.coralRose)
+        .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
         .onAppear {
             if displayName.isEmpty {
                 displayName = defaultDisplayName.isEmpty ? manager.snapshot.profile.displayName : defaultDisplayName
             }
             if circleName.isEmpty {
-                circleName = nameSuggestions.first ?? "Personal"
+                circleName = nameSuggestions.first ?? "Subuh Circle"
             }
             if let pending = manager.pendingJoinInviteCode {
                 inviteCode = pending
                 mode = .join
             }
-        }
-        .onChange(of: inviteCode) { _, _ in
-            bounceEmblem(spinDelta: 30, subtle: true)
         }
         .quranDrawer(isPresented: $showQRScanner) {
             FaithCircleQRScannerDrawer(lang: lang, tokens: tokens) { scanned in
@@ -838,88 +867,75 @@ struct FaithCircleOnboardingCardView: View {
         }
     }
 
-    private func bounceEmblem(spinDelta: Double, subtle: Bool = false) {
-        if !subtle { QuranHaptics.light() }
-        withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 360, damping: 14)) {
-            emblemAngle += spinDelta
-            emblemPulse = subtle ? 1.04 : 1.08
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-            withAnimation(.interpolatingSpring(mass: 0.42, stiffness: 280, damping: 16)) {
-                emblemPulse = 1.0
-            }
-        }
-    }
-
     private var createSection: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            HStack(spacing: 6) {
-                ForEach(nameSuggestions, id: \.self) { suggestion in
+        VStack(alignment: .leading, spacing: 14) {
+            // Color-Blocked Suggestion Pills
+            HStack(spacing: 8) {
+                ForEach(Array(nameSuggestions.enumerated()), id: \.element) { idx, suggestion in
                     let active = (circleName == suggestion)
+                    let chipColor: Color = {
+                        switch idx % 3 {
+                        case 0: return CirclePalette.mintSoft
+                        case 1: return CirclePalette.blushSoft
+                        default: return CirclePalette.mustardGold
+                        }
+                    }()
                     Button {
                         QuranHaptics.selection()
-                        bounceEmblem(spinDelta: 42, subtle: true)
-                        withAnimation(.interpolatingSpring(mass: 0.42, stiffness: 330, damping: 17)) {
+                        withAnimation(CirclePalette.bouncySpring) {
                             circleName = suggestion
                         }
                     } label: {
                         Text(suggestion)
-                            .font(.system(size: 12, weight: active ? .semibold : .regular))
-                            .foregroundStyle(active ? tokens.accent : tokens.secondaryInk)
-                            .padding(.horizontal, 12)
-                            .frame(height: 29)
-                            .background {
-                                if active {
-                                    Capsule(style: .continuous)
-                                        .fill(tokens.accent.opacity(0.13))
-                                        .matchedGeometryEffect(id: "setupNameChipActive", in: chipMorphNS)
-                                } else {
-                                    Capsule(style: .continuous)
-                                        .fill(tokens.insetSurface)
-                                }
-                            }
+                            .font(.system(size: 12.5, weight: .heavy, design: .rounded))
+                            .foregroundStyle(CirclePalette.inkBlack)
+                            .padding(.horizontal, 13)
+                            .frame(height: 32)
+                            .background(
+                                active ? chipColor : CirclePalette.warmSand,
+                                in: Capsule(style: .continuous)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(active ? CirclePalette.inkBlack : Color.clear, lineWidth: 1.4)
+                            )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(CircleBouncyButtonStyle())
                 }
             }
 
-            VStack(spacing: 0) {
+            VStack(spacing: 10) {
                 HStack(spacing: 10) {
                     Text("Circle")
-                        .font(.system(size: 13.5, weight: .regular))
-                        .foregroundStyle(tokens.secondaryInk)
-                        .frame(width: 62, alignment: .leading)
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(CirclePalette.inkMuted)
+                        .frame(width: 58, alignment: .leading)
 
                     TextField(
                         L.m(lang, en: "Circle name", id: "Nama Circle", nl: "Naam", fr: "Nom du cercle", de: "Kreisname", zh: "名称", ja: "サークル名"),
                         text: $circleName
                     )
-                    .font(.system(size: 14.5, weight: .medium))
-                    .foregroundStyle(tokens.primaryInk)
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .foregroundStyle(CirclePalette.inkBlack)
                 }
-                .padding(.horizontal, 13)
-                .frame(height: 44)
-
-                Divider().overlay(tokens.hairline).padding(.leading, 13)
+                .padding(.horizontal, 15)
+                .frame(height: 48)
+                .background(CirclePalette.warmSand, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
                 HStack(spacing: 10) {
                     Text(L.m(lang, en: "You", id: "Kamu", nl: "Jij", fr: "Vous", de: "Du", zh: "称呼", ja: "名前"))
-                        .font(.system(size: 13.5, weight: .regular))
-                        .foregroundStyle(tokens.secondaryInk)
-                        .frame(width: 62, alignment: .leading)
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(CirclePalette.inkMuted)
+                        .frame(width: 58, alignment: .leading)
 
                     TextField("Sahabat", text: $displayName)
-                        .font(.system(size: 14.5, weight: .medium))
-                        .foregroundStyle(tokens.primaryInk)
+                        .font(.system(size: 15, weight: .heavy, design: .rounded))
+                        .foregroundStyle(CirclePalette.inkBlack)
                 }
-                .padding(.horizontal, 13)
-                .frame(height: 44)
+                .padding(.horizontal, 15)
+                .frame(height: 48)
+                .background(CirclePalette.warmSand, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
-            .background(tokens.insetSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(tokens.hairline, lineWidth: 0.75)
-            )
 
             Button {
                 QuranHaptics.selection()
@@ -933,69 +949,83 @@ struct FaithCircleOnboardingCardView: View {
             } label: {
                 HStack(spacing: 8) {
                     if manager.isSyncing {
-                        ProgressView().tint(tokens.primaryButtonLabel)
+                        ProgressView().tint(CirclePalette.creamCanvas)
                     }
-                    Text(L.m(lang, en: "Create Circle", id: "Buat Circle", nl: "Start Circle", fr: "Créer le Cercle", de: "Kreis starten", zh: "创建共修", ja: "サークルを作成"))
-                        .font(.system(size: 14.5, weight: .semibold))
+                    Text(L.m(lang, en: "Create Circle", id: "Buat Circle Sekarang", nl: "Start Circle", fr: "Créer le Cercle", de: "Kreis starten", zh: "创建共修", ja: "サークルを作成"))
+                        .font(.system(size: 15, weight: .heavy, design: .rounded))
                 }
-                .foregroundStyle(tokens.primaryButtonLabel)
+                .foregroundStyle(CirclePalette.creamCanvas)
                 .frame(maxWidth: .infinity)
-                .frame(height: 46)
+                .frame(height: 50)
                 .background(
                     circleName.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2
-                        ? tokens.accent
-                        : tokens.accent.opacity(0.4),
+                        ? CirclePalette.deepTeal
+                        : CirclePalette.deepTeal.opacity(0.42),
                     in: Capsule(style: .continuous)
                 )
             }
-            .buttonStyle(QuranLiquidButtonStyle())
+            .buttonStyle(CircleBouncyButtonStyle())
             .disabled(circleName.trimmingCharacters(in: .whitespacesAndNewlines).count < 2 || manager.isSyncing)
         }
     }
 
     private var joinSection: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Text(L.m(lang, en: "You", id: "Kamu", nl: "Jij", fr: "Vous", de: "Du", zh: "称呼", ja: "名前"))
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(CirclePalette.inkMuted)
+                    .frame(width: 58, alignment: .leading)
+
+                TextField("Sahabat", text: $displayName)
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .foregroundStyle(CirclePalette.inkBlack)
+            }
+            .padding(.horizontal, 15)
+            .frame(height: 46)
+            .background(CirclePalette.warmSand, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
             FaithCircleSixBoxCodeInput(code: $inviteCode, tokens: tokens)
 
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Button {
                     smartPasteFromClipboard()
                 } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "doc.on.clipboard")
-                            .font(.system(size: 12, weight: .medium))
-                        Text(L.m(lang, en: "Paste", id: "Tempel", nl: "Plak", fr: "Coller", de: "Einfügen", zh: "粘贴", ja: "貼り付け"))
-                            .font(.system(size: 12.5, weight: .medium))
+                    HStack(spacing: 6) {
+                        Image(systemName: "doc.on.clipboard.fill")
+                            .font(.system(size: 12.5, weight: .bold))
+                        Text(L.m(lang, en: "Smart Paste", id: "Tempel WA", nl: "Plak", fr: "Coller", de: "Einfügen", zh: "粘贴口令", ja: "貼り付け"))
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
                     }
-                    .foregroundStyle(tokens.primaryInk)
+                    .foregroundStyle(CirclePalette.inkBlack)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 36)
-                    .background(tokens.insetSurface, in: Capsule(style: .continuous))
+                    .frame(height: 40)
+                    .background(CirclePalette.mintSoft, in: Capsule(style: .continuous))
                 }
-                .buttonStyle(QuranLiquidButtonStyle())
+                .buttonStyle(CircleBouncyButtonStyle())
 
                 Button {
                     QuranHaptics.selection()
                     showQRScanner = true
                 } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Image(systemName: "qrcode.viewfinder")
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.system(size: 13, weight: .bold))
                         Text(L.m(lang, en: "Scan QR", id: "Pindai QR", nl: "Scan QR", fr: "Scanner", de: "QR-Scan", zh: "扫码", ja: "QRスキャン"))
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
                     }
-                    .foregroundStyle(tokens.primaryInk)
+                    .foregroundStyle(CirclePalette.inkBlack)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 36)
-                    .background(tokens.insetSurface, in: Capsule(style: .continuous))
+                    .frame(height: 40)
+                    .background(CirclePalette.mustardGold, in: Capsule(style: .continuous))
                 }
-                .buttonStyle(QuranLiquidButtonStyle())
+                .buttonStyle(CircleBouncyButtonStyle())
             }
 
             if let pasteFeedback {
                 Text(pasteFeedback)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(tokens.secondaryInk)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(CirclePalette.deepTeal)
             }
 
             Button {
@@ -1010,20 +1040,20 @@ struct FaithCircleOnboardingCardView: View {
             } label: {
                 HStack(spacing: 8) {
                     if manager.isSyncing {
-                        ProgressView().tint(tokens.primaryButtonLabel)
+                        ProgressView().tint(CirclePalette.creamCanvas)
                     }
                     Text(L.m(lang, en: "Join Circle", id: "Masuk Circle", nl: "Neem deel", fr: "Rejoindre", de: "Beitreten", zh: "加入共修", ja: "参加する"))
-                        .font(.system(size: 14.5, weight: .semibold))
+                        .font(.system(size: 15, weight: .heavy, design: .rounded))
                 }
-                .foregroundStyle(tokens.primaryButtonLabel)
+                .foregroundStyle(CirclePalette.creamCanvas)
                 .frame(maxWidth: .infinity)
-                .frame(height: 46)
+                .frame(height: 50)
                 .background(
-                    inviteCode.count == 6 ? tokens.accent : tokens.accent.opacity(0.4),
+                    inviteCode.count == 6 ? CirclePalette.deepTeal : CirclePalette.deepTeal.opacity(0.4),
                     in: Capsule(style: .continuous)
                 )
             }
-            .buttonStyle(QuranLiquidButtonStyle())
+            .buttonStyle(CircleBouncyButtonStyle())
             .disabled(inviteCode.count < 6 || manager.isSyncing)
         }
     }
@@ -1040,7 +1070,7 @@ struct FaithCircleOnboardingCardView: View {
         }
         if let extracted = CircleConfig.extractInviteCode(from: raw) {
             QuranHaptics.success()
-            withAnimation(.interpolatingSpring(mass: 0.4, stiffness: 350, damping: 16)) {
+            withAnimation(CirclePalette.bouncySpring) {
                 inviteCode = extracted
                 pasteFeedback = "#IMN-\(extracted)"
             }
@@ -1051,108 +1081,129 @@ struct FaithCircleOnboardingCardView: View {
     }
 }
 
-// MARK: - 5. Clean Circle & Privacy Settings Subpage
+// MARK: - 5. Editorial Color-Block Circle & Privacy Settings Subpage
 
 struct FaithCirclePrivacyPageView: View {
     @ObservedObject var manager: FaithCircleManager
     @EnvironmentObject private var store: QuranStore
-    @Environment(\.quranTheme) private var theme
+    @Environment(\.quranAppearance) private var appearance
+    @Environment(\.colorScheme) private var systemScheme
     @Environment(\.dismiss) private var dismiss
 
     @State private var nameDraft: String = ""
     @State private var showLeaveConfirmation: Bool = false
 
+    private var isDarkResolved: Bool {
+        switch appearance {
+        case .light: return false
+        case .dark: return true
+        case .system: return systemScheme == .dark
+        }
+    }
+
     var body: some View {
-        let t = theme.tokens
         let lang = store.language
         let room = manager.snapshot.circle
+        let isDark = isDarkResolved
 
         ZStack(alignment: .top) {
-            QuranLiquidCanvas()
+            CirclePalette.pageCanvas(isDark: isDark)
+                .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(spacing: 0) {
-                        HStack(spacing: 12) {
-                            Text(L.m(lang, en: "Name", id: "Nama", nl: "Naam", fr: "Prénom", de: "Name", zh: "称呼", ja: "名前"))
-                                .font(.system(size: 14.5, weight: .medium))
-                                .foregroundStyle(t.primaryInk)
-
-                            Spacer(minLength: 10)
-
-                            TextField("Sahabat", text: $nameDraft)
-                                .font(.system(size: 14.5, weight: .regular))
-                                .foregroundStyle(t.secondaryInk)
-                                .multilineTextAlignment(.trailing)
-                                .submitLabel(.done)
-                                .onSubmit { saveDisplayName() }
-
-                            if nameDraft.trimmingCharacters(in: .whitespacesAndNewlines) != manager.snapshot.profile.displayName {
-                                Button {
-                                    saveDisplayName()
-                                    QuranHaptics.success()
-                                } label: {
-                                    Text(L.m(lang, en: "Save", id: "Simpan", nl: "Opslaan", fr: "OK", de: "Speichern", zh: "保存", ja: "保存"))
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                        .foregroundStyle(t.accent)
-                                }
-                                .buttonStyle(.plain)
-                            }
+                VStack(alignment: .leading, spacing: 16) {
+                    // Display Name Block
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Circle()
+                                .fill(CirclePalette.mustardGold)
+                                .frame(width: 36, height: 36)
+                            Image(systemName: "person.fill")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(CirclePalette.inkBlack)
                         }
-                        .padding(.horizontal, 15)
-                        .frame(height: 48)
-                    }
-                    .quranEditorialSurface(cornerRadius: 20)
 
-                    VStack(alignment: .leading, spacing: 8) {
+                        Text(L.m(lang, en: "Display Name", id: "Nama Tampilan", nl: "Naam", fr: "Prénom", de: "Anzeigename", zh: "显示称呼", ja: "表示名"))
+                            .font(.system(size: 14.5, weight: .heavy, design: .rounded))
+                            .foregroundStyle(CirclePalette.inkBlack)
+
+                        Spacer(minLength: 8)
+
+                        TextField("Sahabat", text: $nameDraft)
+                            .font(.system(size: 14.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(CirclePalette.deepTeal)
+                            .multilineTextAlignment(.trailing)
+                            .submitLabel(.done)
+                            .onSubmit { saveDisplayName() }
+
+                        if nameDraft.trimmingCharacters(in: .whitespacesAndNewlines) != manager.snapshot.profile.displayName {
+                            Button {
+                                saveDisplayName()
+                                QuranHaptics.success()
+                            } label: {
+                                Text(L.m(lang, en: "Save", id: "Simpan", nl: "OK", fr: "OK", de: "OK", zh: "保存", ja: "保存"))
+                                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(CirclePalette.creamCanvas)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 28)
+                                    .background(CirclePalette.inkBlack, in: Capsule(style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(16)
+                    .background(CirclePalette.creamCanvas, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+
+                    // Privacy Habit Toggles Block
+                    VStack(alignment: .leading, spacing: 10) {
                         VStack(spacing: 0) {
                             privacyToggleRow(
-                                icon: "sun.max",
+                                icon: "sun.max.fill",
+                                badgeColor: CirclePalette.mintSoft,
                                 title: L.m(lang, en: "Daily Prayers", id: "Sholat 5 Waktu", nl: "Gebeden", fr: "Prières", de: "Gebete", zh: "每日五番礼拜", ja: "毎日の礼拝"),
                                 isOn: $manager.privacySettings.includeObligatoryPrayers,
-                                isPresenceRow: false,
-                                tokens: t
+                                isPresenceRow: false
                             )
-                            rowDivider(tokens: t)
+                            rowDivider()
                             privacyToggleRow(
-                                icon: "book",
+                                icon: "book.fill",
+                                badgeColor: CirclePalette.blushSoft,
                                 title: L.m(lang, en: "Daily Reading Goal", id: "Target Tilawah", nl: "Leesdoel", fr: "Objectif lecture", de: "Leseziel", zh: "每日诵读目标", ja: "読書目標"),
                                 isOn: $manager.privacySettings.includeDailyQuran,
-                                isPresenceRow: false,
-                                tokens: t
+                                isPresenceRow: false
                             )
-                            rowDivider(tokens: t)
+                            rowDivider()
                             privacyToggleRow(
                                 icon: "sparkles",
-                                title: L.m(lang, en: "Adhkar", id: "Dzikir", nl: "Adhkar", fr: "Adhkar", de: "Adhkar", zh: "早晚赞念", ja: "ズィクル"),
+                                badgeColor: CirclePalette.mustardGold,
+                                title: L.m(lang, en: "Adhkar", id: "Dzikir Harian", nl: "Adhkar", fr: "Adhkar", de: "Adhkar", zh: "早晚赞念", ja: "ズィクル"),
                                 isOn: $manager.privacySettings.includeAdhkar,
-                                isPresenceRow: false,
-                                tokens: t
+                                isPresenceRow: false
                             )
-                            rowDivider(tokens: t)
+                            rowDivider()
                             privacyToggleRow(
-                                icon: "moon",
-                                title: L.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食"),
+                                icon: "moon.fill",
+                                badgeColor: CirclePalette.warmSand,
+                                title: L.m(lang, en: "Sunnah Fasting", id: "Puasa Sunnah", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食"),
                                 isOn: $manager.privacySettings.includeSunnahFasting,
-                                isPresenceRow: false,
-                                tokens: t
+                                isPresenceRow: false
                             )
-                            rowDivider(tokens: t)
+                            rowDivider()
                             privacyToggleRow(
-                                icon: "circle.dotted",
-                                title: L.m(lang, en: "Reading Now Indicator", id: "Status Sedang Mengaji", nl: "Live leesstatus", fr: "Statut de lecture", de: "Live-Lesestatus", zh: "正在诵读状态", ja: "読書中ステータス"),
+                                icon: "dot.radiowaves.left.and.right",
+                                badgeColor: CirclePalette.mintSoft,
+                                title: L.m(lang, en: "Live Reading Badge", id: "Status Sedang Mengaji", nl: "Live leesstatus", fr: "Statut de lecture", de: "Live-Lesestatus", zh: "正在诵读状态", ja: "読書中ステータス"),
                                 isOn: $manager.privacySettings.shareLiveMushafPresence,
-                                isPresenceRow: true,
-                                tokens: t
+                                isPresenceRow: true
                             )
                         }
-                        .quranEditorialSurface(cornerRadius: 20)
+                        .background(CirclePalette.creamCanvas, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
 
                         Text(
                             L.m(
                                 lang,
-                                en: "Only a single combined percentage is shared. Individual logs and disabled items remain private on this iPhone.",
-                                id: "Hanya persentase gabungan yang dibagikan. Rincian ibadah dan kategori yang dimatikan tetap privat di iPhone ini.",
+                                en: "Only your single combined percentage is shared with Circle friends. Detailed worship logs never leave this iPhone.",
+                                id: "Hanya satu angka persentase gabungan yang tampil di Circle. Rincian catatan ibadah tetap tersimpan privat di iPhone ini.",
                                 nl: "Alleen een gecombineerd percentage wordt gedeeld.",
                                 fr: "Seul un pourcentage global est partagé.",
                                 de: "Nur ein kombinierter Prozentsatz wird geteilt.",
@@ -1160,11 +1211,12 @@ struct FaithCirclePrivacyPageView: View {
                                 ja: "合計達成率のみが共有され、詳細は端末内に保持されます。"
                             )
                         )
-                        .font(.system(size: 12))
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.horizontal, 4)
+                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(CirclePalette.pageMutedInk(isDark: isDark))
+                        .padding(.horizontal, 6)
                     }
 
+                    // Admin Lock & Regenerate Code Block
                     if let room, room.isAdmin {
                         VStack(spacing: 0) {
                             Toggle(isOn: Binding(
@@ -1175,17 +1227,24 @@ struct FaithCirclePrivacyPageView: View {
                                 }
                             )) {
                                 HStack(spacing: 12) {
-                                    rowIconBadge(systemName: room.isLocked ? "lock" : "lock.open", tokens: t)
+                                    ZStack {
+                                        Circle()
+                                            .fill(CirclePalette.blushSoft)
+                                            .frame(width: 34, height: 34)
+                                        Image(systemName: room.isLocked ? "lock.fill" : "lock.open.fill")
+                                            .font(.system(size: 13, weight: .bold))
+                                            .foregroundStyle(CirclePalette.inkBlack)
+                                    }
                                     Text(L.m(lang, en: "Lock New Joins", id: "Kunci Anggota Baru", nl: "Vergrendel", fr: "Verrouiller", de: "Sperren", zh: "暂停新成员加入", ja: "新規参加をロック"))
-                                        .font(.system(size: 14.5, weight: .medium))
-                                        .foregroundStyle(t.primaryInk)
+                                        .font(.system(size: 14.5, weight: .heavy, design: .rounded))
+                                        .foregroundStyle(CirclePalette.inkBlack)
                                 }
                             }
-                            .tint(t.accent)
-                            .padding(.horizontal, 15)
-                            .frame(height: 50)
+                            .tint(CirclePalette.deepTeal)
+                            .padding(.horizontal, 16)
+                            .frame(height: 54)
 
-                            rowDivider(tokens: t)
+                            rowDivider()
 
                             Button {
                                 QuranHaptics.selection()
@@ -1195,25 +1254,32 @@ struct FaithCirclePrivacyPageView: View {
                                 }
                             } label: {
                                 HStack(spacing: 12) {
-                                    rowIconBadge(systemName: "arrow.triangle.2.circlepath", tokens: t)
-                                    Text(L.m(lang, en: "New Invite Code", id: "Acak Ulang Kode", nl: "Nieuwe code", fr: "Nouveau code", de: "Neuer Code", zh: "重置邀请码", ja: "コードを再発行"))
-                                        .font(.system(size: 14.5, weight: .medium))
-                                        .foregroundStyle(t.primaryInk)
+                                    ZStack {
+                                        Circle()
+                                            .fill(CirclePalette.mustardGold)
+                                            .frame(width: 34, height: 34)
+                                        Image(systemName: "arrow.triangle.2.circlepath")
+                                            .font(.system(size: 13, weight: .bold))
+                                            .foregroundStyle(CirclePalette.inkBlack)
+                                    }
+                                    Text(L.m(lang, en: "Regenerate Code", id: "Acak Ulang Kode", nl: "Nieuwe code", fr: "Nouveau code", de: "Neuer Code", zh: "重置邀请码", ja: "コードを再発行"))
+                                        .font(.system(size: 14.5, weight: .heavy, design: .rounded))
+                                        .foregroundStyle(CirclePalette.inkBlack)
                                     Spacer()
                                     Text("#IMN-\(room.inviteCode)")
-                                        .font(.system(size: 12.5, weight: .regular, design: .monospaced))
-                                        .foregroundStyle(t.secondaryInk)
-                                        .contentTransition(.numericText())
+                                        .font(.system(size: 12.5, weight: .heavy, design: .monospaced))
+                                        .foregroundStyle(CirclePalette.deepTeal)
                                 }
-                                .padding(.horizontal, 15)
-                                .frame(height: 50)
+                                .padding(.horizontal, 16)
+                                .frame(height: 54)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
-                        .quranEditorialSurface(cornerRadius: 20)
+                        .background(CirclePalette.creamCanvas, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                     }
 
+                    // Leave Circle CTA
                     if room != nil {
                         Button(role: .destructive) {
                             QuranHaptics.light()
@@ -1221,30 +1287,29 @@ struct FaithCirclePrivacyPageView: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: "rectangle.portrait.and.arrow.right")
-                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .font(.system(size: 14, weight: .black))
                                 Text(L.m(lang, en: "Leave Circle", id: "Keluar dari Circle", nl: "Verlaat Circle", fr: "Quitter le Cercle", de: "Kreis verlassen", zh: "退出共修圈", ja: "サークルを退出"))
-                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .font(.system(size: 15, weight: .heavy, design: .rounded))
                             }
-                            .foregroundStyle(Color.red)
+                            .foregroundStyle(CirclePalette.creamCanvas)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .quranEditorialSurface(cornerRadius: 20)
+                            .frame(height: 50)
+                            .background(CirclePalette.coralRose, in: Capsule(style: .continuous))
                         }
-                        .buttonStyle(QuranLiquidButtonStyle())
+                        .buttonStyle(CircleBouncyButtonStyle())
                     }
                 }
                 .padding(.horizontal, 18)
-                .quranSmartBottomClearance(hasNavbar: false)
+                .padding(.bottom, 48)
                 .quranAdaptiveCanvasColumn()
             }
             .scrollDismissesKeyboard(.interactively)
-            .ignoresSafeArea(edges: .bottom)
             .quranSubpageScrollTopClearance()
             .quranStatusBarScrollBlur()
 
-            FaithCircleSubpageHeader(
+            FaithCircleEditorialSubpageBar(
                 title: L.m(lang, en: "Circle & Privacy", id: "Circle & Privasi", nl: "Circle & Privacy", fr: "Confidentialité", de: "Kreis & Datenschutz", zh: "共修与隐私", ja: "設定とプライバシー"),
-                tokens: t,
+                isDark: isDark,
                 lang: lang,
                 onBack: {
                     saveDisplayName()
@@ -1252,7 +1317,6 @@ struct FaithCirclePrivacyPageView: View {
                 }
             )
         }
-        .ignoresSafeArea(edges: .bottom)
         .confirmationDialog(
             L.m(lang, en: "Leave this Circle?", id: "Keluar dari Circle ini?", nl: "Circle verlaten?", fr: "Quitter ce Cercle ?", de: "Kreis verlassen?", zh: "确认退出当前共修圈？", ja: "このサークルを退出しますか？"),
             isPresented: $showLeaveConfirmation,
@@ -1278,30 +1342,19 @@ struct FaithCirclePrivacyPageView: View {
         Task { await manager.updateDisplayName(trimmed) }
     }
 
-    private func rowDivider(tokens t: QuranThemeTokens) -> some View {
-        Divider()
-            .overlay(t.hairline)
-            .padding(.leading, 59)
-    }
-
-    private func rowIconBadge(systemName: String, tokens t: QuranThemeTokens) -> some View {
-        Image(systemName: systemName)
-            .font(.system(size: 14, weight: .medium))
-            .foregroundStyle(t.primaryInk.opacity(0.85))
-            .frame(width: 32, height: 32)
-            .background(t.insetSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(t.hairline, lineWidth: 0.75)
-            )
+    private func rowDivider() -> some View {
+        Rectangle()
+            .fill(CirclePalette.warmSand)
+            .frame(height: 1.5)
+            .padding(.leading, 62)
     }
 
     private func privacyToggleRow(
         icon: String,
+        badgeColor: Color,
         title: String,
         isOn: Binding<Bool>,
-        isPresenceRow: Bool,
-        tokens t: QuranThemeTokens
+        isPresenceRow: Bool
     ) -> some View {
         Toggle(isOn: Binding(
             get: { isOn.wrappedValue },
@@ -1315,14 +1368,21 @@ struct FaithCirclePrivacyPageView: View {
             }
         )) {
             HStack(spacing: 12) {
-                rowIconBadge(systemName: icon, tokens: t)
+                ZStack {
+                    Circle()
+                        .fill(badgeColor)
+                        .frame(width: 34, height: 34)
+                    Image(systemName: icon)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(CirclePalette.inkBlack)
+                }
                 Text(title)
-                    .font(.system(size: 14.5, weight: .medium))
-                    .foregroundStyle(t.primaryInk)
+                    .font(.system(size: 14.5, weight: .heavy, design: .rounded))
+                    .foregroundStyle(CirclePalette.inkBlack)
             }
         }
-        .tint(t.accent)
-        .padding(.horizontal, 15)
-        .frame(height: 50)
+        .tint(CirclePalette.deepTeal)
+        .padding(.horizontal, 16)
+        .frame(height: 54)
     }
 }

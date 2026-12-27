@@ -32,11 +32,11 @@ struct FaithCircleTimelineProvider: TimelineProvider {
     static func sampleSnapshot() -> FaithCircleWidgetSnapshot {
         var s = FaithCircleWidgetSnapshot()
         s.hasActiveCircle = true
-        s.circleName = "Close Friends"
+        s.circleName = "Circle Subuh"
         s.inviteCode = "FAJR06"
         s.maxMembers = CircleConfig.maxCircleMembers
         s.liveReadersCount = 1
-        s.awakeFajrCount = 2
+        s.awakeFajrCount = 3
         s.khatamTitle = "30 Juz"
         s.khatamProgress = 0.42
         s.khatamSubtitle = "12/30"
@@ -51,7 +51,7 @@ struct FaithCircleTimelineProvider: TimelineProvider {
             ayahNumber: 5,
             surahName: "Ash-Sharh",
             arabicSnippet: "فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا",
-            translationSnippet: "For indeed, with hardship [will be] ease.",
+            translationSnippet: "For indeed, with hardship comes ease.",
             senderName: "Aisyah",
             reflectionTagRaw: "hope",
             createdAt: Date()
@@ -62,14 +62,14 @@ struct FaithCircleTimelineProvider: TimelineProvider {
             customText: "Pray for my parents' health and peace at home this week.",
             categoryRaw: "parents_family",
             categoryTitle: "Pray for my parents' health and peace at home this week.",
-            aamiinCount: 3,
+            aamiinCount: 4,
             hasSaidAamiin: false
         )
         return s
     }
 }
 
-// MARK: - 2. Authentic Tactile Editorial Circle Widget View (Zero Inner Boxes, Real Archival Paper & Mineral Grain!)
+// MARK: - 2. Playful Editorial Color-Block Circle Widget View (Zero Drop Shadows, Tilted Stickers & Split-Pills!)
 
 struct FaithCircleWidgetEntryView: View {
     let entry: FaithCircleWidgetEntry
@@ -78,79 +78,78 @@ struct FaithCircleWidgetEntryView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     private var isDarkResolved: Bool {
-        #if FAITH_CIRCLE_STANDALONE_WIDGET_EXTENSION
         switch entry.snapshot.appearanceRaw {
         case "dark": return true
         case "light": return false
         default: return systemScheme == .dark
         }
-        #else
-        return WidgetSurfacePalette.resolveIsDark(
-            systemScheme: systemScheme,
-            appearanceRaw: entry.snapshot.appearanceRaw
-        )
-        #endif
     }
 
     private var lang: AppLanguage {
         AppLanguage(rawValue: entry.snapshot.languageRaw) ?? .systemPreferred
     }
 
-    private var isGlass: Bool {
+    private var isTintedOrClear: Bool {
         renderingMode != .fullColor
     }
 
     var body: some View {
-        #if FAITH_CIRCLE_STANDALONE_WIDGET_EXTENSION
-        let primaryInk: Color = isGlass ? .primary : (isDarkResolved ? .white : .black)
-        let secondaryInk: Color = isGlass ? .secondary : (isDarkResolved ? .white.opacity(0.65) : .black.opacity(0.6))
-        let accentInk: Color = isGlass ? .primary : Color.blue
-        let hairline: Color = isDarkResolved ? .white.opacity(0.14) : .black.opacity(0.10)
-        #else
-        let p = WidgetSurfacePalette(isDark: isDarkResolved, themeRaw: entry.snapshot.themeRaw)
-        let primaryInk: Color = isGlass ? .primary : p.primaryInk
-        let secondaryInk: Color = isGlass ? .secondary : p.secondaryInk
-        let accentInk: Color = isGlass ? .primary : p.accent
-        let hairline: Color = isGlass ? Color.primary.opacity(0.16) : (isDarkResolved ? Color.white.opacity(0.14) : Color.black.opacity(0.09))
-        #endif
-
         Group {
             switch family {
             case .systemSmall:
-                smallContent(
-                    primaryInk: primaryInk,
-                    secondaryInk: secondaryInk,
-                    accentInk: accentInk,
-                    hairline: hairline
-                )
+                smallEditorialColorBlockWidget
             default:
-                mediumContent(
-                    primaryInk: primaryInk,
-                    secondaryInk: secondaryInk,
-                    accentInk: accentInk,
-                    hairline: hairline
-                )
+                mediumEditorialColorBlockWidget
             }
         }
         .containerBackground(for: .widget) {
-            #if FAITH_CIRCLE_STANDALONE_WIDGET_EXTENSION
-            Color(isDarkResolved ? .black : .white)
-            #else
-            WidgetTactilePaperBackdrop(isDark: isDarkResolved)
-            #endif
+            widgetEditorialBackdrop
         }
     }
 
-    // MARK: - .systemSmall: Pure Editorial Typography + Minimalist Ring Row
+    // MARK: - Full-Bleed Editorial Color-Block Backdrop (`creamCanvas` + Layered Dome Accent or `deepTeal`)
 
     @ViewBuilder
-    private func smallContent(
-        primaryInk: Color,
-        secondaryInk: Color,
-        accentInk: Color,
-        hairline: Color
-    ) -> some View {
+    private var widgetEditorialBackdrop: some View {
+        if isTintedOrClear {
+            Color.clear
+        } else if family == .systemSmall {
+            ZStack(alignment: .bottom) {
+                (isDarkResolved ? CirclePalette.deepTeal : CirclePalette.creamCanvas)
+
+                // Playful Layered Mustard + Coral/Teal Dome Wave at Bottom of Small Widget
+                CircleConvexDomeShape(archRise: 24)
+                    .fill(isDarkResolved ? CirclePalette.deepTealShade : CirclePalette.warmSand)
+                    .frame(height: 78)
+            }
+        } else {
+            if isDarkResolved {
+                CircleOrganicTealBackdrop()
+            } else {
+                ZStack(alignment: .topTrailing) {
+                    CirclePalette.creamCanvas
+
+                    // Subtle WarmSand Organic Arch Accent in Top-Right Corner
+                    Circle()
+                        .fill(CirclePalette.warmSand)
+                        .frame(width: 150, height: 150)
+                        .offset(x: 48, y: -56)
+                }
+            }
+        }
+    }
+
+    // MARK: - `.systemSmall`: Oversized Number / Tilted Sticker + Overlapping Avatars + Interactive Pill
+
+    private var smallEditorialColorBlockWidget: some View {
         let snap = entry.snapshot
+        let avgPct: Int = snap.members.isEmpty
+            ? 0
+            : Int(((snap.members.reduce(0.0) { $0 + $1.completionRatio } / Double(snap.members.count)) * 100.0).rounded())
+
+        let primaryInk: Color = isTintedOrClear ? .primary : (isDarkResolved ? CirclePalette.creamCanvas : CirclePalette.inkBlack)
+        let mutedInk: Color = isTintedOrClear ? .secondary : (isDarkResolved ? CirclePalette.mintSoft.opacity(0.85) : CirclePalette.inkMuted)
+
         let deepLink: URL = {
             if let ayah = snap.sharedAyah {
                 return URL(string: "\(CircleConfig.urlScheme)://ayah/\(ayah.surahNumber)/\(ayah.ayahNumber)")
@@ -159,282 +158,422 @@ struct FaithCircleWidgetEntryView: View {
             return URL(string: "\(CircleConfig.urlScheme)://open")!
         }()
 
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 5) {
-                if snap.liveReadersCount > 0 {
+        return VStack(alignment: .leading, spacing: 5) {
+            // Top Row: Live Black/Coral Pill + Tilted Mustard Sticker Tag
+            HStack(alignment: .center, spacing: 4) {
+                HStack(spacing: 4) {
                     Circle()
-                        .fill(Color.green)
-                        .frame(width: 6, height: 6)
-                }
+                        .fill(snap.liveReadersCount > 0 ? CirclePalette.coralRose : CirclePalette.deepTeal)
+                        .frame(width: 6.5, height: 6.5)
 
-                Text(snap.circleName)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(accentInk)
-                    .lineLimit(1)
-                    .widgetAccentable()
+                    Text(snap.circleName)
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundStyle(primaryInk)
+                        .lineLimit(1)
+                }
 
                 Spacer(minLength: 2)
 
-                HStack(spacing: 3.5) {
-                    ForEach(snap.members.prefix(4)) { m in
-                        compactRing(
-                            member: m,
-                            size: 15,
-                            lineWidth: 1.7,
-                            primaryInk: primaryInk,
-                            accentInk: accentInk,
-                            hairline: hairline,
-                            showInitial: false
-                        )
-                    }
+                if let ayah = snap.sharedAyah {
+                    widgetStickerPill(
+                        text: "#\(ayah.surahNumber):\(ayah.ayahNumber)",
+                        fill: CirclePalette.mustardGold,
+                        textColor: CirclePalette.inkBlack,
+                        angle: 5
+                    )
+                } else {
+                    widgetStickerPill(
+                        text: "\(snap.members.count)/\(snap.maxMembers)",
+                        fill: CirclePalette.mintSoft,
+                        textColor: CirclePalette.inkBlack,
+                        angle: -4
+                    )
                 }
             }
 
-            Spacer(minLength: 2)
+            Spacer(minLength: 0)
 
+            // Centerpiece: Vibrant Coral Ayah Block OR Manual Prayer OR Giant Expressive Percentage!
             if let ayah = snap.sharedAyah {
-                Text(ayah.arabicSnippet)
-                    .font(.custom("AmiriQuran-Regular", size: 16))
-                    .foregroundStyle(primaryInk)
-                    .multilineTextAlignment(.trailing)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(ayah.arabicSnippet)
+                        .font(.custom("AmiriQuran-Regular", size: 15.5))
+                        .foregroundStyle(isTintedOrClear ? .primary : CirclePalette.creamCanvas)
+                        .multilineTextAlignment(.trailing)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
 
-                Text(ayah.translationSnippet)
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(secondaryInk)
-                    .lineSpacing(1.4)
-                    .lineLimit(2)
-
-                Spacer(minLength: 0)
-
-                Text("\(ayah.surahNumber):\(ayah.ayahNumber) · \(ayah.senderName)")
-                    .font(.system(size: 10, weight: .medium).monospacedDigit())
-                    .foregroundStyle(secondaryInk.opacity(0.75))
-                    .lineLimit(1)
-            } else if let prayer = snap.featuredPrayer {
-                Text(prayer.customText ?? prayer.categoryTitle)
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(primaryInk)
-                    .lineSpacing(2)
-                    .lineLimit(3)
-
-                Spacer(minLength: 0)
-
-                Button(intent: SayAamiinIntent()) {
-                    HStack(spacing: 4) {
-                        if prayer.hasSaidAamiin {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                        Text("Aamiin · \(prayer.aamiinCount)")
-                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                    }
-                    .foregroundStyle(prayer.hasSaidAamiin ? accentInk : primaryInk)
-                    .padding(.horizontal, 10)
-                    .frame(height: 24)
-                    .background(hairline, in: Capsule(style: .continuous))
+                    Text(ayah.translationSnippet)
+                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(isTintedOrClear ? .secondary : CirclePalette.creamCanvas.opacity(0.94))
+                        .lineLimit(2)
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(isTintedOrClear ? Color.primary.opacity(0.12) : CirclePalette.coralRose)
+                )
             } else {
-                let avg = snap.members.isEmpty
-                    ? 0
-                    : Int(((snap.members.reduce(0.0) { $0 + $1.completionRatio } / Double(snap.members.count)) * 100.0).rounded())
-
-                Text("\(avg)%")
-                    .font(.system(size: 30, weight: .bold).monospacedDigit())
-                    .tracking(-0.8)
+                Text("\(avgPct)%")
+                    .font(.system(size: 38, weight: .heavy, design: .rounded).monospacedDigit())
+                    .tracking(-1.4)
                     .foregroundStyle(primaryInk)
+                    .widgetAccentable()
 
                 Text(
                     AppLanguage.m(
                         lang,
-                        en: "\(snap.members.count) members today",
-                        id: "\(snap.members.count) anggota hari ini",
-                        nl: "\(snap.members.count) leden vandaag",
-                        fr: "\(snap.members.count) membres aujourd’hui",
-                        de: "\(snap.members.count) Mitglieder heute",
-                        zh: "今日 \(snap.members.count) 位成员",
-                        ja: "今日 \(snap.members.count)人のメンバー"
+                        en: "Circle rhythm today",
+                        id: "Irama Circle hari ini",
+                        nl: "Circle vandaag",
+                        fr: "Rythme du jour",
+                        de: "Kreis heute",
+                        zh: "今日共修进度",
+                        ja: "今日のサークル"
                     )
                 )
-                .font(.system(size: 11, weight: .regular))
-                .foregroundStyle(secondaryInk)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .widgetURL(deepLink)
-    }
-
-    // MARK: - .systemMedium: Editorial Archival Canvas + Member Rings + Interactive Aamiin & Spark
-
-    @ViewBuilder
-    private func mediumContent(
-        primaryInk: Color,
-        secondaryInk: Color,
-        accentInk: Color,
-        hairline: Color
-    ) -> some View {
-        let snap = entry.snapshot
-        let justNudged = (Date().timeIntervalSince1970 - snap.lastWidgetNudgeFeedbackAt) < 45
-
-        VStack(alignment: .leading, spacing: 6) {
-            // Top Clean Header: Circle Name + Khatam % + Crisp Member Rings
-            HStack(alignment: .center, spacing: 6) {
-                if snap.liveReadersCount > 0 {
-                    Circle()
-                        .fill(Color.green)
-                        .frame(width: 6.5, height: 6.5)
-                }
-
-                Text(snap.circleName)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(accentInk)
-                    .lineLimit(1)
-                    .widgetAccentable()
-
-                if snap.khatamTitle != nil {
-                    Text("· \(Int((snap.khatamProgress * 100).rounded()))%")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(secondaryInk)
-                }
-
-                Spacer(minLength: 4)
-
-                HStack(spacing: 5) {
-                    ForEach(snap.members.prefix(6)) { m in
-                        compactRing(
-                            member: m,
-                            size: 20,
-                            lineWidth: 2.0,
-                            primaryInk: primaryInk,
-                            accentInk: accentInk,
-                            hairline: hairline,
-                            showInitial: true
-                        )
-                    }
-                }
+                .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                .foregroundStyle(mutedInk)
+                .lineLimit(1)
             }
 
             Spacer(minLength: 0)
 
-            // Centerpiece Content directly on Archival Paper / Mineral Surface (Zero Nested Box!)
-            if let ayah = snap.sharedAyah {
-                let ayahURL = URL(string: "\(CircleConfig.urlScheme)://ayah/\(ayah.surahNumber)/\(ayah.ayahNumber)")
-                    ?? URL(string: "\(CircleConfig.urlScheme)://open")!
-
-                Link(destination: ayahURL) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(ayah.arabicSnippet)
-                            .font(.custom("AmiriQuran-Regular", size: 17.5))
-                            .foregroundStyle(primaryInk)
-                            .multilineTextAlignment(.trailing)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-
-                        Text(ayah.translationSnippet)
-                            .font(.system(size: 11.5, weight: .regular))
-                            .foregroundStyle(secondaryInk)
-                            .lineSpacing(1.6)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
+            // Bottom Row: Overlapping Color-Blocked Member Circles + Interactive InkBlack Aamiin/Salam Pill
+            HStack(alignment: .center, spacing: 4) {
+                HStack(spacing: -6) {
+                    ForEach(Array(snap.members.prefix(4).enumerated()), id: \.element.id) { idx, m in
+                        ZStack {
+                            Circle()
+                                .fill(isTintedOrClear ? Color.primary.opacity(0.18) : CirclePalette.avatarBlockColor(index: idx))
+                                .frame(width: 22, height: 22)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(isDarkResolved ? CirclePalette.deepTeal : CirclePalette.creamCanvas, lineWidth: 1.6)
+                                )
+                            Text(String(m.firstName.prefix(1)).uppercased())
+                                .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+                                .foregroundStyle(isTintedOrClear ? .primary : CirclePalette.inkBlack)
+                        }
                     }
                 }
-            } else if let prayer = snap.featuredPrayer {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(prayer.userName)
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(secondaryInk)
 
-                    Text(prayer.customText ?? prayer.categoryTitle)
-                        .font(.system(size: 12.5, weight: .regular))
-                        .foregroundStyle(primaryInk)
-                        .lineSpacing(2)
-                        .lineLimit(2)
-                }
-            }
-
-            Spacer(minLength: 0)
-
-            // Bottom Minimalist Footer + Interactive Home Screen Pills
-            HStack(alignment: .center, spacing: 6) {
-                if let ayah = snap.sharedAyah {
-                    Text("\(ayah.surahName) \(ayah.surahNumber):\(ayah.ayahNumber) · \(ayah.senderName)")
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
-                        .foregroundStyle(secondaryInk.opacity(0.76))
-                        .lineLimit(1)
-                } else if let prayer = snap.featuredPrayer {
-                    Text(prayer.userName)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(secondaryInk.opacity(0.76))
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
 
                 if let prayer = snap.featuredPrayer {
                     Button(intent: SayAamiinIntent()) {
-                        HStack(spacing: 4) {
-                            if prayer.hasSaidAamiin {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 9, weight: .bold))
-                            }
-                            Text("Aamiin · \(prayer.aamiinCount)")
-                                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        HStack(spacing: 3) {
+                            Image(systemName: prayer.hasSaidAamiin ? "heart.fill" : "sparkles")
+                                .font(.system(size: 8.5, weight: .black))
+                                .foregroundStyle(prayer.hasSaidAamiin ? CirclePalette.coralRose : CirclePalette.mustardGold)
+                            Text("\(prayer.aamiinCount)")
+                                .font(.system(size: 10.5, weight: .heavy, design: .rounded).monospacedDigit())
+                                .foregroundStyle(isTintedOrClear ? .primary : (prayer.hasSaidAamiin ? CirclePalette.inkBlack : CirclePalette.creamCanvas))
                         }
-                        .foregroundStyle(prayer.hasSaidAamiin ? accentInk : primaryInk)
-                        .padding(.horizontal, 10)
-                        .frame(height: 24)
-                        .background(hairline, in: Capsule(style: .continuous))
+                        .padding(.horizontal, 9)
+                        .frame(height: 23)
+                        .background(
+                            isTintedOrClear
+                                ? Color.primary.opacity(0.16)
+                                : (prayer.hasSaidAamiin ? CirclePalette.mustardGold : CirclePalette.inkBlack),
+                            in: Capsule(style: .continuous)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button(intent: SendQuickNudgeIntent()) {
+                        Image(systemName: "hand.wave.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(isTintedOrClear ? .primary : CirclePalette.creamCanvas)
+                            .frame(width: 26, height: 23)
+                            .background(
+                                isTintedOrClear ? Color.primary.opacity(0.16) : CirclePalette.inkBlack,
+                                in: Capsule(style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .widgetURL(deepLink)
+    }
+
+    // MARK: - `.systemMedium`: Dual-Block Editorial Bento (`coralRose` Sticker Card + Mini Split-Pills & Interactive Buttons!)
+
+    private var mediumEditorialColorBlockWidget: some View {
+        let snap = entry.snapshot
+        let justNudged = (Date().timeIntervalSince1970 - snap.lastWidgetNudgeFeedbackAt) < 45
+        let avgPct: Int = snap.members.isEmpty
+            ? 0
+            : Int(((snap.members.reduce(0.0) { $0 + $1.completionRatio } / Double(snap.members.count)) * 100.0).rounded())
+
+        let primaryInk: Color = isTintedOrClear ? .primary : (isDarkResolved ? CirclePalette.creamCanvas : CirclePalette.inkBlack)
+        let mutedInk: Color = isTintedOrClear ? .secondary : (isDarkResolved ? CirclePalette.mintSoft.opacity(0.84) : CirclePalette.inkMuted)
+
+        return HStack(spacing: 10) {
+            // LEFT BLOCK (~57%): Vibrant `coralRose` Card with Tilted Sticker Tags + Shared Ayah / Manual Doa
+            ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(isTintedOrClear ? Color.primary.opacity(0.10) : CirclePalette.coralRose)
+                    .overlay(
+                        CircleDecorativeCornerLoop()
+                            .stroke(
+                                CirclePalette.creamCanvas.opacity(isTintedOrClear ? 0.0 : 0.25),
+                                style: StrokeStyle(lineWidth: 1.3, lineCap: .round)
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    )
+
+                VStack(alignment: .leading, spacing: 5) {
+                    // Top Sticker Strip inside Coral Card
+                    HStack(spacing: 5) {
+                        if let ayah = snap.sharedAyah {
+                            Text("\(ayah.surahNumber):\(ayah.ayahNumber)")
+                                .font(.system(size: 10, weight: .heavy, design: .rounded).monospacedDigit())
+                                .foregroundStyle(isTintedOrClear ? .primary : CirclePalette.creamCanvas)
+                                .padding(.horizontal, 7.5)
+                                .frame(height: 20)
+                                .background(
+                                    isTintedOrClear ? Color.primary.opacity(0.18) : CirclePalette.inkBlack,
+                                    in: Capsule(style: .continuous)
+                                )
+
+                            let tagTitle: String = {
+                                if let raw = ayah.reflectionTagRaw,
+                                   let tag = FaithCircleReflectionTag(rawValue: raw) {
+                                    return "#\(tag.title(for: lang).replacingOccurrences(of: " ", with: ""))"
+                                }
+                                return "#\(ayah.surahName.replacingOccurrences(of: " ", with: ""))"
+                            }()
+
+                            widgetStickerPill(
+                                text: tagTitle,
+                                fill: CirclePalette.blushSoft,
+                                textColor: CirclePalette.inkBlack,
+                                angle: -5
+                            )
+                        } else {
+                            widgetStickerPill(
+                                text: AppLanguage.m(lang, en: "#Prayers", id: "#TitipDoa", nl: "#Dua", fr: "#Dua", de: "#Dua", zh: "#祈祷", ja: "#祈り"),
+                                fill: CirclePalette.mustardGold,
+                                textColor: CirclePalette.inkBlack,
+                                angle: -5
+                            )
+                        }
+
+                        Spacer(minLength: 0)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    if let ayah = snap.sharedAyah {
+                        let ayahURL = URL(string: "\(CircleConfig.urlScheme)://ayah/\(ayah.surahNumber)/\(ayah.ayahNumber)")
+                            ?? URL(string: "\(CircleConfig.urlScheme)://open")!
+
+                        Link(destination: ayahURL) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(ayah.arabicSnippet)
+                                    .font(.custom("AmiriQuran-Regular", size: 16))
+                                    .foregroundStyle(isTintedOrClear ? .primary : CirclePalette.creamCanvas)
+                                    .multilineTextAlignment(.trailing)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+
+                                Text(ayah.translationSnippet)
+                                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                                    .foregroundStyle(isTintedOrClear ? .secondary : CirclePalette.creamCanvas.opacity(0.95))
+                                    .lineSpacing(1.2)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                            }
+                        }
+                    } else if let prayer = snap.featuredPrayer {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(prayer.userName)
+                                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                .foregroundStyle(isTintedOrClear ? .secondary : CirclePalette.blushSoft)
+
+                            Text(prayer.customText ?? prayer.categoryTitle)
+                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(isTintedOrClear ? .primary : CirclePalette.creamCanvas)
+                                .lineLimit(2)
+                        }
+                    }
+
+                    Spacer(minLength: 0)
+
+                    // Bottom Action inside Coral Card: Interactive InkBlack `Aamiin` Pill!
+                    HStack(spacing: 6) {
+                        if let prayer = snap.featuredPrayer {
+                            Button(intent: SayAamiinIntent()) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: prayer.hasSaidAamiin ? "heart.fill" : "hand.tap.fill")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(prayer.hasSaidAamiin ? CirclePalette.coralRose : CirclePalette.mustardGold)
+                                    Text("Aamiin · \(prayer.aamiinCount)")
+                                        .font(.system(size: 10.5, weight: .heavy, design: .rounded).monospacedDigit())
+                                        .foregroundStyle(isTintedOrClear ? .primary : (prayer.hasSaidAamiin ? CirclePalette.inkBlack : CirclePalette.creamCanvas))
+                                }
+                                .padding(.horizontal, 10)
+                                .frame(height: 23)
+                                .background(
+                                    isTintedOrClear
+                                        ? Color.primary.opacity(0.18)
+                                        : (prayer.hasSaidAamiin ? CirclePalette.mustardGold : CirclePalette.inkBlack),
+                                    in: Capsule(style: .continuous)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        } else if let ayah = snap.sharedAyah {
+                            Text(ayah.senderName)
+                                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                                .foregroundStyle(isTintedOrClear ? .primary : CirclePalette.inkBlack)
+                                .padding(.horizontal, 8)
+                                .frame(height: 20)
+                                .background(
+                                    isTintedOrClear ? Color.primary.opacity(0.14) : CirclePalette.creamCanvas.opacity(0.92),
+                                    in: Capsule(style: .continuous)
+                                )
+                        }
+
+                        Spacer(minLength: 0)
+                    }
+                }
+                .padding(11)
+            }
+            .frame(maxWidth: .infinity)
+
+            // RIGHT BLOCK (~43%): Giant Expressive % + Mini Split-Pill Member Strip + Interactive Salam Button!
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("\(avgPct)%")
+                            .font(.system(size: 27, weight: .heavy, design: .rounded).monospacedDigit())
+                            .tracking(-1.0)
+                            .foregroundStyle(primaryInk)
+                            .widgetAccentable()
+
+                        Text(snap.circleName)
+                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(mutedInk)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 2)
+
+                    // Interactive Quick Nudge / Salam Button
+                    Button(intent: SendQuickNudgeIntent()) {
+                        ZStack {
+                            Circle()
+                                .fill(
+                                    isTintedOrClear
+                                        ? Color.primary.opacity(0.16)
+                                        : (justNudged ? CirclePalette.mintSoft : CirclePalette.mustardGold)
+                                )
+                                .frame(width: 28, height: 28)
+
+                            Image(systemName: justNudged ? "checkmark" : "hand.wave.fill")
+                                .font(.system(size: 11, weight: .black))
+                                .foregroundStyle(isTintedOrClear ? .primary : CirclePalette.inkBlack)
+                        }
                     }
                     .buttonStyle(.plain)
                 }
 
-                Button(intent: SendQuickNudgeIntent()) {
-                    Image(systemName: justNudged ? "checkmark" : "sparkles")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(justNudged ? accentInk : primaryInk)
-                        .frame(width: 26, height: 24)
-                        .background(hairline, in: Capsule(style: .continuous))
+                Spacer(minLength: 0)
+
+                // Playful Mini Split-Pill Member Rows (Exact Right Reference Screen Aesthetic in Miniature!)
+                VStack(spacing: 5) {
+                    ForEach(Array(snap.members.prefix(2).enumerated()), id: \.element.id) { idx, member in
+                        widgetMiniSplitPillRow(member: member, index: idx)
+                    }
                 }
-                .buttonStyle(.plain)
+
+                // Bottom Khatam / Remaining Members Strip
+                HStack(spacing: 4) {
+                    if let khatamSub = snap.khatamSubtitle, !khatamSub.isEmpty {
+                        widgetStickerPill(
+                            text: "Juz \(khatamSub)",
+                            fill: CirclePalette.mintSoft,
+                            textColor: CirclePalette.inkBlack,
+                            angle: 2.5
+                        )
+                    }
+
+                    Spacer(minLength: 2)
+
+                    if snap.members.count > 2 {
+                        Text("+\(snap.members.count - 2)")
+                            .font(.system(size: 10, weight: .heavy, design: .rounded).monospacedDigit())
+                            .foregroundStyle(mutedInk)
+                    }
+                }
             }
+            .frame(width: 132)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .widgetURL(URL(string: "\(CircleConfig.urlScheme)://open"))
     }
 
-    private func compactRing(
-        member: FaithCircleWidgetMemberSummary,
-        size: CGFloat,
-        lineWidth: CGFloat,
-        primaryInk: Color,
-        accentInk: Color,
-        hairline: Color,
-        showInitial: Bool
-    ) -> some View {
-        let ratio = min(1.0, max(0.0, member.completionRatio))
+    private func widgetMiniSplitPillRow(member: FaithCircleWidgetMemberSummary, index: Int) -> some View {
+        let pct = Int((min(1.0, max(0.0, member.completionRatio)) * 100.0).rounded())
+        let pillFill: Color = index == 0 ? CirclePalette.mustardGold : CirclePalette.mintSoft
+
         return ZStack {
-            Circle()
-                .stroke(hairline, lineWidth: lineWidth)
-                .frame(width: size, height: size)
+            if isTintedOrClear {
+                Capsule(style: .continuous)
+                    .fill(Color.primary.opacity(0.10))
+            } else {
+                CircleDiagonalStripeTrack()
+                    .clipShape(Capsule(style: .continuous))
+            }
 
-            Circle()
-                .trim(from: 0, to: max(0.06, ratio))
-                .stroke(
-                    member.isReadingNow ? Color.green : accentInk,
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .frame(width: size, height: size)
-                .widgetAccentable()
+            HStack(spacing: 4) {
+                Text(member.firstName)
+                    .font(.system(size: 10.5, weight: .heavy, design: .rounded))
+                    .foregroundStyle(isTintedOrClear ? .primary : CirclePalette.inkBlack)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 24)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(isTintedOrClear ? Color.primary.opacity(0.12) : pillFill)
+                    )
 
-            if showInitial {
-                Text(String(member.firstName.prefix(1)).uppercased())
-                    .font(.system(size: max(8, size * 0.40), weight: .semibold))
-                    .foregroundStyle(primaryInk)
+                Text("\(pct)%")
+                    .font(.system(size: 9.5, weight: .heavy, design: .rounded).monospacedDigit())
+                    .foregroundStyle(isTintedOrClear ? .primary : CirclePalette.inkBlack)
+                    .frame(width: 28, height: 20)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(isTintedOrClear ? Color.primary.opacity(0.16) : CirclePalette.creamCanvas)
+                    )
+                    .padding(.trailing, 3)
             }
         }
+        .frame(height: 24)
+    }
+
+    private func widgetStickerPill(
+        text: String,
+        fill: Color,
+        textColor: Color,
+        angle: Double
+    ) -> some View {
+        Text(text)
+            .font(.system(size: 9.5, weight: .heavy, design: .rounded))
+            .foregroundStyle(isTintedOrClear ? .primary : textColor)
+            .lineLimit(1)
+            .padding(.horizontal, 7)
+            .frame(height: 19)
+            .background(
+                isTintedOrClear ? Color.primary.opacity(0.14) : fill,
+                in: Capsule(style: .continuous)
+            )
+            .rotationEffect(.degrees(angle))
     }
 }
 
@@ -448,7 +587,7 @@ struct FaithCircleWidget: Widget {
             FaithCircleWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Circle")
-        .description("Shared verses, prayers, daily rings, and one-tap Aamiin on archival paper.")
+        .description("Playful editorial color-block Circle progress, shared verses, and one-tap Aamiin.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
