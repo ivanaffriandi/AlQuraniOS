@@ -5,10 +5,10 @@ import Foundation
 enum CircleConfig {
     /// Paste your Supabase Project URL here (e.g. "https://xyzcompany.supabase.co"), or set `SUPABASE_URL` in Scheme Environment / Info.plist.
     /// When empty, `FaithCircle` automatically activates `MockCircleService` with persistent local storage so the entire feature & widgets work offline immediately!
-    static let configuredSupabaseURL: String = ""
+    static let configuredSupabaseURL: String = "https://yvfqxzkipommcyhncwsg.supabase.co"
 
-    /// Paste your Supabase `anon` public API key here, or set `SUPABASE_ANON_KEY` in Scheme Environment / Info.plist.
-    static let configuredSupabaseAnonKey: String = ""
+    /// Paste your Supabase `anon` / `sb_publishable_` public API key here, or set `SUPABASE_ANON_KEY` in Scheme Environment / Info.plist.
+    static let configuredSupabaseAnonKey: String = "sb_publishable_FgX62l2xgSzL6F_C6T2LOQ_kyA1Fxyi"
 
     static var supabaseURL: String {
         if !configuredSupabaseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

@@ -140,6 +140,10 @@ final class SupabaseCircleService: CircleServiceProtocol {
 
         let (data, resp) = try await urlSession.data(for: req)
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            let bodyStr = String(data: data, encoding: .utf8) ?? ""
+            if bodyStr.contains("anonymous_provider_disabled") {
+                throw FaithCircleError.networkFailure("Aktifkan 'Allow anonymous sign-ins' di Supabase Dashboard → Authentication → Sign In / Providers (User Signups), lalu coba lagi.")
+            }
             throw FaithCircleError.networkFailure("Gagal membuat sesi anonim Supabase. Pastikan Anonymous Sign-Ins aktif di Supabase Auth.")
         }
         return try parseAndStoreAuthResponse(data)
@@ -1079,8 +1083,32 @@ final class SupabaseCircleService: CircleServiceProtocol {
             let cb = onRemoteChangeCallback
             stateLock.unlock()
             cb?()
-        } else if event == "presence_diff" {
+        } else if event == "presence_diff", let payload = json["payload"] as? [String: Any] {
             stateLock.lock()
+            var nextMap = livePresenceByUserID
+            if let leaves = payload["leaves"] as? [String: Any] {
+                for key in leaves.keys {
+                    if let uid = UUID(uuidString: key) {
+                        nextMap.removeValue(forKey: uid)
+                    }
+                }
+            }
+            if let joins = payload["joins"] as? [String: Any] {
+                for (key, val) in joins {
+                    guard let uid = UUID(uuidString: key),
+                          let dict = val as? [String: Any],
+                          let metas = dict["metas"] as? [[String: Any]],
+                          let firstMeta = metas.first else { continue }
+                    if (firstMeta["reading_quran"] as? Bool) == true {
+                        let dName = (firstMeta["display_name"] as? String) ?? "Sahabat"
+                        let sNum = firstMeta["surah_number"] as? Int
+                        nextMap[uid] = FaithCircleLivePresenceMember(id: uid, displayName: dName, surahNumber: sNum, since: Date())
+                    } else {
+                        nextMap.removeValue(forKey: uid)
+                    }
+                }
+            }
+            livePresenceByUserID = nextMap
             let cb = onRemoteChangeCallback
             stateLock.unlock()
             cb?()
