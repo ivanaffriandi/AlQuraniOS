@@ -1093,6 +1093,132 @@ private struct MassiveLiveVoiceWaveformView: UIViewRepresentable {
                     strandB: SiriWaveRGB(r: 0.74, g: 0.56, b: 0.22),
                     strandC: SiriWaveRGB(r: 0.18, g: 0.52, b: 0.54)
                 )
+        case .fuchsia:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 1.00, g: 0.94, b: 0.98),
+                    strandA: SiriWaveRGB(r: 0.957, g: 0.08, b: 0.65),
+                    strandB: SiriWaveRGB(r: 0.82, g: 0.24, b: 0.98),
+                    strandC: SiriWaveRGB(r: 1.00, g: 0.36, b: 0.58)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.22, g: 0.02, b: 0.15),
+                    strandA: SiriWaveRGB(r: 0.957, g: 0.00, b: 0.631),
+                    strandB: SiriWaveRGB(r: 0.68, g: 0.08, b: 0.86),
+                    strandC: SiriWaveRGB(r: 0.92, g: 0.12, b: 0.44)
+                )
+        case .cerise:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 1.00, g: 0.94, b: 0.96),
+                    strandA: SiriWaveRGB(r: 1.00, g: 0.18, b: 0.48),
+                    strandB: SiriWaveRGB(r: 0.96, g: 0.24, b: 0.74),
+                    strandC: SiriWaveRGB(r: 1.00, g: 0.52, b: 0.38)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.24, g: 0.02, b: 0.10),
+                    strandA: SiriWaveRGB(r: 0.94, g: 0.00, b: 0.34),
+                    strandB: SiriWaveRGB(r: 0.88, g: 0.06, b: 0.58),
+                    strandC: SiriWaveRGB(r: 0.90, g: 0.32, b: 0.22)
+                )
+        case .crimson:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 1.00, g: 0.94, b: 0.95),
+                    strandA: SiriWaveRGB(r: 0.98, g: 0.20, b: 0.34),
+                    strandB: SiriWaveRGB(r: 0.98, g: 0.52, b: 0.28),
+                    strandC: SiriWaveRGB(r: 0.94, g: 0.18, b: 0.58)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.24, g: 0.02, b: 0.06),
+                    strandA: SiriWaveRGB(r: 0.86, g: 0.00, b: 0.17),
+                    strandB: SiriWaveRGB(r: 0.86, g: 0.34, b: 0.12),
+                    strandC: SiriWaveRGB(r: 0.82, g: 0.06, b: 0.42)
+                )
+        case .tangerine:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 1.00, g: 0.95, b: 0.92),
+                    strandA: SiriWaveRGB(r: 1.00, g: 0.42, b: 0.12),
+                    strandB: SiriWaveRGB(r: 1.00, g: 0.72, b: 0.18),
+                    strandC: SiriWaveRGB(r: 0.98, g: 0.22, b: 0.36)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.24, g: 0.07, b: 0.01),
+                    strandA: SiriWaveRGB(r: 0.94, g: 0.28, b: 0.00),
+                    strandB: SiriWaveRGB(r: 0.86, g: 0.54, b: 0.04),
+                    strandC: SiriWaveRGB(r: 0.88, g: 0.12, b: 0.26)
+                )
+        case .citrine:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 1.00, g: 0.97, b: 0.90),
+                    strandA: SiriWaveRGB(r: 1.00, g: 0.76, b: 0.14),
+                    strandB: SiriWaveRGB(r: 1.00, g: 0.50, b: 0.12),
+                    strandC: SiriWaveRGB(r: 0.68, g: 0.86, b: 0.24)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.22, g: 0.14, b: 0.01),
+                    strandA: SiriWaveRGB(r: 0.82, g: 0.52, b: 0.00),
+                    strandB: SiriWaveRGB(r: 0.88, g: 0.34, b: 0.04),
+                    strandC: SiriWaveRGB(r: 0.46, g: 0.62, b: 0.08)
+                )
+        case .emerald:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.93, g: 1.00, b: 0.96),
+                    strandA: SiriWaveRGB(r: 0.10, g: 0.90, b: 0.50),
+                    strandB: SiriWaveRGB(r: 0.18, g: 0.82, b: 0.84),
+                    strandC: SiriWaveRGB(r: 0.62, g: 0.92, b: 0.34)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.02, g: 0.20, b: 0.11),
+                    strandA: SiriWaveRGB(r: 0.00, g: 0.62, b: 0.32),
+                    strandB: SiriWaveRGB(r: 0.02, g: 0.56, b: 0.62),
+                    strandC: SiriWaveRGB(r: 0.34, g: 0.66, b: 0.14)
+                )
+        case .turquoise:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.93, g: 0.99, b: 1.00),
+                    strandA: SiriWaveRGB(r: 0.12, g: 0.86, b: 0.98),
+                    strandB: SiriWaveRGB(r: 0.14, g: 0.88, b: 0.68),
+                    strandC: SiriWaveRGB(r: 0.34, g: 0.56, b: 0.98)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.02, g: 0.18, b: 0.22),
+                    strandA: SiriWaveRGB(r: 0.00, g: 0.58, b: 0.74),
+                    strandB: SiriWaveRGB(r: 0.00, g: 0.62, b: 0.48),
+                    strandC: SiriWaveRGB(r: 0.16, g: 0.36, b: 0.82)
+                )
+        case .cobalt:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.94, g: 0.96, b: 1.00),
+                    strandA: SiriWaveRGB(r: 0.28, g: 0.52, b: 1.00),
+                    strandB: SiriWaveRGB(r: 0.20, g: 0.82, b: 0.98),
+                    strandC: SiriWaveRGB(r: 0.62, g: 0.38, b: 1.00)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.03, g: 0.08, b: 0.26),
+                    strandA: SiriWaveRGB(r: 0.00, g: 0.24, b: 0.94),
+                    strandB: SiriWaveRGB(r: 0.02, g: 0.56, b: 0.84),
+                    strandC: SiriWaveRGB(r: 0.42, g: 0.16, b: 0.88)
+                )
+        case .violet:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.97, g: 0.94, b: 1.00),
+                    strandA: SiriWaveRGB(r: 0.68, g: 0.34, b: 1.00),
+                    strandB: SiriWaveRGB(r: 0.96, g: 0.24, b: 0.76),
+                    strandC: SiriWaveRGB(r: 0.34, g: 0.62, b: 1.00)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.14, g: 0.03, b: 0.26),
+                    strandA: SiriWaveRGB(r: 0.48, g: 0.00, b: 0.94),
+                    strandB: SiriWaveRGB(r: 0.84, g: 0.06, b: 0.58),
+                    strandC: SiriWaveRGB(r: 0.16, g: 0.40, b: 0.88)
+                )
         case .mist:
             base = isDark
                 ? SiriThemeAdaptivePalette(

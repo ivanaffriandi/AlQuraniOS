@@ -560,6 +560,24 @@ private struct WidgetSurfacePalette {
                 return (Color(red: 0.104, green: 0.082, blue: 0.072), Color(red: 0.068, green: 0.054, blue: 0.046))
             case "ink":
                 return (Color(red: 0.070, green: 0.072, blue: 0.076), Color(red: 0.042, green: 0.043, blue: 0.047))
+            case "fuchsia":
+                return (Color(red: 0.210, green: 0.018, blue: 0.145), Color(red: 0.125, green: 0.008, blue: 0.088))
+            case "cerise":
+                return (Color(red: 0.215, green: 0.018, blue: 0.095), Color(red: 0.130, green: 0.008, blue: 0.058))
+            case "crimson":
+                return (Color(red: 0.210, green: 0.022, blue: 0.055), Color(red: 0.125, green: 0.012, blue: 0.032))
+            case "tangerine":
+                return (Color(red: 0.215, green: 0.062, blue: 0.012), Color(red: 0.130, green: 0.036, blue: 0.006))
+            case "citrine":
+                return (Color(red: 0.190, green: 0.125, blue: 0.012), Color(red: 0.115, green: 0.075, blue: 0.006))
+            case "emerald":
+                return (Color(red: 0.016, green: 0.185, blue: 0.098), Color(red: 0.008, green: 0.110, blue: 0.058))
+            case "turquoise":
+                return (Color(red: 0.016, green: 0.168, blue: 0.215), Color(red: 0.008, green: 0.100, blue: 0.130))
+            case "cobalt":
+                return (Color(red: 0.022, green: 0.068, blue: 0.235), Color(red: 0.012, green: 0.038, blue: 0.145))
+            case "violet":
+                return (Color(red: 0.115, green: 0.022, blue: 0.235), Color(red: 0.068, green: 0.012, blue: 0.145))
             case "sage":
                 return (Color(red: 0.060, green: 0.090, blue: 0.082), Color(red: 0.040, green: 0.060, blue: 0.055))
             case "mist":
@@ -581,6 +599,24 @@ private struct WidgetSurfacePalette {
                 return (Color(red: 0.986, green: 0.972, blue: 0.954), Color(red: 0.952, green: 0.928, blue: 0.902))
             case "ink":
                 return (Color(red: 0.980, green: 0.980, blue: 0.982), Color(red: 0.944, green: 0.944, blue: 0.948))
+            case "fuchsia":
+                return (Color(red: 1.000, green: 0.855, blue: 0.950), Color(red: 0.992, green: 0.765, blue: 0.916))
+            case "cerise":
+                return (Color(red: 1.000, green: 0.865, blue: 0.915), Color(red: 0.992, green: 0.780, blue: 0.860))
+            case "crimson":
+                return (Color(red: 1.000, green: 0.870, blue: 0.895), Color(red: 0.990, green: 0.790, blue: 0.830))
+            case "tangerine":
+                return (Color(red: 1.000, green: 0.895, blue: 0.840), Color(red: 0.992, green: 0.825, blue: 0.740))
+            case "citrine":
+                return (Color(red: 1.000, green: 0.945, blue: 0.760), Color(red: 0.992, green: 0.895, blue: 0.620))
+            case "emerald":
+                return (Color(red: 0.835, green: 0.982, blue: 0.905), Color(red: 0.735, green: 0.958, blue: 0.845))
+            case "turquoise":
+                return (Color(red: 0.830, green: 0.965, blue: 0.992), Color(red: 0.730, green: 0.932, blue: 0.978))
+            case "cobalt":
+                return (Color(red: 0.865, green: 0.905, blue: 1.000), Color(red: 0.775, green: 0.842, blue: 0.995))
+            case "violet":
+                return (Color(red: 0.915, green: 0.865, blue: 1.000), Color(red: 0.855, green: 0.775, blue: 0.995))
             case "sage":
                 return (Color(red: 0.958, green: 0.976, blue: 0.964), Color(red: 0.918, green: 0.944, blue: 0.926))
             case "mist":
@@ -722,6 +758,42 @@ private struct WidgetSurfacePalette {
             return Color(red: 0.12, green: 0.32, blue: 0.56)
         case ("ink", true):
             return Color(red: 0.72, green: 0.86, blue: 1.0)
+        case ("fuchsia", false):
+            return Color(red: 0.88, green: 0.00, blue: 0.58)
+        case ("fuchsia", true):
+            return Color(red: 1.00, green: 0.28, blue: 0.76)
+        case ("cerise", false):
+            return Color(red: 0.88, green: 0.00, blue: 0.32)
+        case ("cerise", true):
+            return Color(red: 1.00, green: 0.32, blue: 0.56)
+        case ("crimson", false):
+            return Color(red: 0.82, green: 0.00, blue: 0.16)
+        case ("crimson", true):
+            return Color(red: 1.00, green: 0.32, blue: 0.44)
+        case ("tangerine", false):
+            return Color(red: 0.88, green: 0.26, blue: 0.00)
+        case ("tangerine", true):
+            return Color(red: 1.00, green: 0.48, blue: 0.22)
+        case ("citrine", false):
+            return Color(red: 0.76, green: 0.46, blue: 0.00)
+        case ("citrine", true):
+            return Color(red: 1.00, green: 0.78, blue: 0.20)
+        case ("emerald", false):
+            return Color(red: 0.00, green: 0.56, blue: 0.28)
+        case ("emerald", true):
+            return Color(red: 0.18, green: 0.92, blue: 0.56)
+        case ("turquoise", false):
+            return Color(red: 0.00, green: 0.52, blue: 0.66)
+        case ("turquoise", true):
+            return Color(red: 0.22, green: 0.88, blue: 0.99)
+        case ("cobalt", false):
+            return Color(red: 0.00, green: 0.22, blue: 0.90)
+        case ("cobalt", true):
+            return Color(red: 0.42, green: 0.60, blue: 1.00)
+        case ("violet", false):
+            return Color(red: 0.44, green: 0.00, blue: 0.90)
+        case ("violet", true):
+            return Color(red: 0.76, green: 0.48, blue: 1.00)
         case ("sage", false):
             return Color(red: 0.09, green: 0.44, blue: 0.34)
         case ("sage", true):
@@ -783,6 +855,42 @@ private struct WidgetSurfacePalette {
             return Color(red: 0.15, green: 0.17, blue: 0.21)
         case ("ink", true):
             return Color(red: 0.88, green: 0.88, blue: 0.90)
+        case ("fuchsia", false):
+            return Color(red: 0.957, green: 0.000, blue: 0.631)
+        case ("fuchsia", true):
+            return Color(red: 1.00, green: 0.26, blue: 0.74)
+        case ("cerise", false):
+            return Color(red: 0.92, green: 0.00, blue: 0.33)
+        case ("cerise", true):
+            return Color(red: 1.00, green: 0.28, blue: 0.54)
+        case ("crimson", false):
+            return Color(red: 0.84, green: 0.00, blue: 0.16)
+        case ("crimson", true):
+            return Color(red: 1.00, green: 0.30, blue: 0.42)
+        case ("tangerine", false):
+            return Color(red: 0.90, green: 0.27, blue: 0.00)
+        case ("tangerine", true):
+            return Color(red: 1.00, green: 0.46, blue: 0.22)
+        case ("citrine", false):
+            return Color(red: 0.78, green: 0.48, blue: 0.00)
+        case ("citrine", true):
+            return Color(red: 1.00, green: 0.78, blue: 0.20)
+        case ("emerald", false):
+            return Color(red: 0.00, green: 0.58, blue: 0.29)
+        case ("emerald", true):
+            return Color(red: 0.16, green: 0.92, blue: 0.54)
+        case ("turquoise", false):
+            return Color(red: 0.00, green: 0.54, blue: 0.68)
+        case ("turquoise", true):
+            return Color(red: 0.20, green: 0.88, blue: 0.98)
+        case ("cobalt", false):
+            return Color(red: 0.00, green: 0.22, blue: 0.92)
+        case ("cobalt", true):
+            return Color(red: 0.40, green: 0.58, blue: 1.00)
+        case ("violet", false):
+            return Color(red: 0.44, green: 0.00, blue: 0.90)
+        case ("violet", true):
+            return Color(red: 0.74, green: 0.46, blue: 1.00)
         case ("sage", false):
             return Color(red: 0.14, green: 0.48, blue: 0.38)
         case ("sage", true):
@@ -815,6 +923,24 @@ private struct WidgetSurfacePalette {
             return Color(red: 0.97, green: 0.72, blue: 0.56)
         case "ink":
             return Color(red: 0.76, green: 0.88, blue: 1.0)
+        case "fuchsia":
+            return Color(red: 1.00, green: 0.26, blue: 0.76)
+        case "cerise":
+            return Color(red: 1.00, green: 0.30, blue: 0.56)
+        case "crimson":
+            return Color(red: 1.00, green: 0.32, blue: 0.44)
+        case "tangerine":
+            return Color(red: 1.00, green: 0.48, blue: 0.22)
+        case "citrine":
+            return Color(red: 1.00, green: 0.80, blue: 0.22)
+        case "emerald":
+            return Color(red: 0.20, green: 0.94, blue: 0.58)
+        case "turquoise":
+            return Color(red: 0.24, green: 0.90, blue: 1.00)
+        case "cobalt":
+            return Color(red: 0.44, green: 0.62, blue: 1.00)
+        case "violet":
+            return Color(red: 0.78, green: 0.50, blue: 1.00)
         case "sage":
             return Color(red: 0.50, green: 0.90, blue: 0.72)
         case "mist":
