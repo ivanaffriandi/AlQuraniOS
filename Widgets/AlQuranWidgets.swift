@@ -509,7 +509,7 @@ private enum AlQuranWidgetData {
 
 // MARK: - Apple First-Party Surface & Living Celestial Atmosphere System (0% Battery Drain!)
 
-struct WidgetSurfacePalette {
+private struct WidgetSurfacePalette {
     let isDark: Bool
     var themeRaw: String = WidgetStoreBridge.snapshot().themeRaw
 
@@ -1500,7 +1500,7 @@ private func widgetCelestialRasterImage(_ cgImage: CGImage) -> some View {
 }
 
 /// Giant Photorealistic 3D Selenographic Moon Sphere (Full LRO Maria, 3D Terminator Craters, & Transparent Home Screen Support!).
-struct WidgetSelenographicMoonOrb: View {
+private struct WidgetSelenographicMoonOrb: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let illumination: Double
     let diameter: CGFloat
@@ -1812,7 +1812,7 @@ private struct WidgetGiantCelestialStage: View {
 }
 
 /// Deep Nocturnal Selenographic Backdrop for Lunar Streak & Hijri Moon Widgets.
-struct WidgetNocturnalLunarBackdrop: View {
+private struct WidgetNocturnalLunarBackdrop: View {
     var body: some View {
         let p = WidgetSurfacePalette(isDark: true)
         let pair = p.canvasPair
@@ -1845,7 +1845,7 @@ struct WidgetNocturnalLunarBackdrop: View {
 }
 
 /// Theme-Synced Tactile Archival Cotton-Rag Mushaf Paper (Light) & Obsidian Basalt Grain (Dark) Backdrop.
-struct WidgetTactilePaperBackdrop: View {
+private struct WidgetTactilePaperBackdrop: View {
     let isDark: Bool
     var isMineralCeramic: Bool = false
 
@@ -4495,7 +4495,6 @@ private struct AlQuranCompanionWidgetBundle: WidgetBundle {
         AlQuranAdhkarWidget()
         AlQuranMinimalPrayerWidget()
         AlQuranMinimalVerseWidget()
-        FaithCircleWidget()
         QuranPrayerLiveActivityWidget()
         QuranRecitationLiveActivityWidget()
     }

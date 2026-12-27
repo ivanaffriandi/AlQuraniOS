@@ -7,7 +7,6 @@ struct AlQuranApp: App {
     @StateObject private var store = QuranStore()
     @StateObject private var audio = QuranAudioPlayer()
     @StateObject private var tafsir = QuranTafsirService()
-    @StateObject private var faithCircle = FaithCircleManager.shared
     private let qibla = QuranQiblaService.shared
 
     var body: some Scene {
@@ -18,7 +17,6 @@ struct AlQuranApp: App {
                 .environmentObject(store)
                 .environmentObject(audio)
                 .environmentObject(tafsir)
-                .environmentObject(faithCircle)
                 .environmentObject(qibla)
                 .task {
                     QuranPrayerNotifier.shared.configure()
@@ -55,7 +53,6 @@ struct AlQuranApp: App {
                     let isMockupCapture = false
                     #endif
                     QuranCloudSyncService.shared.attach(to: store)
-                    faithCircle.attach(store: store, repository: repository)
                     if !isMockupCapture {
                         QuranSpotlightService.shared.indexCatalogIfNeeded(surahs: repository.surahs)
                         let lastPos = store.lastRead
@@ -404,7 +401,6 @@ struct AlQuranApp: App {
 private struct AlQuranRootView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
-    @EnvironmentObject private var faithCircle: FaithCircleManager
     @Environment(\.quranAudioRef) private var audioRef
     @ObservedObject private var homeAudio = QuranHomeAudioState.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -563,7 +559,6 @@ private struct AlQuranRootView: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     store.ingestInteractiveWidgetUpdates()
-                    Task { await faithCircle.refreshSilently() }
                     store.checkSpecialOccasionOnOpen()
                     if store.hasCompletedOnboarding {
                         QuranCloudSyncService.shared.pullAndMergeFromCloud()
@@ -720,29 +715,6 @@ private struct AlQuranRootView: View {
                     .environmentObject(repository)
                     .environmentObject(store)
             }
-            .quranDrawer(isPresented: $faithCircle.showJoinSheetFromDeepLink) {
-                FaithCircleJoinConfirmationSheet(
-                    manager: faithCircle,
-                    defaultDisplayName: store.userDisplayName,
-                    lang: store.language
-                )
-            }
-            .quranDrawer(
-                isPresented: Binding(
-                    get: { faithCircle.pendingShareAyahTarget != nil },
-                    set: { if !$0 { faithCircle.pendingShareAyahTarget = nil } }
-                )
-            ) {
-                if let target = faithCircle.pendingShareAyahTarget {
-                    FaithCircleShareAyahSheet(
-                        manager: faithCircle,
-                        surahNumber: target.surahNumber,
-                        ayahNumber: target.ayahNumber
-                    )
-                    .environmentObject(repository)
-                    .environmentObject(store)
-                }
-            }
             .animation(QuranLiquidSpring.viscous, value: repository.isLoaded)
             .animation(QuranLiquidSpring.viscous, value: store.hasCompletedOnboarding)
     }
@@ -761,9 +733,8 @@ private struct AlQuranRootView: View {
                         switch nextTab {
                         case .read: return 0
                         case .search: return 1
-                        case .circle: return 2
-                        case .bookmarks: return 3
-                        case .settings: return 4
+                        case .bookmarks: return 2
+                        case .settings: return 3
                         }
                     }()
                     QuranTabReselectBroadcaster.notifyReselected(index: idx)
@@ -808,17 +779,6 @@ private struct AlQuranRootView: View {
                     }
                 }
                 .tag(QuranTab.search)
-
-            FaithCircleTabRootView()
-                .tabItem {
-                    Label {
-                        Text(L.m(lang, en: "Circle", id: "Circle", nl: "Circle", fr: "Cercle", de: "Kreis", zh: "共修", ja: "サークル"))
-                    } icon: {
-                        Image(uiImage: QuranRoundedTabIcon.image(for: .circleOrbit))
-                            .renderingMode(.template)
-                    }
-                }
-                .tag(QuranTab.circle)
 
             BookmarksView()
                 .tabItem {
@@ -866,13 +826,6 @@ private struct AlQuranRootView: View {
     }
 
     private func handleDeepLink(_ url: URL) {
-        if url.scheme?.lowercased() == CircleConfig.urlScheme {
-            if !store.hasCompletedOnboarding {
-                store.hasCompletedOnboarding = true
-            }
-            _ = faithCircle.handleIncomingURL(url)
-            return
-        }
         guard url.scheme == "alquran" else { return }
         if !store.hasCompletedOnboarding {
             store.hasCompletedOnboarding = true
@@ -880,8 +833,6 @@ private struct AlQuranRootView: View {
         let host = url.host ?? ""
         let parts = url.pathComponents.filter { $0 != "/" }
         switch host {
-        case "circle", "halaqah", "faithcircle":
-            store.openFaithCirclePage()
         case "lastread":
             store.openLastRead()
         case "prayer":

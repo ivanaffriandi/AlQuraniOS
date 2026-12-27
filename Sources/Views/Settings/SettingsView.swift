@@ -434,7 +434,7 @@ struct SettingsView: View {
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
-                        guard (note.userInfo?["index"] as? Int) == 4 else { return }
+                        guard (note.userInfo?["index"] as? Int) == 3 else { return }
                         QuranHaptics.selection()
                         if !settingsPath.isEmpty {
                             withAnimation(QuranLiquidSpring.viscous) {
@@ -3237,43 +3237,6 @@ private struct SettingsSubpageHostView: View {
                             ja: "今日タブにラマダン初日の選択カードを即座に表示します"
                         ),
                         isOn: $store.simulateApproachingRamadanBanner
-                    )
-
-                    Divider().overlay(t.hairline)
-
-                    QuranToggleRow(
-                        title: L.m(
-                            lang,
-                            en: "Simulate Circle Members",
-                            id: "Simulasi Anggota Circle (4 Teman)",
-                            nl: "Simuleer Circle-leden",
-                            fr: "Simuler les membres du Cercle",
-                            de: "Circle-Mitglieder simulieren",
-                            zh: "模拟共修圈同伴（4位成员）",
-                            ja: "サークルメンバーをシミュレート"
-                        ),
-                        subtitle: L.m(
-                            lang,
-                            en: "Populates Circle & Home Screen Widget with 4 active sample companions",
-                            id: "Isi halaman Halaqah & Widget dengan 4 sahabat simulasi aktif untuk uji coba",
-                            nl: "Vult Kring & Widget met 4 actieve voorbeeldleden",
-                            fr: "Remplit le Cercle & Widget avec 4 membres exemples actifs",
-                            de: "Füllt Kreis & Widget mit 4 aktiven Beispielmitgliedern",
-                            zh: "在共修圈与桌面小组件中填充4位模拟活跃同伴",
-                            ja: "サークルとウィジェットに4人のサンプルメンバーを表示"
-                        ),
-                        isOn: Binding(
-                            get: { FaithCircleManager.shared.isSampleModeActive },
-                            set: { next in
-                                Task { @MainActor in
-                                    if next {
-                                        await FaithCircleManager.shared.enterSamplePreviewMode()
-                                    } else {
-                                        await FaithCircleManager.shared.exitSamplePreviewMode()
-                                    }
-                                }
-                            }
-                        )
                     )
 
                     Divider().overlay(t.hairline)

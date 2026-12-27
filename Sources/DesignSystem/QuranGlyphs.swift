@@ -42,7 +42,6 @@ enum QuranGlyph: Hashable, Sendable {
     case hifzVeilActive
     case readerStudioCluster
     case profileMe
-    case circleOrbit
 
     var systemName: String {
         switch self {
@@ -84,7 +83,6 @@ enum QuranGlyph: Hashable, Sendable {
         case .hifzVeilActive: return "rectangle.portrait.on.rectangle.portrait.fill"
         case .readerStudioCluster: return "circle.grid.2x2"
         case .profileMe: return "person"
-        case .circleOrbit: return "circle.circle"
         }
     }
 
@@ -1504,51 +1502,6 @@ enum QuranRoundedTabIcon {
                 shoulders.lineCapStyle = .round
                 shoulders.lineJoinStyle = .round
                 shoulders.stroke()
-
-            case .circleOrbit:
-                // Iconic Concentric Orbital Halo + Satellite Pearl in exact 1.72pt rounded tab family (zero people silhouette)
-                let center = CGPoint(x: 12.0, y: 12.0)
-                let outerRadius: CGFloat = 7.85
-                let gapCenterAngle: CGFloat = -CGFloat.pi / 4.0 // -45° upper-right orbital cradle
-                let halfGap: CGFloat = 0.44 // ~50° total opening cradling the pearl
-
-                let outerArc = UIBezierPath(
-                    arcCenter: center,
-                    radius: outerRadius,
-                    startAngle: gapCenterAngle + halfGap,
-                    endAngle: gapCenterAngle + (2.0 * CGFloat.pi) - halfGap,
-                    clockwise: true
-                )
-                outerArc.lineWidth = 1.72
-                outerArc.lineCapStyle = .round
-                outerArc.stroke()
-
-                let pearlCenter = CGPoint(
-                    x: center.x + cos(gapCenterAngle) * outerRadius,
-                    y: center.y + sin(gapCenterAngle) * outerRadius
-                )
-                let pearlR: CGFloat = 1.50
-                UIColor.black.setFill()
-                let pearl = UIBezierPath(
-                    ovalIn: CGRect(
-                        x: pearlCenter.x - pearlR,
-                        y: pearlCenter.y - pearlR,
-                        width: pearlR * 2.0,
-                        height: pearlR * 2.0
-                    )
-                )
-                pearl.fill()
-
-                let innerRing = UIBezierPath(
-                    ovalIn: CGRect(
-                        x: center.x - 3.55,
-                        y: center.y - 3.55,
-                        width: 7.10,
-                        height: 7.10
-                    )
-                )
-                innerRing.lineWidth = 1.70
-                innerRing.stroke()
 
             default:
                 let tl = UIBezierPath(roundedRect: CGRect(x: 4.1, y: 4.1, width: 6.6, height: 6.6), cornerRadius: 2.3)

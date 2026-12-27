@@ -286,14 +286,12 @@ final class QuranStore: ObservableObject {
     @Published var isInsideMoodTrackerSubpage: Bool = false
     @Published var isInsideLockedVaultSubpage: Bool = false
     @Published var isInsideJournalSharedSubpage: Bool = false
-    @Published var isInsideCircleSubpage: Bool = false
     @Published var isInsideSettingsSubpage: Bool = false
 
-    /// True whenever a full-screen subpage (Reader, Prayer Times, Fasting, Adhkar, Journal Editor, Highlights, Mood Tracker, Locked Vault, Circle Subpage, or Settings Subpage) is active across ANY tab!
+    /// True whenever a full-screen subpage (Reader, Prayer Times, Fasting, Adhkar, Journal Editor, Highlights, Mood Tracker, Locked Vault, or Settings Subpage) is active across ANY tab!
     var isInsideFullSubscreen: Bool {
         (selectedTab == .read && !navigationPath.isEmpty)
             || (selectedTab == .search && !agendaNavigationPath.isEmpty)
-            || (selectedTab == .circle && isInsideCircleSubpage)
             || (selectedTab == .bookmarks && (isEditingJournalNote || isInsideHighlightsSubpage || isInsideMoodTrackerSubpage || isInsideLockedVaultSubpage || isInsideJournalSharedSubpage))
             || (selectedTab == .settings && isInsideSettingsSubpage)
     }
@@ -1891,12 +1889,6 @@ final class QuranStore: ObservableObject {
             }
         case .bookmarks:
             pendingJournalSharedRoute = route
-        case .circle:
-            crossTabReturnTab = .circle
-            selectedTab = .read
-            if navigationPath.last != route {
-                navigationPath.append(route)
-            }
         case .settings:
             crossTabReturnTab = .settings
             selectedTab = .read
@@ -1921,11 +1913,6 @@ final class QuranStore: ObservableObject {
         pendingSettingsSubpageRaw = nil
         isInsideSettingsSubpage = false
         selectedTab = .settings
-    }
-
-    func openFaithCirclePage() {
-        isInsideCircleSubpage = false
-        selectedTab = .circle
     }
 
     func openThemePage() {

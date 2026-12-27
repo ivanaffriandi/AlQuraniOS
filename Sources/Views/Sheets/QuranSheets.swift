@@ -2234,32 +2234,6 @@ struct AyahActionSheet: View {
                 Divider().overlay(t.hairline).padding(.leading, 42)
 
                 compactListRow(
-                    systemIcon: "circle.circle",
-                    title: L.m(
-                        lang,
-                        en: "Share to Circle",
-                        id: "Bagikan ke Circle",
-                        nl: "Deel met Circle",
-                        fr: "Partager au Cercle",
-                        de: "Im Kreis teilen",
-                        zh: "分享至共修圈",
-                        ja: "サークルに共有"
-                    ),
-                    trailingBadge: nil,
-                    tokens: t
-                ) {
-                    QuranHaptics.selection()
-                    let sNum = target.surah.number
-                    let aNum = target.ayah.number
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
-                        FaithCircleManager.shared.pendingShareAyahTarget = (sNum, aNum)
-                    }
-                }
-
-                Divider().overlay(t.hairline).padding(.leading, 42)
-
-                compactListRow(
                     systemIcon: "square.and.arrow.up",
                     title: L.m(
                         lang,

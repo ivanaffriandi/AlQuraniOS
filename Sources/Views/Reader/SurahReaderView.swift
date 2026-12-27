@@ -3456,36 +3456,6 @@ private struct AyahRowView: View {
                         isAudioActive ? t.accent : t.insetSurface,
                         in: Capsule(style: .continuous)
                     )
-                    .contextMenu {
-                        Button {
-                            QuranHaptics.selection()
-                            FaithCircleManager.shared.pendingShareAyahTarget = (surahNumber, ayah.number)
-                        } label: {
-                            Label(
-                                L.m(
-                                    language,
-                                    en: "Share to Circle",
-                                    id: "Bagikan ke Circle",
-                                    nl: "Deel met Circle",
-                                    fr: "Partager au Cercle",
-                                    de: "Im Kreis teilen",
-                                    zh: "分享至共修圈",
-                                    ja: "サークルに共有"
-                                ),
-                                systemImage: "circle.circle"
-                            )
-                        }
-
-                        Button {
-                            QuranHaptics.selection()
-                            onSelectAyah()
-                        } label: {
-                            Label(
-                                L.m(language, en: "Verse Actions", id: "Tindakan Ayat", nl: "Versacties", fr: "Actions du verset", de: "Versaktionen", zh: "经文操作", ja: "聖句の操作"),
-                                systemImage: "ellipsis.circle"
-                            )
-                        }
-                    }
 
                 if ayah.isSajda {
                     Text(ayah.isObligatorySajda ? L.sajdahObligatory(language) : L.sajdah(language))
@@ -3545,26 +3515,6 @@ private struct AyahRowView: View {
                         .contentShape(Capsule(style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .contextMenu {
-                    Button {
-                        QuranHaptics.selection()
-                        FaithCircleManager.shared.pendingShareAyahTarget = (surahNumber, ayah.number)
-                    } label: {
-                        Label(
-                            L.m(
-                                language,
-                                en: "Share to Faith Circle",
-                                id: "Bagikan ke Halaqah",
-                                nl: "Deel met Geloofskring",
-                                fr: "Partager au Cercle de Foi",
-                                de: "Mit Glaubenskreis teilen",
-                                zh: "分享至共修圈",
-                                ja: "信仰サークルに共有"
-                            ),
-                            systemImage: "person.2.circle"
-                        )
-                    }
-                }
                 .accessibilityLabel(L.m(language, en: "Verse actions", id: "Tindakan ayat", nl: "Versacties", fr: "Actions du verset", de: "Versaktionen", zh: "经文操作", ja: "聖句の操作"))
             }
 
