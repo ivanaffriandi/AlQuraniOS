@@ -223,6 +223,9 @@ final class SupabaseCircleService: CircleServiceProtocol {
             if errText.contains("CIRCLE_FULL") { throw FaithCircleError.circleFull(max: CircleConfig.maxCircleMembers) }
             if errText.contains("INVALID_INVITE_CODE") { throw FaithCircleError.invalidInviteCode }
             if errText.contains("ADMIN_ONLY") { throw FaithCircleError.adminOnly }
+            if errText.contains("gen_random_bytes") {
+                throw FaithCircleError.networkFailure("Database function needs the 10-second SQL update in Supabase SQL Editor (fixes gen_random_bytes).")
+            }
             throw FaithCircleError.networkFailure("Supabase (\(http.statusCode)): \(errText)")
         }
         return data
@@ -630,11 +633,13 @@ final class SupabaseCircleService: CircleServiceProtocol {
             guard let idStr = pr["id"] as? String, let pid = UUID(uuidString: idStr),
                   let catStr = pr["category_key"] as? String,
                   let cat = FaithCirclePrayerCategory(rawValue: catStr) else { return nil }
+            let rawCustom = (pr["custom_text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             return FaithCirclePrayerRequest(
                 id: pid,
                 circleID: cid,
                 userID: UUID(uuidString: (pr["user_id"] as? String) ?? "") ?? myID,
                 userName: (pr["user_name"] as? String) ?? "Sahabat",
+                customText: (rawCustom?.isEmpty == false) ? rawCustom : nil,
                 category: cat,
                 aamiinCount: (pr["aamiin_count"] as? Int) ?? 0,
                 hasCurrentUserSaidAamiin: saidSet.contains(pid),
@@ -896,27 +901,51 @@ final class SupabaseCircleService: CircleServiceProtocol {
         throw FaithCircleError.networkFailure("Gagal membagikan ayat.")
     }
 
-    func upsertMyPrayerRequest(category: FaithCirclePrayerCategory) async throws -> FaithCirclePrayerRequest {
+    func upsertMyPrayerRequest(
+        customText: String,
+        category: FaithCirclePrayerCategory
+    ) async throws -> FaithCirclePrayerRequest {
         let session = try await ensureAuthenticated()
         let (cid, myName) = withStateLock { (cachedSnapshot.circle?.id, cachedSnapshot.profile.displayName) }
         guard let cid else { throw FaithCircleError.circleNotFound }
+        let cleanText = String(customText.trimmingCharacters(in: .whitespacesAndNewlines).prefix(180))
 
-        _ = try await requestREST(
-            path: "rest/v1/prayer_requests",
-            method: "POST",
-            query: [URLQueryItem(name: "on_conflict", value: "circle_id,user_id")],
-            body: [
-                "circle_id": cid.uuidString,
-                "user_id": session.userID.uuidString,
-                "user_name": myName,
-                "category_key": category.rawValue,
-                "is_active": true,
-                "updated_at": Self.isoFormatter.string(from: Date())
-            ],
-            prefer: "resolution=merge-duplicates,return=minimal"
-        )
+        var payload: [String: Any] = [
+            "circle_id": cid.uuidString,
+            "user_id": session.userID.uuidString,
+            "user_name": myName,
+            "category_key": category.rawValue,
+            "is_active": true,
+            "updated_at": Self.isoFormatter.string(from: Date())
+        ]
+        if !cleanText.isEmpty {
+            payload["custom_text"] = cleanText
+        }
+
+        do {
+            _ = try await requestREST(
+                path: "rest/v1/prayer_requests",
+                method: "POST",
+                query: [URLQueryItem(name: "on_conflict", value: "circle_id,user_id")],
+                body: payload,
+                prefer: "resolution=merge-duplicates,return=minimal"
+            )
+        } catch {
+            // Graceful fallback if `custom_text` column hasn't been added yet
+            payload.removeValue(forKey: "custom_text")
+            _ = try await requestREST(
+                path: "rest/v1/prayer_requests",
+                method: "POST",
+                query: [URLQueryItem(name: "on_conflict", value: "circle_id,user_id")],
+                body: payload,
+                prefer: "resolution=merge-duplicates,return=minimal"
+            )
+        }
         let snap = try await refreshDashboard()
-        if let mine = snap.prayerRequests.first(where: { $0.userID == session.userID }) {
+        if var mine = snap.prayerRequests.first(where: { $0.userID == session.userID }) {
+            if mine.customText == nil && !cleanText.isEmpty {
+                mine.customText = cleanText
+            }
             return mine
         }
         throw FaithCircleError.networkFailure("Gagal menyimpan Titip Doa.")

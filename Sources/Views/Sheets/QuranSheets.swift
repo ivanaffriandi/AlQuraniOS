@@ -2234,16 +2234,16 @@ struct AyahActionSheet: View {
                 Divider().overlay(t.hairline).padding(.leading, 42)
 
                 compactListRow(
-                    systemIcon: "person.2.circle",
+                    systemIcon: "circle.circle",
                     title: L.m(
                         lang,
-                        en: "Share to Faith Circle",
-                        id: "Bagikan ke Halaqah",
-                        nl: "Deel met Geloofskring",
-                        fr: "Partager au Cercle de Foi",
-                        de: "Mit Glaubenskreis teilen",
+                        en: "Share to Circle",
+                        id: "Bagikan ke Circle",
+                        nl: "Deel met Circle",
+                        fr: "Partager au Cercle",
+                        de: "Im Kreis teilen",
                         zh: "分享至共修圈",
-                        ja: "信仰サークルに共有"
+                        ja: "サークルに共有"
                     ),
                     trailingBadge: nil,
                     tokens: t

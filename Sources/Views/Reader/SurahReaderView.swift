@@ -3464,15 +3464,15 @@ private struct AyahRowView: View {
                             Label(
                                 L.m(
                                     language,
-                                    en: "Share to Faith Circle",
-                                    id: "Bagikan ke Halaqah",
-                                    nl: "Deel met Geloofskring",
-                                    fr: "Partager au Cercle de Foi",
-                                    de: "Mit Glaubenskreis teilen",
+                                    en: "Share to Circle",
+                                    id: "Bagikan ke Circle",
+                                    nl: "Deel met Circle",
+                                    fr: "Partager au Cercle",
+                                    de: "Im Kreis teilen",
                                     zh: "分享至共修圈",
-                                    ja: "信仰サークルに共有"
+                                    ja: "サークルに共有"
                                 ),
-                                systemImage: "person.2.circle"
+                                systemImage: "circle.circle"
                             )
                         }
 

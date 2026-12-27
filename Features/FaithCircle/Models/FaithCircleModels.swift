@@ -325,11 +325,19 @@ struct FaithCirclePrayerRequest: Codable, Equatable, Identifiable, Sendable {
     var circleID: UUID
     var userID: UUID
     var userName: String
+    var customText: String? = nil
     var category: FaithCirclePrayerCategory
     var aamiinCount: Int
     var hasCurrentUserSaidAamiin: Bool
     var createdAt: Date
     var updatedAt: Date
+
+    func displayBody(for lang: AppLanguage) -> String {
+        if let custom = customText?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+            return custom
+        }
+        return category.duaLine(for: lang)
+    }
 }
 
 struct FaithCircleNudgeEvent: Codable, Equatable, Identifiable, Sendable {

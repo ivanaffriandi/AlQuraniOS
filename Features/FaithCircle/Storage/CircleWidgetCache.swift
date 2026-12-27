@@ -30,6 +30,7 @@ struct FaithCircleWidgetAyahSummary: Codable, Equatable, Sendable {
 struct FaithCircleWidgetPrayerSummary: Codable, Equatable, Sendable {
     var id: UUID
     var userName: String
+    var customText: String? = nil
     var categoryRaw: String
     var categoryTitle: String
     var aamiinCount: Int

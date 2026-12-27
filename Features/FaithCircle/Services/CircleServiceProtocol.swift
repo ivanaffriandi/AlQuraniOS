@@ -37,7 +37,10 @@ protocol CircleServiceProtocol: AnyObject {
         reflectionTag: FaithCircleReflectionTag?
     ) async throws -> FaithCircleSharedAyah
 
-    func upsertMyPrayerRequest(category: FaithCirclePrayerCategory) async throws -> FaithCirclePrayerRequest
+    func upsertMyPrayerRequest(
+        customText: String,
+        category: FaithCirclePrayerCategory
+    ) async throws -> FaithCirclePrayerRequest
     func clearMyPrayerRequest() async throws
     func sayAamiin(prayerRequestID: UUID) async throws -> FaithCirclePrayerRequest
 

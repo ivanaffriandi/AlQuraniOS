@@ -2008,6 +2008,7 @@ enum TafsirEdition: String, CaseIterable, Identifiable, Codable, Sendable {
 enum QuranTab: String, Hashable, Sendable {
     case read
     case search
+    case circle
     case bookmarks
     case settings
 }

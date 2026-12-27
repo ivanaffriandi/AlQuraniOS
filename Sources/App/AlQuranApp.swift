@@ -761,8 +761,9 @@ private struct AlQuranRootView: View {
                         switch nextTab {
                         case .read: return 0
                         case .search: return 1
-                        case .bookmarks: return 2
-                        case .settings: return 3
+                        case .circle: return 2
+                        case .bookmarks: return 3
+                        case .settings: return 4
                         }
                     }()
                     QuranTabReselectBroadcaster.notifyReselected(index: idx)
@@ -807,6 +808,17 @@ private struct AlQuranRootView: View {
                     }
                 }
                 .tag(QuranTab.search)
+
+            FaithCircleTabRootView()
+                .tabItem {
+                    Label {
+                        Text(L.m(lang, en: "Circle", id: "Circle", nl: "Circle", fr: "Cercle", de: "Kreis", zh: "共修", ja: "サークル"))
+                    } icon: {
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .circleOrbit))
+                            .renderingMode(.template)
+                    }
+                }
+                .tag(QuranTab.circle)
 
             BookmarksView()
                 .tabItem {

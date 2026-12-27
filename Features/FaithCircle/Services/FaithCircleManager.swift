@@ -513,9 +513,12 @@ final class FaithCircleManager: ObservableObject {
         }
     }
 
-    func setMyPrayerRequest(_ category: FaithCirclePrayerCategory) async {
+    func setMyPrayerRequest(
+        customText: String,
+        category: FaithCirclePrayerCategory = .peaceSteadfastHeart
+    ) async {
         do {
-            let req = try await service.upsertMyPrayerRequest(category: category)
+            let req = try await service.upsertMyPrayerRequest(customText: customText, category: category)
             var next = snapshot
             if let idx = next.prayerRequests.firstIndex(where: { $0.userID == req.userID }) {
                 next.prayerRequests[idx] = req
@@ -660,8 +663,9 @@ final class FaithCircleManager: ObservableObject {
             wSnap.featuredPrayer = FaithCircleWidgetPrayerSummary(
                 id: pr.id,
                 userName: pr.userName,
+                customText: pr.customText,
                 categoryRaw: pr.category.rawValue,
-                categoryTitle: pr.category.title(for: lang),
+                categoryTitle: pr.displayBody(for: lang),
                 aamiinCount: pr.aamiinCount,
                 hasSaidAamiin: pr.hasCurrentUserSaidAamiin
             )

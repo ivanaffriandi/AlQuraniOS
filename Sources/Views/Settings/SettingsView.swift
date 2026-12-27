@@ -20,10 +20,6 @@ enum SettingsSubpage: String, Hashable, Identifiable {
     case reportIssue
     case about
     case developerPreview
-    case faithCircle
-    case faithCircleInvite
-    case faithCirclePortions
-    case faithCirclePrivacy
 
     var id: String { rawValue }
 
@@ -61,14 +57,6 @@ enum SettingsSubpage: String, Hashable, Identifiable {
             return L.m(lang, en: "About", id: "Tentang", nl: "Over", fr: "À propos", de: "Über", zh: "关于", ja: "情報")
         case .developerPreview:
             return L.m(lang, en: "Developer", id: "Pengembangan", nl: "Ontwikkeling", fr: "Développement", de: "Entwicklung", zh: "开发测试", ja: "開発・試用")
-        case .faithCircle:
-            return L.m(lang, en: "Circle", id: "Halaqah", nl: "Kring", fr: "Cercle", de: "Kreis", zh: "共修圈", ja: "サークル")
-        case .faithCircleInvite:
-            return L.m(lang, en: "Invite", id: "Undang", nl: "Uitnodigen", fr: "Inviter", de: "Einladen", zh: "邀请", ja: "招待")
-        case .faithCirclePortions:
-            return L.m(lang, en: "Portions", id: "Bagian Bacaan", nl: "Delen", fr: "Portions", de: "Abschnitte", zh: "分段认领", ja: "読書分担")
-        case .faithCirclePrivacy:
-            return L.m(lang, en: "Circle & Privacy", id: "Halaqah & Privasi", nl: "Kring & Privacy", fr: "Confidentialité", de: "Kreis & Datenschutz", zh: "共修与隐私", ja: "設定とプライバシー")
         }
     }
 }
@@ -209,14 +197,6 @@ struct SettingsView: View {
         }
         store.isInsideSettingsSubpage = true
         settingsPath = [.allSettings]
-    }
-
-    private func openFaithCircle() {
-        if isEditingProfileName {
-            commitProfileNameEdit()
-        }
-        store.isInsideSettingsSubpage = true
-        settingsPath = [.faithCircle]
     }
 
     private func beginProfileNameEdit() {
@@ -444,16 +424,6 @@ struct SettingsView: View {
                                     }
                                 }
 
-                                // 1B. Private Faith Circle (Halaqah) Native Summary Entry Card
-                                FaithCircleMeOverviewCard(
-                                    manager: FaithCircleManager.shared,
-                                    tokens: t,
-                                    isDark: isDarkResolved,
-                                    lang: lang
-                                ) {
-                                    openFaithCircle()
-                                }
-
                                 // 2. Inline Interactive Native iOS Habit Summary (SwiftCharts + Prayer Progress + Highlights)
                                 HabitJourneySummaryPageView(isInlineEmbedded: true)
                             }
@@ -464,7 +434,7 @@ struct SettingsView: View {
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
-                        guard (note.userInfo?["index"] as? Int) == 3 else { return }
+                        guard (note.userInfo?["index"] as? Int) == 4 else { return }
                         QuranHaptics.selection()
                         if !settingsPath.isEmpty {
                             withAnimation(QuranLiquidSpring.viscous) {
@@ -588,20 +558,6 @@ struct SettingsView: View {
 
                             Button {
                                 QuranHaptics.selection()
-                                openFaithCircle()
-                            } label: {
-                                Image(systemName: "person.2")
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(t.primaryInk)
-                                    .frame(width: 40, height: 40)
-                                    .contentShape(Circle())
-                                    .quranGlassOrb(interactive: true)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L.m(lang, en: "Faith Circle", id: "Halaqah", nl: "Geloofskring", fr: "Cercle de Foi", de: "Glaubenskreis", zh: "共修圈", ja: "信仰サークル"))
-
-                            Button {
-                                QuranHaptics.selection()
                                 openAllSettings()
                             } label: {
                                 Image(systemName: "gearshape")
@@ -639,31 +595,6 @@ struct SettingsView: View {
                         QuranRingtonePickerPageView(kind: .prayerTime)
                     case .reminderTone:
                         QuranRingtonePickerPageView(kind: .otherReminders)
-                    case .faithCircle:
-                        FaithCirclePageView(
-                            manager: FaithCircleManager.shared,
-                            onOpenInvitePage: {
-                                if settingsPath.last != .faithCircleInvite {
-                                    settingsPath.append(.faithCircleInvite)
-                                }
-                            },
-                            onOpenPortionsPage: {
-                                if settingsPath.last != .faithCirclePortions {
-                                    settingsPath.append(.faithCirclePortions)
-                                }
-                            },
-                            onOpenPrivacyPage: {
-                                if settingsPath.last != .faithCirclePrivacy {
-                                    settingsPath.append(.faithCirclePrivacy)
-                                }
-                            }
-                        )
-                    case .faithCircleInvite:
-                        FaithCircleInvitePageView(manager: FaithCircleManager.shared)
-                    case .faithCirclePortions:
-                        FaithCirclePortionsPageView(manager: FaithCircleManager.shared)
-                    case .faithCirclePrivacy:
-                        FaithCirclePrivacyPageView(manager: FaithCircleManager.shared)
                     default:
                         SettingsSubpageHostView(
                             subpage: subpage,
@@ -883,8 +814,7 @@ private struct SettingsSubpageHostView: View {
                         aboutCard(lang: lang)
                     case .developerPreview:
                         developerPreviewCard(lang: lang)
-                    case .journalLock, .themeAtelier, .tajwidGuide, .prayerTone, .reminderTone, .hijriCalendar,
-                         .faithCircle, .faithCircleInvite, .faithCirclePortions, .faithCirclePrivacy:
+                    case .journalLock, .themeAtelier, .tajwidGuide, .prayerTone, .reminderTone, .hijriCalendar:
                         EmptyView()
                     }
                 }
@@ -3314,13 +3244,13 @@ private struct SettingsSubpageHostView: View {
                     QuranToggleRow(
                         title: L.m(
                             lang,
-                            en: "Simulate Faith Circle Members",
-                            id: "Simulasi Anggota Halaqah (4 Sahabat)",
-                            nl: "Simuleer Geloofskring-leden",
+                            en: "Simulate Circle Members",
+                            id: "Simulasi Anggota Circle (4 Teman)",
+                            nl: "Simuleer Circle-leden",
                             fr: "Simuler les membres du Cercle",
-                            de: "Glaubenskreis-Mitglieder simulieren",
+                            de: "Circle-Mitglieder simulieren",
                             zh: "模拟共修圈同伴（4位成员）",
-                            ja: "信仰サークルメンバーをシミュレート"
+                            ja: "サークルメンバーをシミュレート"
                         ),
                         subtitle: L.m(
                             lang,

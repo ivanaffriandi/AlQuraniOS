@@ -199,6 +199,7 @@ final class MockCircleService: CircleServiceProtocol {
                 circleID: circleID,
                 userID: aisyahID,
                 userName: "Aisyah N.",
+                customText: "Pray for my parents' health and peace at home this week.",
                 category: .parentsFamily,
                 aamiinCount: 3,
                 hasCurrentUserSaidAamiin: false,
@@ -210,6 +211,7 @@ final class MockCircleService: CircleServiceProtocol {
                 circleID: circleID,
                 userID: farhanID,
                 userName: "Farhan R.",
+                customText: "Need clarity and ease for an important project deadline tomorrow.",
                 category: .easeWorkStudy,
                 aamiinCount: 2,
                 hasCurrentUserSaidAamiin: false,
@@ -639,14 +641,19 @@ final class MockCircleService: CircleServiceProtocol {
         }
     }
 
-    func upsertMyPrayerRequest(category: FaithCirclePrayerCategory) async throws -> FaithCirclePrayerRequest {
+    func upsertMyPrayerRequest(
+        customText: String,
+        category: FaithCirclePrayerCategory
+    ) async throws -> FaithCirclePrayerRequest {
         try withSyncLock {
             guard let room = db.snapshot.circle else {
                 throw FaithCircleError.circleNotFound
             }
             let me = db.snapshot.profile
             let now = Date()
+            let cleanCustom = String(customText.trimmingCharacters(in: .whitespacesAndNewlines).prefix(180))
             if let idx = db.snapshot.prayerRequests.firstIndex(where: { $0.userID == me.id }) {
+                db.snapshot.prayerRequests[idx].customText = cleanCustom.isEmpty ? nil : cleanCustom
                 db.snapshot.prayerRequests[idx].category = category
                 db.snapshot.prayerRequests[idx].userName = me.displayName
                 db.snapshot.prayerRequests[idx].updatedAt = now
@@ -659,6 +666,7 @@ final class MockCircleService: CircleServiceProtocol {
                     circleID: room.id,
                     userID: me.id,
                     userName: me.displayName,
+                    customText: cleanCustom.isEmpty ? nil : cleanCustom,
                     category: category,
                     aamiinCount: 0,
                     hasCurrentUserSaidAamiin: false,

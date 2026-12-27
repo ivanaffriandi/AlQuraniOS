@@ -1716,7 +1716,7 @@ struct BookmarksView: View {
                         .coordinateSpace(name: "journalScrollViewport")
                         .scrollDismissesKeyboard(.interactively)
                         .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
-                            guard (note.userInfo?["index"] as? Int) == 2,
+                            guard (note.userInfo?["index"] as? Int) == 3,
                                   notesNavPath.isEmpty else { return }
                             QuranHaptics.selection()
                             scrollHideTask?.cancel()
@@ -1996,7 +1996,7 @@ struct BookmarksView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
-            guard (note.userInfo?["index"] as? Int) == 2,
+            guard (note.userInfo?["index"] as? Int) == 3,
                   notesNavPath.isEmpty,
                   showSearchBar else { return }
             QuranHaptics.selection()

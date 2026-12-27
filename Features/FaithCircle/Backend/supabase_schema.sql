@@ -118,7 +118,8 @@ create table if not exists public.prayer_requests (
     circle_id uuid not null references public.circles(id) on delete cascade,
     user_id uuid not null references public.profiles(id) on delete cascade,
     user_name text not null check (char_length(trim(user_name)) between 1 and 28),
-    category_key text not null check (
+    custom_text text check (custom_text is null or char_length(trim(custom_text)) <= 200),
+    category_key text not null default 'peace_steadfast_heart' check (
         category_key in (
             'ease_work_study',
             'healing_health',
@@ -244,19 +245,17 @@ create or replace function public.generate_unique_circle_code()
 returns char(6)
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 declare
     v_alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     v_code text;
     v_i int;
-    v_bytes bytea;
 begin
     loop
         v_code := '';
-        v_bytes := gen_random_bytes(6);
-        for v_i in 0..5 loop
-            v_code := v_code || substr(v_alphabet, (get_byte(v_bytes, v_i) % length(v_alphabet)) + 1, 1);
+        for v_i in 1..6 loop
+            v_code := v_code || substr(v_alphabet, floor(random() * length(v_alphabet))::int + 1, 1);
         end loop;
         exit when not exists (select 1 from public.circles where invite_code = v_code::char(6));
     end loop;
