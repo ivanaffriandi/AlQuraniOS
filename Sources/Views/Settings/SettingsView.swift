@@ -424,6 +424,14 @@ struct SettingsView: View {
                                     }
                                 }
 
+                                // 1B. Private Faith Circle (Halaqah) Native Summary Entry Card
+                                FaithCircleMeOverviewCard(
+                                    manager: FaithCircleManager.shared,
+                                    tokens: t,
+                                    isDark: isDarkResolved,
+                                    lang: lang
+                                )
+
                                 // 2. Inline Interactive Native iOS Habit Summary (SwiftCharts + Prayer Progress + Highlights)
                                 HabitJourneySummaryPageView(isInlineEmbedded: true)
                             }
@@ -555,6 +563,20 @@ struct SettingsView: View {
                             .scaleEffect(x: profileNameJellyScale, y: 2.0 - profileNameJellyScale)
 
                             Spacer(minLength: 8)
+
+                            Button {
+                                QuranHaptics.selection()
+                                FaithCircleManager.shared.showFaithCircleSheet = true
+                            } label: {
+                                Image(systemName: "person.2")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(t.primaryInk)
+                                    .frame(width: 40, height: 40)
+                                    .contentShape(Circle())
+                                    .quranGlassOrb(interactive: true)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L.m(lang, en: "Faith Circle", id: "Halaqah", nl: "Geloofskring", fr: "Cercle de Foi", de: "Glaubenskreis", zh: "共修圈", ja: "信仰サークル"))
 
                             Button {
                                 QuranHaptics.selection()

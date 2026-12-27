@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.9.44"
-    CURRENT_PROJECT_VERSION: "94"
+    MARKETING_VERSION: "4.9.45"
+    CURRENT_PROJECT_VERSION: "95"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -33,6 +33,11 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: Sources
+      - path: Features/FaithCircle
+        excludes:
+          - Backend
+          - SETUP_GUIDE.md
+      - path: FaithCircleWidget/FaithCircleWidgetIntents.swift
       - path: Resources
         excludes:
           - Info.plist
@@ -93,6 +98,10 @@ targets:
           - CFBundleURLName: com.ivanaffriandi.alquran
             CFBundleURLSchemes:
               - alquran
+          - CFBundleURLName: com.ivanaffriandi.alquran.faithcircle
+            CFBundleURLSchemes:
+              - faithcircle
+        NSCameraUsageDescription: "Allow Al-Qur'an to scan a Faith Circle QR invite card."
         NSPhotoLibraryUsageDescription: "Allow Al-Qur'an to access photos you choose to attach to your personal notes."
         NSMicrophoneUsageDescription: "Allow Al-Qur'an to record personal voice notes inside your journal."
         NSLocationWhenInUseUsageDescription: "Allow Al-Qur'an to find accurate Qibla direction and local prayer times."
@@ -107,6 +116,10 @@ targets:
         excludes:
           - Info.plist
           - AlQuranWidgets.entitlements
+      - path: FaithCircleWidget
+      - path: Features/FaithCircle/Config/CircleConfig.swift
+      - path: Features/FaithCircle/Models/FaithCircleModels.swift
+      - path: Features/FaithCircle/Storage/CircleWidgetCache.swift
       - path: Resources/Assets.xcassets
       - path: Sources/Services/QuranPrayerTimes.swift
       - path: Sources/Models/QuranLiveActivityAttributes.swift

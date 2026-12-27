@@ -7,6 +7,7 @@ struct AlQuranApp: App {
     @StateObject private var store = QuranStore()
     @StateObject private var audio = QuranAudioPlayer()
     @StateObject private var tafsir = QuranTafsirService()
+    @StateObject private var faithCircle = FaithCircleManager.shared
     private let qibla = QuranQiblaService.shared
 
     var body: some Scene {
@@ -17,6 +18,7 @@ struct AlQuranApp: App {
                 .environmentObject(store)
                 .environmentObject(audio)
                 .environmentObject(tafsir)
+                .environmentObject(faithCircle)
                 .environmentObject(qibla)
                 .task {
                     QuranPrayerNotifier.shared.configure()
@@ -53,6 +55,7 @@ struct AlQuranApp: App {
                     let isMockupCapture = false
                     #endif
                     QuranCloudSyncService.shared.attach(to: store)
+                    faithCircle.attach(store: store, repository: repository)
                     if !isMockupCapture {
                         QuranSpotlightService.shared.indexCatalogIfNeeded(surahs: repository.surahs)
                         let lastPos = store.lastRead
@@ -401,6 +404,7 @@ struct AlQuranApp: App {
 private struct AlQuranRootView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
+    @EnvironmentObject private var faithCircle: FaithCircleManager
     @Environment(\.quranAudioRef) private var audioRef
     @ObservedObject private var homeAudio = QuranHomeAudioState.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -559,6 +563,7 @@ private struct AlQuranRootView: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     store.ingestInteractiveWidgetUpdates()
+                    Task { await faithCircle.refreshSilently() }
                     store.checkSpecialOccasionOnOpen()
                     if store.hasCompletedOnboarding {
                         QuranCloudSyncService.shared.pullAndMergeFromCloud()
@@ -715,6 +720,30 @@ private struct AlQuranRootView: View {
                     .environmentObject(repository)
                     .environmentObject(store)
             }
+            .sheet(isPresented: $faithCircle.showFaithCircleSheet) {
+                FaithCircleDashboardView(manager: faithCircle, isModalSheet: true)
+                    .environmentObject(repository)
+                    .environmentObject(store)
+                    .quranThemeRoot(store.effectiveTheme, appearance: store.appearanceMode)
+            }
+            .sheet(
+                isPresented: Binding(
+                    get: { faithCircle.pendingShareAyahTarget != nil },
+                    set: { if !$0 { faithCircle.pendingShareAyahTarget = nil } }
+                )
+            ) {
+                if let target = faithCircle.pendingShareAyahTarget {
+                    FaithCircleShareAyahSheet(
+                        manager: faithCircle,
+                        surahNumber: target.surahNumber,
+                        ayahNumber: target.ayahNumber
+                    )
+                    .environmentObject(repository)
+                    .environmentObject(store)
+                    .quranThemeRoot(store.effectiveTheme, appearance: store.appearanceMode)
+                    .presentationDetents([.height(370), .medium])
+                }
+            }
             .animation(QuranLiquidSpring.viscous, value: repository.isLoaded)
             .animation(QuranLiquidSpring.viscous, value: store.hasCompletedOnboarding)
     }
@@ -826,6 +855,13 @@ private struct AlQuranRootView: View {
     }
 
     private func handleDeepLink(_ url: URL) {
+        if url.scheme?.lowercased() == CircleConfig.urlScheme {
+            if !store.hasCompletedOnboarding {
+                store.hasCompletedOnboarding = true
+            }
+            _ = faithCircle.handleIncomingURL(url)
+            return
+        }
         guard url.scheme == "alquran" else { return }
         if !store.hasCompletedOnboarding {
             store.hasCompletedOnboarding = true
@@ -833,6 +869,8 @@ private struct AlQuranRootView: View {
         let host = url.host ?? ""
         let parts = url.pathComponents.filter { $0 != "/" }
         switch host {
+        case "circle", "halaqah", "faithcircle":
+            faithCircle.showFaithCircleSheet = true
         case "lastread":
             store.openLastRead()
         case "prayer":

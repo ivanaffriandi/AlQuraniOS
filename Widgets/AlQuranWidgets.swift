@@ -4495,6 +4495,7 @@ private struct AlQuranCompanionWidgetBundle: WidgetBundle {
         AlQuranAdhkarWidget()
         AlQuranMinimalPrayerWidget()
         AlQuranMinimalVerseWidget()
+        FaithCircleWidget()
         QuranPrayerLiveActivityWidget()
         QuranRecitationLiveActivityWidget()
     }
