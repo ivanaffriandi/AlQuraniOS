@@ -989,7 +989,7 @@ struct QuranAgendaView: View {
 
     private func activityDotColors(meta: AgendaCachedDayMeta, tokens t: QuranThemeTokens) -> [Color] {
         var colors: [Color] = []
-        if !(store.agendaTasksByDate[meta.dateKey] ?? []).isEmpty {
+        if store.hasAgendaTasks(on: meta.dayStart, dateKey: meta.dateKey) {
             colors.append(t.accent)
         }
         if meta.isMajorEvent {
@@ -1190,12 +1190,18 @@ struct QuranAgendaView: View {
                                     }
                                 },
                                 trailingAction: QuranSwipeActionSpec(
-                                    title: L.deleteLabel(lang),
-                                    systemIcon: "trash.fill",
+                                    title: item.repeatRule.isRecurring
+                                        ? L.m(lang, en: "Skip", id: "Lewati", nl: "Sla over", fr: "Ignorer", de: "Auslassen", zh: "跳过今日", ja: "スキップ")
+                                        : L.deleteLabel(lang),
+                                    systemIcon: item.repeatRule.isRecurring ? "forward.end.fill" : "trash.fill",
                                     tint: Color.red.opacity(0.90)
                                 ) {
                                     withAnimation(QuranLiquidSpring.morph) {
-                                        store.deleteAgendaTask(id: item.id, for: selectedDate)
+                                        store.deleteAgendaTask(
+                                            id: item.id,
+                                            for: selectedDate,
+                                            deleteEntireSeries: !item.repeatRule.isRecurring
+                                        )
                                     }
                                 },
                                 onTap: {
@@ -1218,9 +1224,44 @@ struct QuranAgendaView: View {
         }
     }
 
+    private func triggerLinkedHabitDestination(_ habit: AgendaLinkedHabit, title: String, itemID: UUID) {
+        QuranHaptics.selection()
+        let low = title.lowercased()
+        switch habit {
+        case .charity:
+            if store.isDateLivedOrToday(selectedDate) {
+                withAnimation(QuranLiquidSpring.morph) {
+                    store.toggleAgendaTask(id: itemID, for: selectedDate)
+                }
+            }
+        case .quran:
+            if low.contains("kahf") {
+                store.openSurah(18, ayah: 1, page: 293)
+            } else if low.contains("mulk") {
+                store.openSurah(67, ayah: 1, page: 562)
+            } else if low.contains("yasin") || low.contains("ya-sin") {
+                store.openSurah(36, ayah: 1, page: 440)
+            } else if low.contains("waqi") {
+                store.openSurah(56, ayah: 1, page: 534)
+            } else {
+                store.openLastRead()
+            }
+        case .fasting:
+            store.openFastingPage()
+        case .adhkar:
+            store.openAdhkar()
+        case .journal:
+            store.selectedTab = .bookmarks
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                store.showNewNoteEditor = true
+            }
+        }
+    }
+
     private func agendaTaskCardRow(item: AgendaTaskItem, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let cleanNotes = item.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         let timeLabel = item.formattedTimeBadge
+        let repeatBadge = item.repeatRule.shortBadge(for: lang)
         let canToggleDone = store.isDateLivedOrToday(selectedDate) || item.isCompleted
 
         return HStack(alignment: cleanNotes.isEmpty ? .center : .top, spacing: 12) {
@@ -1246,8 +1287,8 @@ struct QuranAgendaView: View {
             .disabled(!canToggleDone)
             .padding(.top, cleanNotes.isEmpty ? 0 : 1.5)
 
-            VStack(alignment: .leading, spacing: 3.5) {
-                HStack(alignment: .center, spacing: 7) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .center, spacing: 6) {
                     Text(item.title)
                         .font(.system(size: 14.5, weight: item.reminderEnabled && !item.isCompleted ? .semibold : .medium))
                         .strikethrough(item.isCompleted, color: t.secondaryInk.opacity(0.6))
@@ -1260,20 +1301,28 @@ struct QuranAgendaView: View {
                                 .font(.system(size: 9, weight: .bold))
                             Text(timeLabel)
                                 .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                            if item.reminderEnabled && item.reminderLeadMinutes > 0 {
-                                Text("· -\(item.reminderLeadMinutes)m")
-                                    .font(.system(size: 10, weight: .medium).monospacedDigit())
-                                    .opacity(0.85)
-                            }
                         }
                         .foregroundStyle(item.reminderEnabled && !item.isCompleted ? t.accent : t.secondaryInk)
-                        .padding(.horizontal, 7.5)
+                        .padding(.horizontal, 7)
                         .frame(height: 20)
                         .background(
                             (item.reminderEnabled && !item.isCompleted ? t.accent : t.secondaryInk)
                                 .opacity(isDarkResolved ? 0.18 : 0.11),
                             in: Capsule()
                         )
+                    }
+
+                    if !repeatBadge.isEmpty {
+                        HStack(spacing: 3) {
+                            Image(systemName: "repeat")
+                                .font(.system(size: 8.5, weight: .bold))
+                            Text(repeatBadge)
+                                .font(.system(size: 10, weight: .medium))
+                        }
+                        .foregroundStyle(t.secondaryInk)
+                        .padding(.horizontal, 6.5)
+                        .frame(height: 20)
+                        .background(t.insetSurface, in: Capsule())
                     }
                 }
 
@@ -1286,6 +1335,28 @@ struct QuranAgendaView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let habit = item.linkedHabit, habit != .charity {
+                Button {
+                    triggerLinkedHabitDestination(habit, title: item.title, itemID: item.id)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: habit.systemIcon)
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(habit.openActionLabel(for: lang))
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(t.accent)
+                    .padding(.horizontal, 8.5)
+                    .frame(height: 25)
+                    .background(t.accent.opacity(isDarkResolved ? 0.18 : 0.11), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            } else if item.linkedHabit == .charity {
+                Image(systemName: item.isCompleted ? "heart.fill" : "heart")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(item.isCompleted ? t.accent : t.secondaryInk.opacity(0.45))
+            }
 
             Button {
                 QuranHaptics.selection()
@@ -1338,24 +1409,22 @@ struct QuranAgendaView: View {
         let mFmt = Self.formatter(format: "MMM", lang: lang)
         var rows: [UpcomingEventRow] = []
 
-        for (dateKey, items) in store.agendaTasksByDate {
-            let pending = items.filter { !$0.isCompleted }
-            guard !pending.isEmpty else { continue }
-            let parts = dateKey.split(separator: "-").compactMap { Int($0) }
-            guard parts.count == 3,
-                  let d = cal.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else {
-                continue
-            }
-            let dayStart = cal.startOfDay(for: d)
-            let offset = cal.dateComponents([.day], from: todayStart, to: dayStart).day ?? 0
-            // Strictly future-only (`offset >= 1`)! Once the date arrives (`offset == 0`), it moves into Today's Agenda!
-            guard offset >= 1 else { continue }
+        // Scan next 21 days for upcoming scheduled tasks & next occurrence of each recurring routine
+        var emittedRecurringIDs = Set<UUID>()
+        for offset in 1...21 {
+            guard let dayStart = cal.date(byAdding: .day, value: offset, to: todayStart) else { continue }
+            let dayTasks = store.agendaTasks(for: dayStart).filter { !$0.isCompleted }
+            guard !dayTasks.isEmpty else { continue }
 
             let rel: String = offset == 1
                 ? L.m(lang, en: "Tomorrow", id: "Besok", nl: "Morgen", fr: "Demain", de: "Morgen", zh: "明天", ja: "明日")
                 : L.m(lang, en: "In \(offset)d", id: "\(offset) hr lagi", nl: "Over \(offset)d", fr: "Dans \(offset)j", de: "In \(offset)T", zh: "\(offset)天后", ja: "\(offset)日後")
 
-            for task in pending {
+            for task in dayTasks {
+                if task.repeatRule.isRecurring {
+                    if emittedRecurringIDs.contains(task.id) { continue }
+                    emittedRecurringIDs.insert(task.id)
+                }
                 let subtitle = task.formattedTimeBadge.map { " · \($0)" } ?? ""
                 rows.append(
                     UpcomingEventRow(
@@ -1375,7 +1444,7 @@ struct QuranAgendaView: View {
     }
 
     private func upcomingEventsSection(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
-        let allIslamicFuture = upcomingIslamicDays(limit: 10)
+        let allIslamicFuture = upcomingIslamicDays(limit: 12)
         let filtered: [UpcomingEventRow] = {
             switch upcomingFilter {
             case .all:
@@ -1384,18 +1453,18 @@ struct QuranAgendaView: View {
                         if a.date != b.date { return a.date < b.date }
                         return a.isPersonalAgenda && !b.isPersonalAgenda
                     }
-                return Array(merged.prefix(6))
+                return Array(merged.prefix(10))
             case .major:
-                return Array(allIslamicFuture.filter(\.isMajor).prefix(5))
+                return Array(allIslamicFuture.filter(\.isMajor).prefix(8))
             case .fasting:
-                return Array(allIslamicFuture.filter { !$0.isMajor }.prefix(5))
+                return Array(allIslamicFuture.filter { !$0.isMajor }.prefix(8))
             }
         }()
 
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .center, spacing: 8) {
                 Text(L.m(lang, en: "Upcoming", id: "Terdekat", nl: "Aankomend", fr: "À venir", de: "Bevorstehend", zh: "近期节日", ja: "今後の予定"))
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 14.5, weight: .semibold))
                     .tracking(-0.2)
                     .foregroundStyle(t.primaryInk)
 
@@ -1435,86 +1504,74 @@ struct QuranAgendaView: View {
             if filtered.isEmpty {
                 HStack {
                     Text(L.m(lang, en: "No upcoming days in this filter", id: "Belum ada hari terdekat di kategori ini", nl: "Geen aankomende dagen", fr: "Aucun jour à venir", de: "Keine bevorstehenden Tage", zh: "该分类下暂无近期日期", ja: "該当する予定日はありません"))
-                        .font(.system(size: 13))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(t.secondaryInk)
                     Spacer()
                 }
-                .padding(14)
-                .quranEditorialSurface(cornerRadius: 18)
+                .padding(.horizontal, 14)
+                .frame(height: 40)
+                .quranEditorialSurface(cornerRadius: 20)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(filtered.enumerated()), id: \.offset) { idx, item in
-                        Button {
-                            QuranHaptics.selection()
-                            let cal = Calendar.current
-                            let targetStart = cal.startOfDay(for: item.date)
-                            calendarSlideForward = (targetStart >= selectedDate)
-                            withAnimation(QuranLiquidSpring.morph) {
-                                selectedDate = targetStart
-                                syncMonthOffset(to: targetStart)
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                VStack(spacing: 0) {
-                                    Text(item.monthAbbrev.uppercased())
-                                        .font(.system(size: 9.5, weight: .bold))
-                                        .foregroundStyle(item.isMajor ? t.softGold : t.accent)
-                                    Text("\(item.dayNum)")
-                                        .font(.system(size: 15.5, weight: .bold).monospacedDigit())
-                                        .foregroundStyle(t.primaryInk)
-                                }
-                                .frame(width: 34)
-
-                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                                    .fill(item.isMajor ? t.softGold : t.accent.opacity(0.65))
-                                    .frame(width: 2.5, height: 28)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.title)
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(t.primaryInk)
-                                        .lineLimit(1)
-                                    Text(store.hijriDateString(date: item.date))
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(t.secondaryInk)
-                                }
-
-                                Spacer(minLength: 6)
-
-                                if item.hasBell {
-                                    Image(systemName: "bell.fill")
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .foregroundStyle(t.accent)
-                                }
-
-                                Text(item.relativeBadge)
-                                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(item.isMajor ? t.softGold : t.secondaryInk)
-                                    .padding(.horizontal, 8.5)
-                                    .frame(height: 23)
-                                    .background(item.isMajor ? t.softGold.opacity(0.13) : t.insetSurface, in: Capsule())
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 11)
-                            .contentShape(Rectangle())
+                // Apple Stocks-Style Single-Row Continuous Horizontal Ticker
+                QuranStocksHorizontalTicker(items: filtered, speedPointsPerSecond: 26.0, height: 42, spacing: 8) { item in
+                    Button {
+                        QuranHaptics.selection()
+                        let cal = Calendar.current
+                        let targetStart = cal.startOfDay(for: item.date)
+                        calendarSlideForward = (targetStart >= selectedDate)
+                        withAnimation(QuranLiquidSpring.morph) {
+                            selectedDate = targetStart
+                            syncMonthOffset(to: targetStart)
                         }
-                        .buttonStyle(.plain)
+                    } label: {
+                        HStack(spacing: 7) {
+                            Circle()
+                                .fill(item.isMajor ? t.softGold : t.accent)
+                                .frame(width: 5.5, height: 5.5)
 
-                        if idx < filtered.count - 1 {
-                            Divider()
-                                .overlay(t.hairline)
-                                .padding(.leading, 62)
+                            Text(item.title)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .lineLimit(1)
+
+                            Text("\(item.dayNum) \(item.monthAbbrev)")
+                                .font(.system(size: 11.5, weight: .regular).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk)
+                                .lineLimit(1)
+
+                            if item.hasBell {
+                                Image(systemName: "bell.fill")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                            }
+
+                            Text(item.relativeBadge)
+                                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(item.isMajor ? t.softGold : t.secondaryInk)
+                                .padding(.horizontal, 7)
+                                .frame(height: 20)
+                                .background(item.isMajor ? t.softGold.opacity(0.14) : t.insetSurface, in: Capsule())
+
+                            Rectangle()
+                                .fill(t.hairline)
+                                .frame(width: 0.75, height: 14)
+                                .padding(.leading, 4)
                         }
+                        .padding(.leading, 8)
+                        .padding(.trailing, 4)
+                        .frame(height: 36)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
-                .quranEditorialSurface(cornerRadius: 18)
             }
         }
     }
 
     // MARK: - Formatting & Calendar Helpers
 
-    fileprivate struct UpcomingEventRow {
+    fileprivate struct UpcomingEventRow: Identifiable {
+        var id: String { "\(Int(date.timeIntervalSince1970))-\(title)" }
         let date: Date
         let monthAbbrev: String
         let dayNum: Int
@@ -1807,6 +1864,10 @@ private struct TodayAgendaComposerSheet: View {
     @State private var chosenTime: Date = Date()
     @State private var reminderEnabled: Bool = false
     @State private var reminderLeadMinutes: Int = 0
+    @State private var repeatRule: AgendaRepeatRule = .once
+    @State private var linkedHabit: AgendaLinkedHabit? = nil
+    @State private var didManualRepeatOverride: Bool = false
+    @State private var didManualHabitOverride: Bool = false
     @State private var didSeed: Bool = false
     @FocusState private var isTitleFocused: Bool
 
@@ -1917,6 +1978,124 @@ private struct TodayAgendaComposerSheet: View {
                         )
                         .labelsHidden()
                         .tint(t.accent)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+
+                    Divider().overlay(t.hairline).padding(.leading, 53)
+
+                    // Repeat Cadence Row (Native iOS Reminders-Style Menu)
+                    HStack(spacing: 11) {
+                        Image(systemName: "repeat")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(repeatRule.isRecurring ? t.accent : t.secondaryInk)
+                            .frame(width: 28, height: 28)
+                            .background(
+                                (repeatRule.isRecurring ? t.accent : t.secondaryInk).opacity(isDark ? 0.18 : 0.11),
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+
+                        Text(L.m(lang, en: "Repeat", id: "Ulangi", nl: "Herhaal", fr: "Répéter", de: "Wiederholen", zh: "重复", ja: "繰り返し"))
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
+
+                        Spacer()
+
+                        Menu {
+                            ForEach(AgendaRepeatRule.allCases) { rule in
+                                Button {
+                                    QuranHaptics.selection()
+                                    didManualRepeatOverride = true
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        repeatRule = rule
+                                    }
+                                } label: {
+                                    HStack {
+                                        Text(rule.title(for: lang))
+                                        if repeatRule == rule {
+                                            Image(systemName: "checkmark")
+                                        }
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4.5) {
+                                Text(repeatRule.title(for: lang))
+                                    .font(.system(size: 13.5, weight: repeatRule.isRecurring ? .semibold : .regular))
+                                    .foregroundStyle(repeatRule.isRecurring ? t.accent : t.secondaryInk)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.7))
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+
+                    Divider().overlay(t.hairline).padding(.leading, 53)
+
+                    // Connected App Habit Row (Auto-detected quietly as user types, e.g. "Sedekah Rutin" -> Charity!)
+                    HStack(spacing: 11) {
+                        Image(systemName: linkedHabit?.systemIcon ?? "link")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(linkedHabit != nil ? t.accent : t.secondaryInk)
+                            .frame(width: 28, height: 28)
+                            .background(
+                                (linkedHabit != nil ? t.accent : t.secondaryInk).opacity(isDark ? 0.18 : 0.11),
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+
+                        Text(L.m(lang, en: "Connect Habit", id: "Hubungkan Habit", nl: "Koppel gewoonte", fr: "Relier l’habitude", de: "Gewohnheit verknüpfen", zh: "关联功修", ja: "習慣と連携"))
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
+
+                        Spacer()
+
+                        Menu {
+                            Button {
+                                QuranHaptics.selection()
+                                didManualHabitOverride = true
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    linkedHabit = nil
+                                }
+                            } label: {
+                                HStack {
+                                    Text(L.m(lang, en: "None", id: "Tidak Ada", nl: "Geen", fr: "Aucun", de: "Keine", zh: "无", ja: "なし"))
+                                    if linkedHabit == nil {
+                                        Image(systemName: "checkmark")
+                                    }
+                                }
+                            }
+
+                            Divider()
+
+                            ForEach(AgendaLinkedHabit.allCases) { habit in
+                                Button {
+                                    QuranHaptics.selection()
+                                    didManualHabitOverride = true
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        linkedHabit = habit
+                                    }
+                                } label: {
+                                    Label(habit.title(for: lang), systemImage: habit.systemIcon)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4.5) {
+                                Text(
+                                    linkedHabit?.title(for: lang)
+                                        ?? L.m(lang, en: "None", id: "Tidak Ada", nl: "Geen", fr: "Aucun", de: "Keine", zh: "无", ja: "なし")
+                                )
+                                .font(.system(size: 13.5, weight: linkedHabit != nil ? .semibold : .regular))
+                                .foregroundStyle(linkedHabit != nil ? t.accent : t.secondaryInk)
+
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.7))
+                            }
+                            .padding(.vertical, 4)
+                        }
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
@@ -2076,20 +2255,56 @@ private struct TodayAgendaComposerSheet: View {
                 // 3. Action Footer (Delete if Editing + Save Pill)
                 HStack(spacing: 10) {
                     if let existing = existingTask {
-                        Button(role: .destructive) {
-                            QuranHaptics.light()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                store.deleteAgendaTask(id: existing.id, for: initialDate)
+                        if existing.repeatRule.isRecurring {
+                            Menu {
+                                Button(role: .destructive) {
+                                    QuranHaptics.light()
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.deleteAgendaTask(id: existing.id, for: initialDate, deleteEntireSeries: false)
+                                    }
+                                    dismiss()
+                                } label: {
+                                    Label(
+                                        L.m(lang, en: "Skip This Day Only", id: "Lewati Hari Ini Saja", nl: "Alleen vandaag overslaan", fr: "Ignorer ce jour", de: "Nur heute auslassen", zh: "仅跳过此日", ja: "この日のみスキップ"),
+                                        systemImage: "calendar.badge.minus"
+                                    )
+                                }
+
+                                Button(role: .destructive) {
+                                    QuranHaptics.light()
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.deleteAgendaTask(id: existing.id, for: initialDate, deleteEntireSeries: true)
+                                    }
+                                    dismiss()
+                                } label: {
+                                    Label(
+                                        L.m(lang, en: "Delete Routine", id: "Hapus Seluruh Rutinitas", nl: "Verwijder routine", fr: "Supprimer la routine", de: "Routine löschen", zh: "删除整个日常", ja: "習慣をすべて削除"),
+                                        systemImage: "trash"
+                                    )
+                                }
+                            } label: {
+                                QuranRoundedIcon(glyph: .trashBin, size: 15, strokeWidth: 1.85)
+                                    .foregroundStyle(Color.red)
+                                    .frame(width: 44, height: 44)
+                                    .background(Color.red.opacity(isDark ? 0.18 : 0.11), in: Circle())
                             }
-                            dismiss()
-                        } label: {
-                            QuranRoundedIcon(glyph: .trashBin, size: 15, strokeWidth: 1.85)
-                                .foregroundStyle(Color.red)
-                                .frame(width: 44, height: 44)
-                                .background(Color.red.opacity(isDark ? 0.18 : 0.11), in: Circle())
+                            .accessibilityLabel(L.deleteLabel(lang))
+                        } else {
+                            Button(role: .destructive) {
+                                QuranHaptics.light()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.deleteAgendaTask(id: existing.id, for: initialDate, deleteEntireSeries: true)
+                                }
+                                dismiss()
+                            } label: {
+                                QuranRoundedIcon(glyph: .trashBin, size: 15, strokeWidth: 1.85)
+                                    .foregroundStyle(Color.red)
+                                    .frame(width: 44, height: 44)
+                                    .background(Color.red.opacity(isDark ? 0.18 : 0.11), in: Circle())
+                            }
+                            .quranLiquidPress(intensity: 1.15)
+                            .accessibilityLabel(L.deleteLabel(lang))
                         }
-                        .quranLiquidPress(intensity: 1.15)
-                        .accessibilityLabel(L.deleteLabel(lang))
                     }
 
                     Button {
@@ -2123,6 +2338,20 @@ private struct TodayAgendaComposerSheet: View {
             .padding(.top, 2)
             .padding(.bottom, 8)
         }
+        .onChange(of: title) { _, nextTitle in
+            guard existingTask == nil else { return }
+            let inferred = AgendaLinkedHabit.infer(from: nextTitle)
+            if !didManualHabitOverride, linkedHabit != inferred.habit {
+                withAnimation(QuranLiquidSpring.morph) {
+                    linkedHabit = inferred.habit
+                }
+            }
+            if !didManualRepeatOverride, let suggestedRepeat = inferred.repeatRule, repeatRule != suggestedRepeat {
+                withAnimation(QuranLiquidSpring.morph) {
+                    repeatRule = suggestedRepeat
+                }
+            }
+        }
         .onAppear {
             guard !didSeed else { return }
             didSeed = true
@@ -2133,6 +2362,10 @@ private struct TodayAgendaComposerSheet: View {
                 notes = existing.notes
                 reminderEnabled = existing.reminderEnabled
                 reminderLeadMinutes = existing.reminderLeadMinutes
+                repeatRule = existing.repeatRule
+                linkedHabit = existing.linkedHabit
+                didManualRepeatOverride = true
+                didManualHabitOverride = true
                 if let h = existing.scheduledHour {
                     hasSpecificTime = true
                     chosenTime = cal.date(bySettingHour: h, minute: existing.scheduledMinute ?? 0, second: 0, of: chosenDate)
@@ -2166,6 +2399,10 @@ private struct TodayAgendaComposerSheet: View {
             scheduledMinute: schedM,
             reminderEnabled: finalReminder,
             reminderLeadMinutes: reminderLeadMinutes,
+            repeatRule: repeatRule,
+            linkedHabit: linkedHabit,
+            completedDateKeys: existingTask?.completedDateKeys ?? [],
+            skippedDateKeys: existingTask?.skippedDateKeys ?? [],
             createdAt: existingTask?.createdAt ?? Date()
         )
 

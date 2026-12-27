@@ -2617,6 +2617,147 @@ struct HomeWidgetSlot: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+enum AgendaRepeatRule: String, CaseIterable, Identifiable, Codable, Sendable {
+    case once
+    case daily
+    case friday
+    case monThu
+    case weekdays
+
+    var id: String { rawValue }
+
+    var isRecurring: Bool { self != .once }
+
+    func title(for l: AppLanguage) -> String {
+        switch self {
+        case .once:
+            return L.m(l, en: "Once", id: "Sekali", nl: "Eenmalig", fr: "Une fois", de: "Einmalig", zh: "单次", ja: "1回のみ")
+        case .daily:
+            return L.m(l, en: "Every Day", id: "Setiap Hari", nl: "Elke dag", fr: "Chaque jour", de: "Täglich", zh: "每天", ja: "毎日")
+        case .friday:
+            return L.m(l, en: "Every Friday", id: "Setiap Jumat", nl: "Elke vrijdag", fr: "Chaque vendredi", de: "Jeden Freitag", zh: "每周五", ja: "毎週金曜")
+        case .monThu:
+            return L.m(l, en: "Mon & Thu", id: "Senin & Kamis", nl: "Ma & Do", fr: "Lun & Jeu", de: "Mo & Do", zh: "周一与周四", ja: "月曜・木曜")
+        case .weekdays:
+            return L.m(l, en: "Weekdays", id: "Senin–Jumat", nl: "Werkdagen", fr: "Lun–Ven", de: "Werktags", zh: "工作日", ja: "平日")
+        }
+    }
+
+    func shortBadge(for l: AppLanguage) -> String {
+        switch self {
+        case .once: return ""
+        case .daily:
+            return L.m(l, en: "Daily", id: "Harian", nl: "Dagelijks", fr: "Quotidien", de: "Täglich", zh: "每日", ja: "毎日")
+        case .friday:
+            return L.m(l, en: "Fri", id: "Jumat", nl: "Vr", fr: "Ven", de: "Fr", zh: "周五", ja: "金曜")
+        case .monThu:
+            return L.m(l, en: "Mon·Thu", id: "Sen·Kam", nl: "Ma·Do", fr: "Lun·Jeu", de: "Mo·Do", zh: "一·四", ja: "月·木")
+        case .weekdays:
+            return L.m(l, en: "Mon–Fri", id: "Sen–Jum", nl: "Ma–Vr", fr: "Lun–Ven", de: "Mo–Fr", zh: "工作日", ja: "平日")
+        }
+    }
+
+    func matches(date: Date, anchorDate: Date, calendar cal: Calendar = .current) -> Bool {
+        let dayStart = cal.startOfDay(for: date)
+        let anchorStart = cal.startOfDay(for: anchorDate)
+        guard dayStart >= anchorStart else { return false }
+        let wd = cal.component(.weekday, from: dayStart) // 1 = Sun, 2 = Mon, ... 6 = Fri, 7 = Sat
+        switch self {
+        case .once:
+            return dayStart == anchorStart
+        case .daily:
+            return true
+        case .friday:
+            return wd == 6
+        case .monThu:
+            return wd == 2 || wd == 5
+        case .weekdays:
+            return (2...6).contains(wd)
+        }
+    }
+}
+
+enum AgendaLinkedHabit: String, CaseIterable, Identifiable, Codable, Sendable {
+    case charity
+    case quran
+    case fasting
+    case adhkar
+    case journal
+
+    var id: String { rawValue }
+
+    var systemIcon: String {
+        switch self {
+        case .charity: return "heart"
+        case .quran: return "book"
+        case .fasting: return "moon.stars"
+        case .adhkar: return "circle.dotted"
+        case .journal: return "square.and.pencil"
+        }
+    }
+
+    func title(for l: AppLanguage) -> String {
+        switch self {
+        case .charity:
+            return L.m(l, en: "Charity", id: "Sedekah", nl: "Sadaqah", fr: "Sadaqa", de: "Sadaqa", zh: "施舍", ja: "喜捨")
+        case .quran:
+            return L.m(l, en: "Quran Reading", id: "Tilawah Qur'an", nl: "Koran lezen", fr: "Lecture Coran", de: "Qur'an lesen", zh: "诵读古兰", ja: "クルアーン読誦")
+        case .fasting:
+            return L.m(l, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
+        case .adhkar:
+            return L.m(l, en: "Adhkar & Tasbih", id: "Dzikir & Tasbih", nl: "Adhkar", fr: "Adhkar", de: "Adhkar", zh: "赞词", ja: "ズィクル")
+        case .journal:
+            return L.m(l, en: "Journal", id: "Jurnal", nl: "Dagboek", fr: "Journal", de: "Journal", zh: "札记", ja: "ジャーナル")
+        }
+    }
+
+    func openActionLabel(for l: AppLanguage) -> String {
+        switch self {
+        case .charity:
+            return L.m(l, en: "Charity", id: "Sedekah", nl: "Sadaqah", fr: "Sadaqa", de: "Sadaqa", zh: "施舍", ja: "喜捨")
+        case .quran:
+            return L.m(l, en: "Read", id: "Baca", nl: "Lees", fr: "Lire", de: "Lesen", zh: "诵读", ja: "読む")
+        case .fasting:
+            return L.m(l, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
+        case .adhkar:
+            return L.m(l, en: "Adhkar", id: "Dzikir", nl: "Adhkar", fr: "Adhkar", de: "Adhkar", zh: "赞词", ja: "ズィクル")
+        case .journal:
+            return L.m(l, en: "Write", id: "Tulis", nl: "Schrijf", fr: "Écrire", de: "Notiz", zh: "写札记", ja: "書く")
+        }
+    }
+
+    static func infer(from rawTitle: String) -> (habit: AgendaLinkedHabit?, repeatRule: AgendaRepeatRule?) {
+        let low = rawTitle.lowercased()
+        guard low.count >= 3 else { return (nil, nil) }
+
+        var inferredRepeat: AgendaRepeatRule? = nil
+        if low.contains("senin") && low.contains("kamis") || low.contains("mon") && low.contains("thu") {
+            inferredRepeat = .monThu
+        } else if low.contains("jumat") || low.contains("jum'at") || low.contains("jumuah") || low.contains("friday") || low.contains("kahf") {
+            inferredRepeat = .friday
+        } else if low.contains("rutin") || low.contains("setiap hari") || low.contains("harian") || low.contains("subuh") || low.contains("daily") || low.contains("every day") {
+            inferredRepeat = .daily
+        }
+
+        if low.contains("sedekah") || low.contains("sadaq") || low.contains("infaq") || low.contains("infak") || low.contains("charity") || low.contains("donasi") || low.contains("zakat") || low.contains("wakaf") {
+            return (.charity, inferredRepeat)
+        }
+        if low.contains("puasa") || low.contains("shaum") || low.contains("fasting") || low.contains("ayyamul") || low.contains("qadha") {
+            return (.fasting, inferredRepeat)
+        }
+        if low.contains("mulk") || low.contains("kahf") || low.contains("yasin") || low.contains("waqi") || low.contains("tilawah") || low.contains("muraja") || low.contains("hafalan") || low.contains("hifz") || low.contains("juz") || low.contains("surah") || low.contains("quran") || low.contains("qur'an") {
+            return (.quran, inferredRepeat)
+        }
+        if low.contains("dzikir") || low.contains("zikir") || low.contains("adhkar") || low.contains("tasbih") || low.contains("istighfar") || low.contains("shalawat") || low.contains("sholawat") || low.contains("matsurat") {
+            return (.adhkar, inferredRepeat)
+        }
+        if low.contains("jurnal") || low.contains("journal") || low.contains("muhasabah") || low.contains("refleksi") {
+            return (.journal, inferredRepeat)
+        }
+        return (nil, inferredRepeat)
+    }
+}
+
 struct AgendaTaskItem: Codable, Identifiable, Equatable, Sendable {
     var id: UUID
     var title: String
@@ -2627,6 +2768,10 @@ struct AgendaTaskItem: Codable, Identifiable, Equatable, Sendable {
     var scheduledMinute: Int?
     var reminderEnabled: Bool
     var reminderLeadMinutes: Int
+    var repeatRule: AgendaRepeatRule
+    var linkedHabit: AgendaLinkedHabit?
+    var completedDateKeys: Set<String>
+    var skippedDateKeys: Set<String>
     var createdAt: Date
 
     init(
@@ -2639,6 +2784,10 @@ struct AgendaTaskItem: Codable, Identifiable, Equatable, Sendable {
         scheduledMinute: Int? = nil,
         reminderEnabled: Bool = false,
         reminderLeadMinutes: Int = 0,
+        repeatRule: AgendaRepeatRule = .once,
+        linkedHabit: AgendaLinkedHabit? = nil,
+        completedDateKeys: Set<String> = [],
+        skippedDateKeys: Set<String> = [],
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -2650,6 +2799,10 @@ struct AgendaTaskItem: Codable, Identifiable, Equatable, Sendable {
         self.scheduledMinute = scheduledMinute
         self.reminderEnabled = reminderEnabled
         self.reminderLeadMinutes = reminderLeadMinutes
+        self.repeatRule = repeatRule
+        self.linkedHabit = linkedHabit
+        self.completedDateKeys = completedDateKeys
+        self.skippedDateKeys = skippedDateKeys
         self.createdAt = createdAt
     }
 
@@ -2662,8 +2815,14 @@ struct AgendaTaskItem: Codable, Identifiable, Equatable, Sendable {
         return String(format: "%02d:%02d", min(23, max(0, h)), min(59, max(0, m)))
     }
 
+    func isCompleted(on dateKey: String, isAnchorDate: Bool) -> Bool {
+        if completedDateKeys.contains(dateKey) { return true }
+        if repeatRule == .once && isAnchorDate { return isCompleted }
+        return false
+    }
+
     enum CodingKeys: String, CodingKey {
-        case id, title, notes, isCompleted, isPriority, scheduledHour, scheduledMinute, reminderEnabled, reminderLeadMinutes, createdAt
+        case id, title, notes, isCompleted, isPriority, scheduledHour, scheduledMinute, reminderEnabled, reminderLeadMinutes, repeatRule, linkedHabit, completedDateKeys, skippedDateKeys, createdAt
     }
 
     init(from decoder: Decoder) throws {
@@ -2678,6 +2837,10 @@ struct AgendaTaskItem: Codable, Identifiable, Equatable, Sendable {
         self.scheduledMinute = try? c.decodeIfPresent(Int.self, forKey: .scheduledMinute)
         self.reminderEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .reminderEnabled)) ?? legacyPriority
         self.reminderLeadMinutes = (try? c.decodeIfPresent(Int.self, forKey: .reminderLeadMinutes)) ?? 0
+        self.repeatRule = (try? c.decodeIfPresent(AgendaRepeatRule.self, forKey: .repeatRule)) ?? .once
+        self.linkedHabit = try? c.decodeIfPresent(AgendaLinkedHabit.self, forKey: .linkedHabit)
+        self.completedDateKeys = (try? c.decodeIfPresent(Set<String>.self, forKey: .completedDateKeys)) ?? []
+        self.skippedDateKeys = (try? c.decodeIfPresent(Set<String>.self, forKey: .skippedDateKeys)) ?? []
         self.createdAt = (try? c.decode(Date.self, forKey: .createdAt)) ?? Date()
     }
 }

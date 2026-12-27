@@ -44,6 +44,7 @@ enum QuranGlyph: Hashable, Sendable {
     case profileMe
     case microphone
     case homeHouse
+    case widgetBento
 
     var systemName: String {
         switch self {
@@ -87,6 +88,7 @@ enum QuranGlyph: Hashable, Sendable {
         case .profileMe: return "person"
         case .microphone: return "mic"
         case .homeHouse: return "house"
+        case .widgetBento: return "rectangle.3.group"
         }
     }
 
@@ -142,6 +144,8 @@ struct QuranRoundedIcon: View {
             QuranMicrophoneOutlineIcon(size: size, strokeWidth: strokeWidth)
         case .homeHouse:
             QuranHomeHouseOutlineIcon(size: size, strokeWidth: strokeWidth)
+        case .widgetBento:
+            QuranWidgetBentoOutlineIcon(size: size, strokeWidth: strokeWidth)
         default:
             let resolvedWeight: Font.Weight = {
                 if let weight { return weight }
@@ -1896,6 +1900,38 @@ struct QuranHomeHouseOutlineIcon: View {
             )
             walls.addLine(to: CGPoint(x: 18.65 * s, y: 9.65 * s))
             ctx.stroke(walls, with: .foreground, style: style)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Clean 1.72pt rounded monoline iOS Widget Bento icon (1 wide top widget + 2 square bottom widgets).
+struct QuranWidgetBentoOutlineIcon: View {
+    var size: CGFloat = 16
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+            let style = StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
+
+            let topWide = Path(
+                roundedRect: CGRect(x: 3.6 * s, y: 3.7 * s, width: 16.8 * s, height: 6.8 * s),
+                cornerRadius: 2.35 * s
+            )
+            let bottomLeft = Path(
+                roundedRect: CGRect(x: 3.6 * s, y: 13.3 * s, width: 7.1 * s, height: 7.0 * s),
+                cornerRadius: 2.25 * s
+            )
+            let bottomRight = Path(
+                roundedRect: CGRect(x: 13.3 * s, y: 13.3 * s, width: 7.1 * s, height: 7.0 * s),
+                cornerRadius: 2.25 * s
+            )
+
+            ctx.stroke(topWide, with: .foreground, style: style)
+            ctx.stroke(bottomLeft, with: .foreground, style: style)
+            ctx.stroke(bottomRight, with: .foreground, style: style)
         }
         .frame(width: size, height: size)
     }

@@ -2980,9 +2980,9 @@ struct BookmarksView: View {
         let hasExplicitTitle = !explicitTitle.isEmpty
 
         return VStack(alignment: .leading, spacing: 9) {
-            // Only show a Title Row if the user actually filled in a Title — untitled notes never show a fake/duplicated title!
+            // Only show a Title Row if the user actually filled in a Title — zero redundant date on card (date already lives on timeline!)
             if hasExplicitTitle {
-                HStack(alignment: note.isPinned ? .top : .center, spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
                     if note.isPinned {
                         ZStack {
                             Circle()
@@ -2997,16 +2997,10 @@ struct BookmarksView: View {
                     Text(explicitTitle)
                         .font(.system(size: note.isPinned ? 15.5 : 15, weight: .semibold))
                         .foregroundStyle(t.primaryInk)
-                        .lineLimit(note.isPinned ? nil : 1)
-                        .fixedSize(horizontal: false, vertical: note.isPinned)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
-
-                    Spacer(minLength: 4)
-
-                    Text(note.createdAt, style: .date)
-                        .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk.opacity(0.82))
-                        .padding(.top, note.isPinned ? 2 : 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else if note.isPinned {
                 HStack(spacing: 6) {
@@ -3019,10 +3013,6 @@ struct BookmarksView: View {
                     .frame(width: 22, height: 22)
 
                     Spacer(minLength: 4)
-
-                    Text(note.createdAt, style: .date)
-                        .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(t.secondaryInk.opacity(0.78))
                 }
             }
 
@@ -3040,36 +3030,6 @@ struct BookmarksView: View {
                 ) { tappedLink in
                     previewingCrossLink = tappedLink
                 }
-            }
-
-            let todos = note.allTodoItems
-            let showFooterRow = !todos.isEmpty || (!hasExplicitTitle && !note.isPinned)
-
-            if showFooterRow {
-                HStack(spacing: 6) {
-                    if !todos.isEmpty {
-                        let doneTodos = todos.filter(\.isCompleted).count
-                        HStack(spacing: 3.5) {
-                            Image(systemName: doneTodos == todos.count ? "checkmark.circle.fill" : "checklist")
-                                .font(.system(size: 9.5, weight: .semibold))
-                            Text("\(doneTodos)/\(todos.count)")
-                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                        }
-                        .foregroundStyle(doneTodos == todos.count ? accent : t.secondaryInk)
-                        .padding(.horizontal, 7)
-                        .frame(height: 20)
-                        .background(t.insetSurface.opacity(isDark ? 0.85 : 0.72), in: Capsule())
-                    }
-
-                    Spacer(minLength: 0)
-
-                    if !hasExplicitTitle && !note.isPinned {
-                        Text(note.createdAt, style: .date)
-                            .font(.system(size: 10.5).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk.opacity(0.72))
-                    }
-                }
-                .padding(.top, 2)
             }
         }
         .padding(14)
@@ -5196,8 +5156,8 @@ private struct NativeJournalEditorView: View {
     @State private var isTitleEditing: Bool = false
     @State private var isEditorToolbarMinimized: Bool = false
     @State private var toolbarIdleMinimizeTask: Task<Void, Never>? = nil
-    @State private var showInlineSavedPill: Bool = false
-    @State private var inlineSavedResetTask: Task<Void, Never>? = nil
+    @State private var autoSaveDebounceTask: Task<Void, Never>? = nil
+    @State private var isAutoSavingPending: Bool = false
     @State private var lastEditorScrollY: CGFloat = 0
     @Namespace private var journalAudioDockNS
     @Namespace private var editorToolbarMorphNS
@@ -5363,21 +5323,6 @@ private struct NativeJournalEditorView: View {
                     }
                     .frame(height: 0)
 
-                    // Optional Subtle Word-Count Summary (Zero Checklist Counter Pill & Zero Template Chips!)
-                    if totalWordCount > 0 {
-                        HStack(spacing: 8) {
-                            Spacer()
-                            let wordsWord = L.m(lang, en: "words", id: "kata", nl: "woorden", fr: "mots", de: "Wörter", zh: "词", ja: "語")
-                            let readMins = max(1, Int(ceil(Double(totalWordCount) / 180.0)))
-                            let minUnit = L.m(lang, en: "m", id: "mnt", nl: "m", fr: "min", de: "Min.", zh: "分钟", ja: "分")
-                            Text("\(totalWordCount) \(wordsWord) · \(readMins) \(minUnit)")
-                                .font(.system(size: 11.5).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk.opacity(0.68))
-                        }
-                        .padding(.horizontal, 22)
-                        .padding(.bottom, 8)
-                    }
-
                     if draft.paperStyle != .plain {
                         VStack(spacing: 2) {
                             Rectangle()
@@ -5412,21 +5357,43 @@ private struct NativeJournalEditorView: View {
                                 }
                             }
 
-                            // Clean breathing space (~1 line pitch = 28pt) directly below the last written line
-                            Color.clear
-                                .frame(maxWidth: .infinity)
-                                .frame(height: RichTextCodec.linePitch)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    isTitleEditing = false
-                                    focusedTodoID = nil
-                                    focusedPhotoCaptionID = nil
-                                    focusFirstOrTrailingTextBlock(preferFirst: false)
+                            // Tight, balanced footer metadata bar: [ Auto-Save Status + Word Count on Far Left ]  Spacer  [ Editable Note Date on Far Right ]
+                            HStack(alignment: .center, spacing: 8) {
+                                HStack(spacing: 6) {
+                                    if draft.isMeaningful || isExisting {
+                                        HStack(spacing: 3.5) {
+                                            Image(systemName: isAutoSavingPending ? "arrow.triangle.2.circlepath" : "checkmark.circle.fill")
+                                                .font(.system(size: 10, weight: .semibold))
+                                                .foregroundStyle(isAutoSavingPending ? t.secondaryInk.opacity(0.72) : accent.opacity(0.88))
+                                                .contentTransition(.symbolEffect(.replace))
+
+                                            Text(
+                                                isAutoSavingPending
+                                                    ? L.m(lang, en: "Saving…", id: "Menyimpan…", nl: "Opslaan…", fr: "Enregistrement…", de: "Speichern…", zh: "保存中…", ja: "保存中…")
+                                                    : L.m(lang, en: "Saved", id: "Tersimpan", nl: "Opgeslagen", fr: "Enregistré", de: "Gespeichert", zh: "已自动保存", ja: "保存済み")
+                                            )
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(isAutoSavingPending ? t.secondaryInk.opacity(0.72) : t.secondaryInk.opacity(0.84))
+                                        }
+                                    }
+
+                                    if totalWordCount > 0 {
+                                        if draft.isMeaningful || isExisting {
+                                            Text("·")
+                                                .font(.system(size: 11, weight: .medium))
+                                                .foregroundStyle(t.secondaryInk.opacity(0.45))
+                                        }
+                                        let wordsWord = L.m(lang, en: "words", id: "kata", nl: "woorden", fr: "mots", de: "Wörter", zh: "词", ja: "語")
+                                        let readMins = max(1, Int(ceil(Double(totalWordCount) / 180.0)))
+                                        let minUnit = L.m(lang, en: "m", id: "mnt", nl: "m", fr: "min", de: "Min.", zh: "分钟", ja: "分")
+                                        Text("\(totalWordCount) \(wordsWord) · \(readMins) \(minUnit)")
+                                            .font(.system(size: 11, weight: .regular).monospacedDigit())
+                                            .foregroundStyle(t.secondaryInk.opacity(0.72))
+                                            .lineLimit(1)
+                                    }
                                 }
 
-                            // Editable Journal Entry Date (`draft.createdAt`) Aligned Cleanly on the Stationery Pitch
-                            HStack(alignment: .center, spacing: 10) {
-                                Spacer(minLength: 6)
+                                Spacer(minLength: 8)
 
                                 Button {
                                     QuranHaptics.selection()
@@ -5442,8 +5409,7 @@ private struct NativeJournalEditorView: View {
                                             .fixedSize(horizontal: true, vertical: false)
                                     }
                                     .foregroundStyle(t.secondaryInk.opacity(0.84))
-                                    .padding(.horizontal, 8)
-                                    .frame(height: 24)
+                                    .padding(.vertical, 2)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
@@ -5451,7 +5417,8 @@ private struct NativeJournalEditorView: View {
                                     L.m(lang, en: "Change Note Date", id: "Atur Tanggal Jurnal", nl: "Wijzig notitiedatum", fr: "Modifier la date", de: "Notizdatum ändern", zh: "修改札记日期", ja: "ノートの作成日を変更")
                                 )
                             }
-                            .frame(height: RichTextCodec.linePitch)
+                            .padding(.top, 6)
+                            .frame(minHeight: 24)
 
                             // Compact tap area below timestamp (exact 2 × 28pt = 56pt)
                             Color.clear
@@ -5666,8 +5633,19 @@ private struct NativeJournalEditorView: View {
                 richCoordinator.currentInkColor = RichTextCodec.resolvedUIColor(nextTheme.tokens.primaryInk, isDark: isDarkResolved)
                 richCoordinator.currentAccentColor = RichTextCodec.resolvedUIColor(nextAccent, isDark: isDarkResolved)
             }
+            .onChange(of: draft) { _, _ in
+                guard !didDelete else { return }
+                scheduleDebouncedAutoSave()
+            }
+            .onChange(of: isAnyKeyboardOpen) { wasOpen, isOpen in
+                if wasOpen && !isOpen && !didDelete {
+                    autoSaveDebounceTask?.cancel()
+                    autoPersistSilentlyIfNeeded()
+                }
+            }
             .onChange(of: scenePhase) { _, nextPhase in
                 if nextPhase != .active && !didDelete {
+                    autoSaveDebounceTask?.cancel()
                     autoPersistSilentlyIfNeeded()
                 }
             }
@@ -5697,7 +5675,7 @@ private struct NativeJournalEditorView: View {
             }
             .onDisappear {
                 toolbarIdleMinimizeTask?.cancel()
-                inlineSavedResetTask?.cancel()
+                autoSaveDebounceTask?.cancel()
                 voiceEngine.stopPlayback()
                 if didDelete {
                     voiceEngine.cancelRecording()
@@ -5818,12 +5796,38 @@ private struct NativeJournalEditorView: View {
         }
     }
 
+    private func scheduleDebouncedAutoSave() {
+        autoSaveDebounceTask?.cancel()
+        var preview = draft
+        preview.syncDerivedFields()
+        guard preview.isMeaningful && preview != lastPersistedSnapshot else {
+            if isAutoSavingPending {
+                isAutoSavingPending = false
+            }
+            return
+        }
+        if !isAutoSavingPending {
+            isAutoSavingPending = true
+        }
+        autoSaveDebounceTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 620_000_000)
+            guard !Task.isCancelled, !didDelete else { return }
+            autoPersistSilentlyIfNeeded()
+        }
+    }
+
     private func autoPersistSilentlyIfNeeded() {
         var clean = draft
         clean.syncDerivedFields()
-        guard clean.isMeaningful && clean != lastPersistedSnapshot else { return }
-        store.saveJournalNote(clean, silent: true)
-        lastPersistedSnapshot = clean
+        if clean.isMeaningful && clean != lastPersistedSnapshot {
+            store.saveJournalNote(clean, silent: true)
+            lastPersistedSnapshot = clean
+        }
+        if isAutoSavingPending {
+            withAnimation(QuranLiquidSpring.morph) {
+                isAutoSavingPending = false
+            }
+        }
     }
 
     @ViewBuilder
@@ -7154,32 +7158,14 @@ private struct NativeJournalEditorView: View {
         showInlineAudioRow: Bool = false,
         showCompactAudioOrb: Bool = false
     ) -> some View {
-        let canSave = draft.isMeaningful
         let isRecordingVoice = voiceEngine.isRecording
         let hasCustomStationery = (draft.paperStyle != .plain || draft.tint != .none || draft.atmosphere != .none)
         let toolbarHeight: CGFloat = 44
         let activeBarHeight: CGFloat = isRecordingVoice ? 48 : toolbarHeight
-        // Smart left-control adaptation: whenever the right ✓ orb morphs into the "Saved" pillbar,
-        // left writing tools minimize to (+) and any inline audio bar condenses to a compact orb so zero collision ever occurs!
-        let isSavedPillExpanded = showInlineSavedPill && !isRecordingVoice
-        let isToolsCollapsed = isSavedPillExpanded || (isEditorToolbarMinimized && !isRelatedToolbarOptionOpen)
-        let effectiveShowInlineAudioRow = showInlineAudioRow && !isSavedPillExpanded
-        let effectiveShowCompactAudioOrb = showCompactAudioOrb || (showInlineAudioRow && isSavedPillExpanded)
+        let isToolsCollapsed = isEditorToolbarMinimized && !isRelatedToolbarOptionOpen
+        let effectiveShowInlineAudioRow = showInlineAudioRow
+        let effectiveShowCompactAudioOrb = showCompactAudioOrb
         let expandedToolsWidth: CGFloat = 204
-        let savedLabelText = L.m(
-            lang,
-            en: "Saved",
-            id: "Tersimpan",
-            nl: "Opgeslagen",
-            fr: "Enregistré",
-            de: "Gespeichert",
-            zh: "已保存",
-            ja: "保存済み"
-        )
-        let savedLabelMeasured = ceil((savedLabelText as NSString).size(withAttributes: [
-            .font: UIFont.systemFont(ofSize: 13, weight: .semibold)
-        ]).width)
-        let expandedSavedPillWidth: CGFloat = max(98, savedLabelMeasured + 46)
         let liquidMorphSpring = Animation.spring(response: 0.36, dampingFraction: 0.80, blendDuration: 0.06)
         let liveCoral = Color(red: 0.94, green: 0.25, blue: 0.30)
 
@@ -7316,9 +7302,7 @@ private struct NativeJournalEditorView: View {
                     // 2. Collapsed (+) Trigger Centered Inside the Exact Same Stretching Liquid Glass Shell
                     Button {
                         QuranHaptics.selection()
-                        inlineSavedResetTask?.cancel()
                         withAnimation(liquidMorphSpring) {
-                            showInlineSavedPill = false
                             isEditorToolbarMinimized = false
                         }
                         scheduleEditorToolbarIdleMinimize(delayNanoseconds: 3_200_000_000)
@@ -7429,8 +7413,6 @@ private struct NativeJournalEditorView: View {
 
                 // Collapsed 44×44 Circular Voice Note Trigger Centered Inside the Exact Same Shell
                 Button {
-                    inlineSavedResetTask?.cancel()
-                    showInlineSavedPill = false
                     startVoiceNoteRecordingAction(lang: lang)
                 } label: {
                     Image(systemName: "mic.fill")
@@ -7463,57 +7445,31 @@ private struct NativeJournalEditorView: View {
                     )
             )
 
-            // Right Action Shell: 44×44 ✓ Save Orb <-> Stretching Native Liquid Glass "✓ Saved" Pillbar (Stays Inside Journal Page!)
-            Button {
-                if isRecordingVoice {
+            // Only show Finish Recording orb while actively recording a Voice Note — zero confusing permanent ✓ button!
+            if isRecordingVoice {
+                Button {
                     finalizeVoiceRecordingIfActive()
-                } else {
-                    explicitSaveButtonTapped()
-                }
-            } label: {
-                ZStack {
-                    // Expanded "✓ Saved" / "✓ Tersimpan" Native Liquid Glass Notification Interior
-                    HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 14.8, weight: .semibold))
-                            .foregroundStyle(t.accent)
-                        Text(savedLabelText)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(t.primaryInk)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                    }
-                    .padding(.horizontal, 13)
-                    .opacity(isSavedPillExpanded ? 1.0 : 0.0)
-                    .scaleEffect(isSavedPillExpanded ? 1.0 : 0.72, anchor: .trailing)
-                    .blur(radius: isSavedPillExpanded ? 0.0 : 4.0)
-
-                    // Collapsed 44×44 ✓ Checkmark Trigger Inside the Exact Same Stretching Liquid Glass Shell
+                } label: {
                     Image(systemName: "checkmark")
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(
-                            isRecordingVoice
-                                ? accent
-                                : ((canSave || isExisting) ? t.accent : t.secondaryInk.opacity(0.45))
-                        )
-                        .scaleEffect(isSavedPillExpanded ? 0.45 : 1.0)
-                        .opacity(isSavedPillExpanded ? 0.0 : 1.0)
-                        .blur(radius: isSavedPillExpanded ? 4.0 : 0.0)
+                        .foregroundStyle(accent)
                         .frame(width: toolbarHeight, height: toolbarHeight)
+                        .contentShape(Circle())
+                        .modifier(QuranMatchedGlassOrbModifier(glassID: "journal-save-glass", namespace: journalAudioDockNS))
                 }
-                .frame(width: isSavedPillExpanded ? expandedSavedPillWidth : toolbarHeight, height: toolbarHeight)
-                .clipShape(Capsule(style: .continuous))
-                .contentShape(Capsule(style: .continuous))
-                .modifier(QuranMatchedGlassCapsuleModifier(glassID: "journal-save-glass", namespace: journalAudioDockNS))
+                .quranLiquidPress(intensity: 1.18)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.78, anchor: .trailing)),
+                        removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.78, anchor: .trailing))
+                    )
+                )
+                .accessibilityLabel(L.doneLabel(lang))
             }
-            .quranLiquidPress(intensity: 1.18)
-            .disabled(!isRecordingVoice && !canSave && !isExisting)
-            .accessibilityLabel(isSavedPillExpanded ? savedLabelText : L.doneLabel(lang))
         }
         .frame(height: activeBarHeight)
         .animation(liquidMorphSpring, value: isToolsCollapsed)
         .animation(liquidMorphSpring, value: isRecordingVoice)
-        .animation(liquidMorphSpring, value: isSavedPillExpanded)
         .animation(QuranLiquidSpring.islandMorph, value: isAnyKeyboardOpen)
     }
 
@@ -7643,40 +7599,8 @@ private struct NativeJournalEditorView: View {
         }
     }
 
-    private func explicitSaveButtonTapped() {
-        finalizeVoiceRecordingIfActive()
-        voiceEngine.stopPlayback()
-        richCoordinator.flushActiveTextView { id, plain, rtf in
-            updateTextBlock(id: id, plainText: plain, rtfBase64: rtf)
-        }
-        dismissAllKeyboards()
-        var clean = draft
-        clean.syncDerivedFields()
-        guard clean.isMeaningful else { return }
-
-        didSaveExplicitly = true
-        // Save silently so no top-center feedback banner appears; instead morph the ✓ button natively into "✓ Saved"!
-        store.saveJournalNote(clean, silent: true)
-        lastPersistedSnapshot = clean
-        QuranHaptics.success()
-
-        inlineSavedResetTask?.cancel()
-        let morphSpring = Animation.spring(response: 0.36, dampingFraction: 0.80, blendDuration: 0.06)
-        withAnimation(morphSpring) {
-            if showFormatBar { showFormatBar = false }
-            if showStationeryPopover { showStationeryPopover = false }
-            showInlineSavedPill = true
-        }
-        inlineSavedResetTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_850_000_000)
-            guard !Task.isCancelled else { return }
-            withAnimation(morphSpring) {
-                showInlineSavedPill = false
-            }
-        }
-    }
-
     private func saveAndClose() {
+        autoSaveDebounceTask?.cancel()
         finalizeVoiceRecordingIfActive()
         voiceEngine.stopPlayback()
         richCoordinator.flushActiveTextView { id, plain, rtf in
@@ -7690,6 +7614,7 @@ private struct NativeJournalEditorView: View {
             store.saveJournalNote(clean, silent: true)
             lastPersistedSnapshot = clean
         }
+        isAutoSavingPending = false
         onCloseEditor()
     }
 }

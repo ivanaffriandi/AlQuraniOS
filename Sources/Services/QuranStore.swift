@@ -9,40 +9,36 @@ import UserNotifications
 
 @MainActor
 enum QuranAgendaNotificationScheduler {
-    private static func requestID(for itemID: UUID) -> String {
-        "alquran.agenda.reminder.\(itemID.uuidString)"
+    private static func requestID(for itemID: UUID, weekdaySuffix: Int? = nil) -> String {
+        if let wd = weekdaySuffix {
+            return "alquran.agenda.reminder.\(itemID.uuidString).wd.\(wd)"
+        }
+        return "alquran.agenda.reminder.\(itemID.uuidString)"
+    }
+
+    private static func allRequestIDs(for itemID: UUID) -> [String] {
+        [requestID(for: itemID)] + (1...7).map { requestID(for: itemID, weekdaySuffix: $0) }
     }
 
     static func cancel(itemID: UUID) {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [requestID(for: itemID)])
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: allRequestIDs(for: itemID))
     }
 
     static func sync(item: AgendaTaskItem, date: Date, language: AppLanguage) {
         let center = UNUserNotificationCenter.current()
-        let identifier = requestID(for: item.id)
-        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        center.removePendingNotificationRequests(withIdentifiers: allRequestIDs(for: item.id))
 
-        guard item.reminderEnabled && !item.isCompleted else { return }
+        guard item.reminderEnabled else { return }
+        if item.repeatRule == .once && item.isCompleted { return }
 
         let cal = Calendar.current
         let dayStart = cal.startOfDay(for: date)
-        let hour = item.scheduledHour ?? 8
-        let minute = item.scheduledMinute ?? 0
-        guard let baseTarget = cal.date(bySettingHour: min(23, max(0, hour)), minute: min(59, max(0, minute)), second: 0, of: dayStart) else {
+        let hour = min(23, max(0, item.scheduledHour ?? 8))
+        let minute = min(59, max(0, item.scheduledMinute ?? 0))
+        guard let baseTarget = cal.date(bySettingHour: hour, minute: minute, second: 0, of: dayStart) else {
             return
         }
         let fireDate = baseTarget.addingTimeInterval(-Double(max(0, item.reminderLeadMinutes)) * 60.0)
-        // If fireDate is slightly in the past on today (e.g. lead minutes pushed it just past now), fire at baseTarget if still upcoming
-        let effectiveFireDate: Date = {
-            let now = Date()
-            if fireDate > now.addingTimeInterval(5) {
-                return fireDate
-            } else if baseTarget > now.addingTimeInterval(5) {
-                return baseTarget
-            }
-            return fireDate
-        }()
-        guard effectiveFireDate > Date().addingTimeInterval(4) else { return }
 
         let notifTitle = item.title
         let cleanNotes = item.notes.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -63,7 +59,55 @@ enum QuranAgendaNotificationScheduler {
             }
             return L.tabAgenda(language)
         }()
+
+        if item.repeatRule.isRecurring {
+            let fireHour = cal.component(.hour, from: fireDate)
+            let fireMinute = cal.component(.minute, from: fireDate)
+            let weekdays: [Int?] = {
+                switch item.repeatRule {
+                case .once: return []
+                case .daily: return [nil] // nil = repeats daily at hour/minute
+                case .friday: return [6]
+                case .monThu: return [2, 5]
+                case .weekdays: return [2, 3, 4, 5, 6]
+                }
+            }()
+
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                guard granted else { return }
+                for wdOpt in weekdays {
+                    let content = UNMutableNotificationContent()
+                    content.title = notifTitle
+                    content.body = notifBody
+                    content.sound = .default
+                    content.userInfo = ["kind": "today_agenda", "route": "today_agenda"]
+
+                    var comps = DateComponents()
+                    comps.hour = fireHour
+                    comps.minute = fireMinute
+                    if let wd = wdOpt {
+                        comps.weekday = wd
+                    }
+                    let id = requestID(for: item.id, weekdaySuffix: wdOpt)
+                    let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+                    center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+                }
+            }
+            return
+        }
+
+        let effectiveFireDate: Date = {
+            let now = Date()
+            if fireDate > now.addingTimeInterval(5) {
+                return fireDate
+            } else if baseTarget > now.addingTimeInterval(5) {
+                return baseTarget
+            }
+            return fireDate
+        }()
+        guard effectiveFireDate > Date().addingTimeInterval(4) else { return }
         let comps = cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: effectiveFireDate)
+        let identifier = requestID(for: item.id)
 
         center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             guard granted else { return }
@@ -2105,9 +2149,95 @@ final class QuranStore: ObservableObject {
 
     // MARK: - Agenda Tasks & Widget Stack Slot Helpers
 
+    private static func parseDateKey(_ key: String, calendar cal: Calendar = .current) -> Date? {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3,
+              let d = cal.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else {
+            return nil
+        }
+        return cal.startOfDay(for: d)
+    }
+
+    private func locateStoredAgendaTask(id: UUID, preferredDateKey: String? = nil) -> (bucketKey: String, index: Int)? {
+        if let pref = preferredDateKey,
+           let list = agendaTasksByDate[pref],
+           let idx = list.firstIndex(where: { $0.id == id }) {
+            return (pref, idx)
+        }
+        for (bKey, list) in agendaTasksByDate {
+            if let idx = list.firstIndex(where: { $0.id == id }) {
+                return (bKey, idx)
+            }
+        }
+        return nil
+    }
+
+    var allRecurringAgendaItems: [(anchorKey: String, anchorDate: Date, item: AgendaTaskItem)] {
+        let cal = Calendar.current
+        var out: [(String, Date, AgendaTaskItem)] = []
+        for (bKey, list) in agendaTasksByDate {
+            guard let anchorDate = Self.parseDateKey(bKey, calendar: cal) else { continue }
+            for item in list where item.repeatRule.isRecurring {
+                out.append((bKey, anchorDate, item))
+            }
+        }
+        return out
+    }
+
+    func hasAgendaTasks(on date: Date, dateKey: String) -> Bool {
+        let direct = (agendaTasksByDate[dateKey] ?? []).filter { !$0.skippedDateKeys.contains(dateKey) }
+        if !direct.isEmpty { return true }
+        let cal = Calendar.current
+        for (anchorKey, anchorDate, item) in allRecurringAgendaItems {
+            if anchorKey == dateKey { continue }
+            if !item.skippedDateKeys.contains(dateKey) && item.repeatRule.matches(date: date, anchorDate: anchorDate, calendar: cal) {
+                return true
+            }
+        }
+        return false
+    }
+
     func agendaTasks(for date: Date) -> [AgendaTaskItem] {
-        let items = agendaTasksByDate[Self.dateKey(for: date)] ?? []
-        return items.sorted { a, b in
+        let cal = Calendar.current
+        let targetKey = Self.dateKey(for: date)
+        var resolved: [AgendaTaskItem] = []
+        var seenIDs = Set<UUID>()
+
+        // 1. Direct items stored on targetKey
+        for var item in (agendaTasksByDate[targetKey] ?? []) {
+            guard !item.skippedDateKeys.contains(targetKey) else { continue }
+            var done = item.isCompleted(on: targetKey, isAnchorDate: true)
+            if !done, let habit = item.linkedHabit, isDateLivedOrToday(date) {
+                if habit == .charity && (dailyWorshipByDate[targetKey]?.charityDone == true) {
+                    done = true
+                } else if habit == .fasting && (fastedDateKeys.contains(targetKey) || isDateFasted(date)) {
+                    done = true
+                }
+            }
+            item.isCompleted = done
+            resolved.append(item)
+            seenIDs.insert(item.id)
+        }
+
+        // 2. Active recurring habits stored on earlier anchor dates
+        for (_, anchorDate, var item) in allRecurringAgendaItems {
+            guard !seenIDs.contains(item.id),
+                  !item.skippedDateKeys.contains(targetKey),
+                  item.repeatRule.matches(date: date, anchorDate: anchorDate, calendar: cal) else { continue }
+            var done = item.completedDateKeys.contains(targetKey)
+            if !done, let habit = item.linkedHabit, isDateLivedOrToday(date) {
+                if habit == .charity && (dailyWorshipByDate[targetKey]?.charityDone == true) {
+                    done = true
+                } else if habit == .fasting && (fastedDateKeys.contains(targetKey) || isDateFasted(date)) {
+                    done = true
+                }
+            }
+            item.isCompleted = done
+            resolved.append(item)
+            seenIDs.insert(item.id)
+        }
+
+        return resolved.sorted { a, b in
             if a.isCompleted != b.isCompleted { return !a.isCompleted && b.isCompleted }
             switch (a.scheduledHour, b.scheduledHour) {
             case let (ha?, hb?):
@@ -2134,12 +2264,12 @@ final class QuranStore: ObservableObject {
 
     func toggleReminderAgendaTask(id: UUID, for date: Date) {
         let key = Self.dateKey(for: date)
-        guard var list = agendaTasksByDate[key],
-              let idx = list.firstIndex(where: { $0.id == id }) else { return }
+        guard let loc = locateStoredAgendaTask(id: id, preferredDateKey: key),
+              var list = agendaTasksByDate[loc.bucketKey] else { return }
+        let idx = loc.index
         list[idx].reminderEnabled.toggle()
         list[idx].isPriority = list[idx].reminderEnabled
 
-        // If enabling reminder on an item without a time yet, assign a smart upcoming default hour!
         if list[idx].reminderEnabled && !list[idx].hasScheduledTime {
             let cal = Calendar.current
             if cal.isDateInToday(date) {
@@ -2154,8 +2284,9 @@ final class QuranStore: ObservableObject {
         }
 
         let updated = list[idx]
-        agendaTasksByDate[key] = list
-        QuranAgendaNotificationScheduler.sync(item: updated, date: date, language: language)
+        agendaTasksByDate[loc.bucketKey] = list
+        let anchorDate = Self.parseDateKey(loc.bucketKey) ?? date
+        QuranAgendaNotificationScheduler.sync(item: updated, date: anchorDate, language: language)
         QuranHaptics.selection()
     }
 
@@ -2167,12 +2298,26 @@ final class QuranStore: ObservableObject {
         normalized.notes = item.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         normalized.isPriority = normalized.reminderEnabled
 
-        if let orig = originalDate, Self.dateKey(for: orig) != Self.dateKey(for: date) {
-            let oldKey = Self.dateKey(for: orig)
-            if var oldList = agendaTasksByDate[oldKey] {
+        // Remove from any previous bucket if moved or edited from a projected date
+        if let existingLoc = locateStoredAgendaTask(id: normalized.id, preferredDateKey: originalDate.map { Self.dateKey(for: $0) }) {
+            let targetBucket = normalized.repeatRule.isRecurring && originalDate != nil
+                ? min(existingLoc.bucketKey, Self.dateKey(for: date))
+                : Self.dateKey(for: date)
+            if existingLoc.bucketKey != targetBucket, var oldList = agendaTasksByDate[existingLoc.bucketKey] {
                 oldList.removeAll { $0.id == normalized.id }
-                agendaTasksByDate[oldKey] = oldList.isEmpty ? nil : oldList
+                agendaTasksByDate[existingLoc.bucketKey] = oldList.isEmpty ? nil : oldList
             }
+            var list = agendaTasksByDate[targetBucket] ?? []
+            if let idx = list.firstIndex(where: { $0.id == normalized.id }) {
+                list[idx] = normalized
+            } else {
+                list.append(normalized)
+            }
+            agendaTasksByDate[targetBucket] = list
+            let notifDate = Self.parseDateKey(targetBucket) ?? date
+            QuranAgendaNotificationScheduler.sync(item: normalized, date: notifDate, language: language)
+            QuranHaptics.success()
+            return
         }
 
         let key = Self.dateKey(for: date)
@@ -2190,29 +2335,95 @@ final class QuranStore: ObservableObject {
     func addAgendaTask(title: String, for date: Date) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        saveAgendaTask(AgendaTaskItem(title: trimmed), for: date)
+        let inferred = AgendaLinkedHabit.infer(from: trimmed)
+        let item = AgendaTaskItem(
+            title: trimmed,
+            repeatRule: inferred.repeatRule ?? .once,
+            linkedHabit: inferred.habit
+        )
+        saveAgendaTask(item, for: date)
     }
 
     func toggleAgendaTask(id: UUID, for date: Date) {
         let key = Self.dateKey(for: date)
-        guard var list = agendaTasksByDate[key],
-              let idx = list.firstIndex(where: { $0.id == id }) else { return }
-        if !list[idx].isCompleted {
+        guard let loc = locateStoredAgendaTask(id: id, preferredDateKey: key),
+              var list = agendaTasksByDate[loc.bucketKey] else { return }
+        let idx = loc.index
+        let isAnchor = (loc.bucketKey == key)
+        let currentlyDone: Bool = {
+            if list[idx].isCompleted(on: key, isAnchorDate: isAnchor) { return true }
+            if let habit = list[idx].linkedHabit, isDateLivedOrToday(date) {
+                if habit == .charity && (dailyWorshipByDate[key]?.charityDone == true) { return true }
+                if habit == .fasting && (fastedDateKeys.contains(key) || isDateFasted(date)) { return true }
+            }
+            return false
+        }()
+
+        if !currentlyDone {
             guard isDateLivedOrToday(date) else { return }
         }
-        list[idx].isCompleted.toggle()
+        let nextDone = !currentlyDone
+
+        if list[idx].repeatRule.isRecurring {
+            if nextDone {
+                list[idx].completedDateKeys.insert(key)
+            } else {
+                list[idx].completedDateKeys.remove(key)
+            }
+        } else {
+            list[idx].isCompleted = nextDone
+            if nextDone {
+                list[idx].completedDateKeys.insert(key)
+            } else {
+                list[idx].completedDateKeys.remove(key)
+            }
+        }
+
         let updated = list[idx]
-        agendaTasksByDate[key] = list
-        QuranAgendaNotificationScheduler.sync(item: updated, date: date, language: language)
+        agendaTasksByDate[loc.bucketKey] = list
+
+        // Sync directly with native app worship & habit trackers!
+        if nextDone {
+            recordHabitActivity(for: date)
+        }
+        if let habit = updated.linkedHabit {
+            switch habit {
+            case .charity:
+                var entry = worshipEntry(for: date)
+                entry.charityDone = nextDone
+                dailyWorshipByDate[key] = entry.hasAnyActivity ? entry : nil
+            case .fasting:
+                let forbidden = islamicDayContext(for: date)?.isFastingForbidden == true
+                if !forbidden {
+                    if nextDone {
+                        fastedDateKeys.insert(key)
+                    } else {
+                        fastedDateKeys.remove(key)
+                    }
+                }
+            default:
+                break
+            }
+        }
+        recalculateUnifiedHabitStreak()
+        let notifDate = Self.parseDateKey(loc.bucketKey) ?? date
+        QuranAgendaNotificationScheduler.sync(item: updated, date: notifDate, language: language)
         QuranHaptics.selection()
     }
 
-    func deleteAgendaTask(id: UUID, for date: Date) {
-        QuranAgendaNotificationScheduler.cancel(itemID: id)
+    func deleteAgendaTask(id: UUID, for date: Date, deleteEntireSeries: Bool = true) {
         let key = Self.dateKey(for: date)
-        guard var list = agendaTasksByDate[key] else { return }
-        list.removeAll { $0.id == id }
-        agendaTasksByDate[key] = list.isEmpty ? nil : list
+        guard let loc = locateStoredAgendaTask(id: id, preferredDateKey: key),
+              var list = agendaTasksByDate[loc.bucketKey] else { return }
+        if !deleteEntireSeries && list[loc.index].repeatRule.isRecurring {
+            list[loc.index].skippedDateKeys.insert(key)
+            agendaTasksByDate[loc.bucketKey] = list
+            QuranHaptics.light()
+            return
+        }
+        QuranAgendaNotificationScheduler.cancel(itemID: id)
+        list.remove(at: loc.index)
+        agendaTasksByDate[loc.bucketKey] = list.isEmpty ? nil : list
         QuranHaptics.light()
     }
 
@@ -2350,6 +2561,15 @@ final class QuranStore: ObservableObject {
         guard target >= 0 && target < homeWidgetSlots.count else { return }
         homeWidgetSlots.swapAt(idx, target)
         QuranHaptics.selection()
+    }
+
+    func relocateHomeWidget(fromID: UUID, toID: UUID) {
+        guard fromID != toID,
+              let fromIdx = homeWidgetSlots.firstIndex(where: { $0.id == fromID }),
+              let toIdx = homeWidgetSlots.firstIndex(where: { $0.id == toID }) else { return }
+        let moved = homeWidgetSlots.remove(at: fromIdx)
+        homeWidgetSlots.insert(moved, at: toIdx)
+        QuranHaptics.wheelDetent(velocityFactor: 0.25)
     }
 
     func openLastRead() {

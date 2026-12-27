@@ -1,5 +1,6 @@
 import SwiftUI
 import Charts
+import UniformTypeIdentifiers
 
 struct QuranHomeView: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -47,6 +48,7 @@ struct QuranHomeView: View {
     @State private var searchOrbRect: CGRect = .zero
     @State private var dailyTafsirTarget: TafsirSheetTarget? = nil
     @State private var isEditingWidgets: Bool = false
+    @State private var draggingWidgetSlotID: UUID? = nil
     @State private var jiggleInactivityTask: Task<Void, Never>? = nil
     @State private var widgetGridWidth: CGFloat = 354
     @State private var showEmptyCanvasAddWidgetPrompt: Bool = false
@@ -538,7 +540,8 @@ struct QuranHomeView: View {
                     let morphP = heroMorphProgress
                     let slotOpen = Self.smoothStep(0.08, 0.84, morphP)
                     let absorbedWidgets = absorbedWidgetCount
-                    let orbGlyph: QuranGlyph = absorbedWidgets > 0 ? .homeHouse : .mushafBook
+                    let hasHomeWidgets = !store.homeWidgetSlots.isEmpty
+                    let orbGlyph: QuranGlyph = hasHomeWidgets ? .widgetBento : .mushafBook
 
                     HStack(alignment: .center, spacing: 0) {
                         if morphP >= 0.996 {
@@ -1785,7 +1788,11 @@ struct QuranHomeView: View {
                         }
 
                         if orbIconOpacity > 0.01 {
-                            QuranRoundedIcon(glyph: .mushafBook, size: iconSz, strokeWidth: 1.8)
+                            QuranRoundedIcon(
+                                glyph: store.homeWidgetSlots.isEmpty ? .mushafBook : .widgetBento,
+                                size: iconSz,
+                                strokeWidth: 1.8
+                            )
                                 .foregroundStyle(t.primaryInk)
                                 .scaleEffect(orbIconScale)
                                 .opacity(orbIconOpacity)
@@ -1942,9 +1949,8 @@ struct QuranHomeView: View {
             isSquare: isSquare,
             squareSide: squareSide,
             isEditing: isEditingWidgets,
+            isBeingDragged: draggingWidgetSlotID == slot.id,
             phaseSeed: phaseSeed,
-            canMovePrev: store.homeWidgetSlots.first?.id != slot.id,
-            canMoveNext: store.homeWidgetSlots.last?.id != slot.id,
             onEnterEditMode: enterWidgetJiggleMode,
             onPrimaryTap: { handleWidgetPrimaryTap(slot.kind) },
             onRemove: {
@@ -1953,21 +1959,30 @@ struct QuranHomeView: View {
                     store.removeHomeWidget(id: slot.id)
                 }
             },
-            onToggleSize: {
-                scheduleJiggleAutoExit()
-                withAnimation(QuranLiquidSpring.morph) {
-                    store.toggleHomeWidgetSize(id: slot.id)
-                }
-            },
-            onMove: { dir in
-                scheduleJiggleAutoExit()
-                withAnimation(QuranLiquidSpring.morph) {
-                    store.moveHomeWidget(id: slot.id, direction: dir)
-                }
+            onBeginDrag: {
+                jiggleInactivityTask?.cancel()
+                draggingWidgetSlotID = slot.id
+                return NSItemProvider(object: slot.id.uuidString as NSString)
             }
         ) {
             widgetCardBody(kind: slot.kind, isSquare: isSquare, tokens: t, lang: lang)
         }
+        .onDrop(
+            of: [UTType.text],
+            delegate: HomeWidgetReorderDropDelegate(
+                targetSlotID: slot.id,
+                draggingSlotID: $draggingWidgetSlotID,
+                onRelocate: { fromID, toID in
+                    jiggleInactivityTask?.cancel()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        store.relocateHomeWidget(fromID: fromID, toID: toID)
+                    }
+                },
+                onFinishDrop: {
+                    scheduleJiggleAutoExit()
+                }
+            )
+        )
         .opacity(wp > 0.002 ? 0.0 : 1.0)
         .allowsHitTesting(wp <= 0.002)
         .onGeometryChange(for: CGRect.self) { geo in
@@ -3352,6 +3367,28 @@ struct HomeWidgetAtmosphericBackdrop: View {
     }
 }
 
+private struct HomeWidgetReorderDropDelegate: DropDelegate {
+    let targetSlotID: UUID
+    @Binding var draggingSlotID: UUID?
+    let onRelocate: (UUID, UUID) -> Void
+    let onFinishDrop: () -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let dragged = draggingSlotID, dragged != targetSlotID else { return }
+        onRelocate(dragged, targetSlotID)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingSlotID = nil
+        onFinishDrop()
+        return true
+    }
+}
+
 private struct IOSJiggleWidgetContainer<Content: View>: View {
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
@@ -3362,14 +3399,12 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
     let isSquare: Bool
     let squareSide: CGFloat
     let isEditing: Bool
+    let isBeingDragged: Bool
     let phaseSeed: Double
-    let canMovePrev: Bool
-    let canMoveNext: Bool
     let onEnterEditMode: () -> Void
     let onPrimaryTap: () -> Void
     let onRemove: () -> Void
-    let onToggleSize: () -> Void
-    let onMove: (Int) -> Void
+    let onBeginDrag: () -> NSItemProvider
     @ViewBuilder let content: () -> Content
 
     @State private var isPressing: Bool = false
@@ -3382,96 +3417,65 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
             let now = isEditing ? timeline.date.timeIntervalSinceReferenceDate : 0
             let angle = isEditing ? sin(now * 22.5 + phaseSeed) * 1.35 : 0
             let dy = isEditing ? cos(now * 18.0 + phaseSeed * 1.3) * 0.65 : 0
+            let wideHeight = max(162, min(174, squareSide))
+
+            let cardSurface = Group {
+                if isSquare {
+                    content()
+                        .padding(16)
+                        .frame(width: squareSide, height: squareSide, alignment: .topLeading)
+                        .clipped()
+                } else {
+                    content()
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: wideHeight, alignment: .topLeading)
+                        .clipped()
+                }
+            }
+            .background(
+                HomeWidgetAtmosphericBackdrop(
+                    kind: slot.kind,
+                    tokens: t,
+                    isDark: isDark,
+                    isSquare: isSquare,
+                    presetID: store.prayerCityPresetID
+                )
+            )
+            .frame(width: isSquare ? squareSide : nil, height: isSquare ? squareSide : wideHeight)
+            .scaleEffect(isPressing ? 0.972 : 1.0)
+            .opacity(isBeingDragged ? 0.45 : 1.0)
+            .animation(QuranLiquidSpring.cardSquish, value: isPressing)
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
 
             ZStack(alignment: .topLeading) {
-                let wideHeight = max(162, min(174, squareSide))
-                Group {
-                    if isSquare {
-                        // Exact deterministic 1:1 geometric square on every iPhone & iPad width!
-                        content()
-                            .padding(16)
-                            .frame(width: squareSide, height: squareSide, alignment: .topLeading)
-                            .clipped()
-                    } else {
-                        // Harmonious iOS 2x1 Wide widget matching Square grid height for 100% symmetrical proportions!
-                        content()
-                            .padding(16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .frame(height: wideHeight, alignment: .topLeading)
-                            .clipped()
-                    }
-                }
-                .background(
-                    HomeWidgetAtmosphericBackdrop(
-                        kind: slot.kind,
-                        tokens: t,
-                        isDark: isDark,
-                        isSquare: isSquare,
-                        presetID: store.prayerCityPresetID
-                    )
-                )
-                .frame(width: isSquare ? squareSide : nil, height: isSquare ? squareSide : wideHeight)
-                    .scaleEffect(isPressing ? 0.972 : 1.0)
-                    .animation(QuranLiquidSpring.cardSquish, value: isPressing)
-                    .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .onTapGesture {
-                        onPrimaryTap()
-                    }
-                    .onLongPressGesture(
-                        minimumDuration: 0.36,
-                        maximumDistance: 24,
-                        pressing: { pressing in
-                            isPressing = pressing
-                        },
-                        perform: {
-                            isPressing = false
-                            onEnterEditMode()
+                if isEditing {
+                    cardSurface
+                        .onDrag {
+                            onBeginDrag()
+                        } preview: {
+                            cardSurface
+                                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         }
-                    )
-                    .overlay(alignment: .bottomTrailing) {
-                        if isEditing {
-                            HStack(spacing: 4) {
-                                if canMovePrev {
-                                    Button {
-                                        onMove(-1)
-                                    } label: {
-                                        Image(systemName: "chevron.left")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundStyle(t.primaryInk)
-                                            .frame(width: 24, height: 24)
-                                            .background(t.insetSurface.opacity(0.95), in: Circle())
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-
-                                if canMoveNext {
-                                    Button {
-                                        onMove(1)
-                                    } label: {
-                                        Image(systemName: "chevron.right")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundStyle(t.primaryInk)
-                                            .frame(width: 24, height: 24)
-                                            .background(t.insetSurface.opacity(0.95), in: Circle())
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-
-                                Button(action: onToggleSize) {
-                                    Image(systemName: isSquare ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(t.accent)
-                                        .frame(width: 26, height: 26)
-                                        .background(t.insetSurface.opacity(0.95), in: Circle())
-                                }
-                                .buttonStyle(.plain)
+                } else {
+                    cardSurface
+                        .onTapGesture {
+                            onPrimaryTap()
+                        }
+                        .onLongPressGesture(
+                            minimumDuration: 0.36,
+                            maximumDistance: 24,
+                            pressing: { pressing in
+                                isPressing = pressing
+                            },
+                            perform: {
+                                isPressing = false
+                                onEnterEditMode()
                             }
-                            .padding(8)
-                            .transition(QuranTransition.microPop)
-                        }
-                    }
+                        )
+                }
 
-                // Authentic iOS Top-Leading `−` Remove Badge
+                // Authentic iOS Top-Leading `−` Remove Badge (Zero bottom-right arrow/resize clutter!)
                 if isEditing {
                     Button(action: onRemove) {
                         ZStack {
@@ -4273,6 +4277,9 @@ struct HabitJourneySummaryPageView: View {
         let prayerRows: [PrayerSummaryRow]
         let fastedDaysCount: Int
         let charityDaysCount: Int
+        let agendaCompletedCount: Int
+        let agendaPlannedCount: Int
+        let activeRoutinesCount: Int
         let journalNotesCount: Int
         let highlightsCount: Int
         let dominantMood: DailyJournalMood?
@@ -4346,6 +4353,8 @@ struct HabitJourneySummaryPageView: View {
             dateKeys.formUnion(store.dailyWorshipByDate.keys)
             dateKeys.formUnion(store.fastedDateKeys)
             dateKeys.formUnion(store.dailyMoodByDate.keys)
+            dateKeys.formUnion(store.agendaTasksByDate.keys)
+            dateKeys.formUnion(store.activeHabitDateKeys)
             dateKeys.insert(todayKey)
             orderedDates = dateKeys
                 .compactMap { Self.isoParser.date(from: $0).map { cal.startOfDay(for: $0) } }
@@ -4372,10 +4381,15 @@ struct HabitJourneySummaryPageView: View {
         var perPrayerMap: [String: Int] = [:]
         var fastDays = 0
         var charityDays = 0
+        var agendaDoneCount = 0
+        var agendaTotalCount = 0
         var moodCounts: [DailyJournalMood: Int] = [:]
         var longestStreak = 0
         var runningStreak = 0
         var prevActiveDate: Date? = nil
+        let journalDateKeysSet: Set<String> = Set(
+            store.journalNotes.filter { !$0.isLocked }.map { QuranStore.dateKey(for: $0.createdAt) }
+        )
 
         for d in orderedDates {
             let key = QuranStore.dateKey(for: d)
@@ -4411,13 +4425,30 @@ struct HabitJourneySummaryPageView: View {
                 touched = true
             }
 
-            if entry.charityDone {
+            let dayTasks = store.agendaTasks(for: d)
+            if !dayTasks.isEmpty {
+                agendaTotalCount += dayTasks.count
+                let doneTasks = dayTasks.filter(\.isCompleted)
+                if !doneTasks.isEmpty {
+                    agendaDoneCount += doneTasks.count
+                    touched = true
+                }
+            }
+
+            let didCharityViaAgenda = dayTasks.contains { $0.isCompleted && $0.linkedHabit == .charity }
+            if entry.charityDone || didCharityViaAgenda {
                 charityDays += 1
                 touched = true
             }
 
             if let mood = store.dailyMoodByDate[key] {
                 moodCounts[mood, default: 0] += 1
+                touched = true
+            } else if store.dailyMoodValenceByDate[key] != nil {
+                touched = true
+            }
+
+            if journalDateKeysSet.contains(key) || store.activeHabitDateKeys.contains(key) {
                 touched = true
             }
 
@@ -4469,7 +4500,17 @@ struct HabitJourneySummaryPageView: View {
                 let e = (k == todayKey) ? store.worshipEntry(for: todayStart) : (store.dailyWorshipByDate[k] ?? DailyWorshipEntry())
                 let pDone = obligatoryOrder.filter { e.completedPrayers.contains($0.id) }.count
                 let fasted = (store.fastedDateKeys.contains(k) || store.isDateFasted(d)) ? 1 : 0
-                let active = (!e.readPages.isEmpty || pDone > 0 || fasted > 0 || e.charityDone || store.dailyMoodByDate[k] != nil) ? 1 : 0
+                let dayAgendaDone = store.agendaTasks(for: d).contains(where: \.isCompleted)
+                let hasDayActivity = !e.readPages.isEmpty
+                    || pDone > 0
+                    || fasted > 0
+                    || e.charityDone
+                    || dayAgendaDone
+                    || store.dailyMoodByDate[k] != nil
+                    || store.dailyMoodValenceByDate[k] != nil
+                    || journalDateKeysSet.contains(k)
+                    || store.activeHabitDateKeys.contains(k)
+                let active = hasDayActivity ? 1 : 0
                 let axisLbl = (count == 7) ? weekdayFmt.string(from: d) : "\(cal.component(.day, from: d))"
                 let sHint = e.lastSurahNumber.flatMap { repository.surah($0)?.name }
 
@@ -4510,7 +4551,16 @@ struct HabitJourneySummaryPageView: View {
                         sumPages += e.readPages.count
                         sumPrayers += pDone
                         if fasted { sumFasted += 1 }
-                        if !e.readPages.isEmpty || pDone > 0 || fasted || e.charityDone || store.dailyMoodByDate[k] != nil {
+                        let dayAgendaDone = store.agendaTasks(for: d).contains(where: \.isCompleted)
+                        if !e.readPages.isEmpty
+                            || pDone > 0
+                            || fasted
+                            || e.charityDone
+                            || dayAgendaDone
+                            || store.dailyMoodByDate[k] != nil
+                            || store.dailyMoodValenceByDate[k] != nil
+                            || journalDateKeysSet.contains(k)
+                            || store.activeHabitDateKeys.contains(k) {
                             sumActive += 1
                         }
                         if let ls = e.lastSurahNumber, let sName = repository.surah(ls)?.name {
@@ -4575,6 +4625,14 @@ struct HabitJourneySummaryPageView: View {
         let dominantMood = moodCounts.max(by: { $0.value < $1.value })?.key
         let allPages = store.readPagesAllTime.union(store.readPagesToday).union(pagesUnion)
 
+        // Also count upcoming future planned tasks so planned agendas ahead are reflected!
+        let futurePlannedCount: Int = store.agendaTasksByDate.reduce(0) { sum, pair in
+            if pair.key > todayKey {
+                return sum + pair.value.count
+            }
+            return sum
+        }
+
         return HabitPeriodSnapshot(
             dateRangeLabel: dateRangeLabel,
             activeDaysCount: activeDays,
@@ -4588,6 +4646,9 @@ struct HabitJourneySummaryPageView: View {
             prayerRows: prayerRows,
             fastedDaysCount: fastDays,
             charityDaysCount: charityDays,
+            agendaCompletedCount: agendaDoneCount,
+            agendaPlannedCount: agendaTotalCount + futurePlannedCount,
+            activeRoutinesCount: store.allRecurringAgendaItems.count,
             journalNotesCount: notesCount,
             highlightsCount: hlCount,
             dominantMood: dominantMood,
@@ -5433,6 +5494,61 @@ struct HabitJourneySummaryPageView: View {
             return base
         }()
 
+        let routinesSubtitle: String = {
+            var parts: [String] = []
+            if snap.activeRoutinesCount > 0 {
+                parts.append(
+                    L.m(
+                        lang,
+                        en: "\(snap.activeRoutinesCount) routines",
+                        id: "\(snap.activeRoutinesCount) rutinitas aktif",
+                        nl: "\(snap.activeRoutinesCount) routines",
+                        fr: "\(snap.activeRoutinesCount) routines",
+                        de: "\(snap.activeRoutinesCount) Routinen",
+                        zh: "\(snap.activeRoutinesCount) 项日常",
+                        ja: "\(snap.activeRoutinesCount)件の習慣"
+                    )
+                )
+            }
+            if snap.charityDaysCount > 0 {
+                parts.append(
+                    L.m(
+                        lang,
+                        en: "Charity \(snap.charityDaysCount)×",
+                        id: "Sedekah \(snap.charityDaysCount)×",
+                        nl: "Sadaqah \(snap.charityDaysCount)×",
+                        fr: "Sadaqa \(snap.charityDaysCount)×",
+                        de: "Sadaqa \(snap.charityDaysCount)×",
+                        zh: "施舍 \(snap.charityDaysCount)次",
+                        ja: "喜捨 \(snap.charityDaysCount)回"
+                    )
+                )
+            }
+            if parts.isEmpty {
+                return L.m(
+                    lang,
+                    en: snap.agendaPlannedCount > 0 ? "\(snap.agendaPlannedCount) planned in Today" : "Plan daily habits & charity in Today",
+                    id: snap.agendaPlannedCount > 0 ? "\(snap.agendaPlannedCount) terjadwal di Hari Ini" : "Atur agenda & habit rutin di Hari Ini",
+                    nl: "Plan routines in Vandaag",
+                    fr: "Planifier dans Aujourd’hui",
+                    de: "Routinen unter Heute planen",
+                    zh: "在今日页规划日常功修",
+                    ja: "今日タブで習慣を設定"
+                )
+            }
+            return parts.joined(separator: " · ")
+        }()
+
+        let routinesValue: String = {
+            if snap.agendaPlannedCount > 0 {
+                return "\(snap.agendaCompletedCount)/\(snap.agendaPlannedCount)"
+            }
+            if snap.charityDaysCount > 0 {
+                return "\(snap.charityDaysCount)×"
+            }
+            return "0"
+        }()
+
         VStack(spacing: 0) {
             nativeHighlightRow(
                 customTabGlyph: .mushafBook,
@@ -5446,6 +5562,28 @@ struct HabitJourneySummaryPageView: View {
             ) {
                 QuranHaptics.selection()
                 store.showKhatamSheet = true
+            }
+
+            Divider()
+                .overlay(t.hairline)
+                .padding(.leading, 56)
+
+            nativeHighlightRow(
+                icon: "calendar.badge.checkmark",
+                iconTint: unifiedTint,
+                title: L.m(lang, en: "Routines & Charity", id: "Agenda & Sedekah", nl: "Routines & Sadaqah", fr: "Routines & Sadaqa", de: "Routinen & Sadaqa", zh: "日常规划与施舍", ja: "習慣プランと喜捨"),
+                subtitle: routinesSubtitle,
+                value: routinesValue,
+                tokens: t,
+                isDark: isDark
+            ) {
+                QuranHaptics.selection()
+                if !isInlineEmbedded {
+                    dismiss()
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + (isInlineEmbedded ? 0.02 : 0.12)) {
+                    store.selectedTab = .search
+                }
             }
 
             Divider()

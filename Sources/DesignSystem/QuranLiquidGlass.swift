@@ -271,9 +271,22 @@ enum QuranHaptics {
         selectionGen.prepare()
     }
 
+    private static var lastWheelDetentTimestamp: CFTimeInterval = 0
+
     static func themeSliderDetent() {
+        wheelDetent(velocityFactor: 0.35)
+    }
+
+    /// Crisp, physical mechanical Taptic detent felt distinctly on every wheel picker notch (during both finger drag and inertial spin).
+    static func wheelDetent(velocityFactor: CGFloat = 0.0) {
+        guard isForegroundActive else { return }
+        let now = CACurrentMediaTime()
+        guard now - lastWheelDetentTimestamp >= 0.014 else { return }
+        lastWheelDetentTimestamp = now
+        let clampedVel = min(1.0, max(0.0, velocityFactor))
         selectionGen.selectionChanged()
-        rigidGen.impactOccurred(intensity: 0.78)
+        rigidGen.impactOccurred(intensity: min(0.94, 0.74 + clampedVel * 0.18))
+        selectionGen.prepare()
         rigidGen.prepare()
     }
 
@@ -4630,6 +4643,199 @@ struct QuranHorizontalWheelOption<Value: Hashable>: Identifiable, Equatable {
     var id: Value { value }
 }
 
+/// 120Hz ProMotion inertial drum physics driver for horizontal wheel pickers.
+/// Delivers smooth frame-by-frame coasting across intermediate notches (never jumping over numbers)
+/// and fires a crisp mechanical Taptic detent as every notch crosses the center lens.
+@MainActor
+final class QuranWheelInertialDriver: ObservableObject {
+    @Published var scrollPos: CGFloat = 0
+    @Published var isDragging: Bool = false
+    @Published private(set) var isCoasting: Bool = false
+
+    private var dragStartPos: CGFloat = 0
+    private var velocitySlots: CGFloat = 0
+    private var targetSlot: CGFloat = 0
+    private var maxSlotBound: Int = 0
+    private var lastNotch: Int = 0
+    private var lastTimestamp: CFTimeInterval = 0
+    private var displayLink: CADisplayLink?
+    private var onNotchChanged: ((Int) -> Void)?
+
+    var isInteracting: Bool {
+        isDragging || isCoasting
+    }
+
+    deinit {
+        displayLink?.invalidate()
+    }
+
+    func seedIfNeeded(index: Int) {
+        let clamped = max(0, index)
+        stopCoasting()
+        scrollPos = CGFloat(clamped)
+        lastNotch = clamped
+    }
+
+    func syncExternalSelection(index: Int, animated: Bool) {
+        guard !isInteracting else { return }
+        let target = max(0, index)
+        guard abs(scrollPos - CGFloat(target)) > 0.01 else { return }
+        if animated {
+            animateToSlot(target, maxSlot: max(target, maxSlotBound), initialVelocity: 0, emitHaptics: false, onNotch: nil)
+        } else {
+            scrollPos = CGFloat(target)
+            lastNotch = target
+        }
+    }
+
+    func beginDrag(currentMaxSlot: Int) {
+        stopCoasting()
+        isDragging = true
+        maxSlotBound = max(0, currentMaxSlot)
+        dragStartPos = scrollPos
+        lastNotch = min(maxSlotBound, max(0, Int(scrollPos.rounded())))
+        QuranHaptics.prepareSlider()
+    }
+
+    func updateDrag(dx: CGFloat, pointsPerNotch: CGFloat, maxSlot: Int, onNotch: @escaping (Int) -> Void) {
+        maxSlotBound = max(0, maxSlot)
+        let maxF = CGFloat(maxSlotBound)
+        let rawPos = dragStartPos - (dx / max(8, pointsPerNotch))
+        let rubberPos: CGFloat
+        if rawPos < 0 {
+            rubberPos = -pow(-rawPos, 0.65) * 0.30
+        } else if rawPos > maxF {
+            rubberPos = maxF + pow(rawPos - maxF, 0.65) * 0.30
+        } else {
+            rubberPos = rawPos
+        }
+        scrollPos = rubberPos
+
+        let nearest = min(maxSlotBound, max(0, Int(rawPos.rounded())))
+        if nearest != lastNotch {
+            lastNotch = nearest
+            QuranHaptics.wheelDetent(velocityFactor: 0.25)
+            onNotch(nearest)
+        }
+    }
+
+    func endDrag(vx: CGFloat, pointsPerNotch: CGFloat, maxSlot: Int, onNotch: @escaping (Int) -> Void) {
+        isDragging = false
+        maxSlotBound = max(0, maxSlot)
+        let maxF = CGFloat(maxSlotBound)
+        let rawSlotVel = -vx / max(8, pointsPerNotch)
+        let clampedVel = min(42.0, max(-42.0, rawSlotVel))
+        let flingHorizon: CGFloat = maxSlotBound > 60 ? 0.26 : 0.20
+        let projected = scrollPos + clampedVel * flingHorizon
+        let snappedIdx = min(maxSlotBound, max(0, Int(min(maxF, max(0, projected)).rounded())))
+        animateToSlot(snappedIdx, maxSlot: maxSlotBound, initialVelocity: clampedVel * 0.72, emitHaptics: true, onNotch: onNotch)
+    }
+
+    func rollToTappedSlot(_ targetIdx: Int, maxSlot: Int, onNotch: @escaping (Int) -> Void) {
+        isDragging = false
+        let clamped = min(max(0, maxSlot), max(0, targetIdx))
+        guard abs(CGFloat(clamped) - scrollPos) > 0.01 else { return }
+        animateToSlot(clamped, maxSlot: max(0, maxSlot), initialVelocity: 0, emitHaptics: true, onNotch: onNotch)
+    }
+
+    private func animateToSlot(
+        _ slot: Int,
+        maxSlot: Int,
+        initialVelocity: CGFloat,
+        emitHaptics: Bool,
+        onNotch: ((Int) -> Void)?
+    ) {
+        stopCoasting()
+        maxSlotBound = max(0, maxSlot)
+        targetSlot = CGFloat(slot)
+        velocitySlots = initialVelocity
+        onNotchChanged = emitHaptics ? onNotch : nil
+
+        if abs(scrollPos - targetSlot) < 0.004 && abs(velocitySlots) < 0.05 {
+            scrollPos = targetSlot
+            if lastNotch != slot {
+                lastNotch = slot
+                if emitHaptics {
+                    QuranHaptics.wheelDetent(velocityFactor: 0.15)
+                }
+                onNotch?(slot)
+            }
+            return
+        }
+
+        isCoasting = true
+        lastTimestamp = CACurrentMediaTime()
+        let proxy = DisplayLinkProxy(owner: self)
+        let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.tick(_:)))
+        if #available(iOS 15.0, *) {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        }
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    func stopCoasting() {
+        displayLink?.invalidate()
+        displayLink = nil
+        if isCoasting {
+            isCoasting = false
+        }
+    }
+
+    fileprivate func stepCoasting(timestamp: CFTimeInterval) {
+        let rawDt = timestamp - lastTimestamp
+        lastTimestamp = timestamp
+        let dt = CGFloat(min(1.0 / 30.0, max(1.0 / 240.0, rawDt)))
+
+        // Critically-damped spring (omega = 14.5 -> stiffness = 210.25, damping = 29.0) — silky zero-overshoot glide!
+        let displacement = scrollPos - targetSlot
+        let stiffness: CGFloat = 210.25
+        let damping: CGFloat = 29.0
+        let accel = -stiffness * displacement - damping * velocitySlots
+        velocitySlots += accel * dt
+        scrollPos += velocitySlots * dt
+
+        let currentNotch = min(maxSlotBound, max(0, Int(scrollPos.rounded())))
+        if currentNotch != lastNotch {
+            lastNotch = currentNotch
+            if let cb = onNotchChanged {
+                let velNorm = min(1.0, abs(velocitySlots) / 20.0)
+                QuranHaptics.wheelDetent(velocityFactor: velNorm)
+                cb(currentNotch)
+            }
+        }
+
+        if abs(scrollPos - targetSlot) < 0.003 && abs(velocitySlots) < 0.04 {
+            let finalIdx = min(maxSlotBound, max(0, Int(targetSlot.rounded())))
+            scrollPos = targetSlot
+            velocitySlots = 0
+            if finalIdx != lastNotch {
+                lastNotch = finalIdx
+                if let cb = onNotchChanged {
+                    QuranHaptics.wheelDetent(velocityFactor: 0.1)
+                    cb(finalIdx)
+                }
+            }
+            onNotchChanged = nil
+            stopCoasting()
+        }
+    }
+
+    private final class DisplayLinkProxy: NSObject {
+        weak var owner: QuranWheelInertialDriver?
+        init(owner: QuranWheelInertialDriver) {
+            self.owner = owner
+        }
+        @MainActor @objc func tick(_ link: CADisplayLink) {
+            guard let owner else {
+                link.invalidate()
+                return
+            }
+            owner.stepCoasting(timestamp: link.timestamp)
+        }
+    }
+}
+
 struct QuranHorizontalWheelPicker<Value: Hashable>: View {
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
@@ -4651,9 +4857,7 @@ struct QuranHorizontalWheelPicker<Value: Hashable>: View {
     var usesLiquidGlassShell: Bool = false
     var onChanged: ((Value) -> Void)? = nil
 
-    @State private var scrollPos: CGFloat = 0
-    @State private var dragStartPos: CGFloat = 0
-    @State private var isDragging: Bool = false
+    @StateObject private var driver = QuranWheelInertialDriver()
     @State private var didSeedInitial: Bool = false
 
     private var isDark: Bool {
@@ -4693,6 +4897,10 @@ struct QuranHorizontalWheelPicker<Value: Hashable>: View {
 
     var body: some View {
         let t = theme.tokens
+        let scrollPos = driver.scrollPos
+        let isDragging = driver.isDragging
+        let isActiveSpin = driver.isInteracting
+
         GeometryReader { geo in
             let wheelW = max(120, geo.size.width)
             let drumRadius = wheelW * 0.47
@@ -4720,12 +4928,12 @@ struct QuranHorizontalWheelPicker<Value: Hashable>: View {
                     .overlay(
                         Capsule(style: .continuous)
                             .strokeBorder(
-                                isDragging ? t.accent.opacity(0.45) : t.strongHairline,
-                                lineWidth: isDragging ? 1.0 : 0.85
+                                isActiveSpin ? t.accent.opacity(0.48) : t.strongHairline,
+                                lineWidth: isActiveSpin ? 1.0 : 0.85
                             )
                     )
                     .shadow(color: Color.black.opacity(isDark ? 0.20 : 0.06), radius: 3, x: 0, y: 1)
-                    .scaleEffect(isDragging ? 1.025 : 1.0)
+                    .scaleEffect(isDragging ? 1.028 : 1.0)
                     .animation(AppMotion.glassPress, value: isDragging)
                     .allowsHitTesting(false)
 
@@ -4782,7 +4990,7 @@ struct QuranHorizontalWheelPicker<Value: Hashable>: View {
                                     )
                                     .foregroundStyle(
                                         isCentered
-                                            ? (isDragging ? t.accent : t.primaryInk)
+                                            ? (isActiveSpin ? t.accent : t.primaryInk)
                                             : t.secondaryInk.opacity(0.90)
                                     )
                                     .lineLimit(1)
@@ -4821,98 +5029,77 @@ struct QuranHorizontalWheelPicker<Value: Hashable>: View {
             .overlay(
                 QuranWheelHorizontalGestureOverlay(
                     onPanBegan: {
-                        isDragging = true
-                        dragStartPos = scrollPos
-                        QuranHaptics.prepareSlider()
+                        driver.beginDrag(currentMaxSlot: max(0, options.count - 1))
                     },
                     onPanChanged: { dx in
                         guard !options.isEmpty else { return }
-                        let maxIdx = CGFloat(max(0, options.count - 1))
-                        let rawPos = dragStartPos - (dx / pointsPerNotch)
-                        let rubberPos: CGFloat = {
-                            if rawPos < 0 {
-                                return -pow(-rawPos, 0.65) * 0.30
-                            } else if rawPos > maxIdx {
-                                return maxIdx + pow(rawPos - maxIdx, 0.65) * 0.30
+                        driver.updateDrag(
+                            dx: dx,
+                            pointsPerNotch: pointsPerNotch,
+                            maxSlot: max(0, options.count - 1)
+                        ) { notchIdx in
+                            guard notchIdx >= 0, notchIdx < options.count else { return }
+                            let candidate = options[notchIdx].value
+                            if candidate != selection {
+                                selection = candidate
+                                onChanged?(candidate)
                             }
-                            return rawPos
-                        }()
-                        scrollPos = rubberPos
-
-                        let nearestIdx = min(options.count - 1, max(0, Int(rawPos.rounded())))
-                        let candidate = options[nearestIdx].value
-                        if candidate != selection {
-                            QuranHaptics.selection()
-                            selection = candidate
-                            onChanged?(candidate)
                         }
                     },
-                    onPanEnded: { dx, vx in
-                        isDragging = false
+                    onPanEnded: { _, vx in
                         guard !options.isEmpty else { return }
-                        let maxIdx = CGFloat(max(0, options.count - 1))
-                        let flingScale: CGFloat = options.count > 60 ? 0.28 : 0.16
-                        let projectedPos = scrollPos - ((vx * flingScale) / pointsPerNotch)
-                        let targetIdx = min(options.count - 1, max(0, Int(min(maxIdx, max(0, projectedPos)).rounded())))
-                        let targetVal = options[targetIdx].value
-                        if targetVal != selection {
-                            QuranHaptics.selection()
-                            selection = targetVal
-                            onChanged?(targetVal)
-                        } else {
-                            QuranHaptics.soft()
-                        }
-                        withAnimation(AppMotion.wheelSnap) {
-                            scrollPos = CGFloat(targetIdx)
+                        driver.endDrag(
+                            vx: vx,
+                            pointsPerNotch: pointsPerNotch,
+                            maxSlot: max(0, options.count - 1)
+                        ) { notchIdx in
+                            guard notchIdx >= 0, notchIdx < options.count else { return }
+                            let candidate = options[notchIdx].value
+                            if candidate != selection {
+                                selection = candidate
+                                onChanged?(candidate)
+                            }
                         }
                     },
                     onTapAtX: { tapX in
                         guard !options.isEmpty else { return }
                         let tapOffsetFromCenter = tapX - (wheelW * 0.5)
-                        if abs(tapOffsetFromCenter) <= (centerLensW * 0.42) {
+                        if abs(tapOffsetFromCenter) <= (centerLensW * 0.40) {
                             return
                         }
                         let clampedSin = min(0.98, max(-0.98, tapOffsetFromCenter / max(1, drumRadius)))
                         let tappedTheta = asin(clampedSin)
-                        let tappedSlot = (scrollPos + tappedTheta / slotAngle).rounded()
+                        let tappedSlot = (driver.scrollPos + tappedTheta / slotAngle).rounded()
                         let targetIdx = min(options.count - 1, max(0, Int(tappedSlot)))
-                        let targetVal = options[targetIdx].value
-                        guard targetIdx != activeIndex else { return }
-                        QuranHaptics.selection()
-                        withAnimation(AppMotion.wheelSnap) {
-                            scrollPos = CGFloat(targetIdx)
-                            selection = targetVal
+                        driver.rollToTappedSlot(targetIdx, maxSlot: max(0, options.count - 1)) { notchIdx in
+                            guard notchIdx >= 0, notchIdx < options.count else { return }
+                            let candidate = options[notchIdx].value
+                            if candidate != selection {
+                                selection = candidate
+                                onChanged?(candidate)
+                            }
                         }
-                        onChanged?(targetVal)
                     }
                 )
             )
         }
         .frame(height: height)
         .onAppear {
-            scrollPos = CGFloat(activeIndex)
+            driver.seedIfNeeded(index: activeIndex)
             didSeedInitial = true
         }
         .onChange(of: selection) { _, _ in
-            guard !isDragging, didSeedInitial else { return }
-            let idx = CGFloat(activeIndex)
-            if abs(scrollPos - idx) > 0.01 {
-                withAnimation(AppMotion.wheelSnap) {
-                    scrollPos = idx
-                }
-            }
+            guard didSeedInitial else { return }
+            driver.syncExternalSelection(index: activeIndex, animated: true)
         }
         .onChange(of: options) { _, _ in
             guard didSeedInitial else { return }
-            let idx = CGFloat(activeIndex)
-            if !isDragging {
-                scrollPos = idx
-            }
+            driver.syncExternalSelection(index: activeIndex, animated: false)
         }
     }
 }
 
-/// Horizontal-only UIKit Pan + Tap recognizer so vertical scrolling inside sheets/popovers never stalls on a horizontal wheel!
+/// Horizontal-only UIKit Pan + Tap recognizer that beats parent ScrollView/drawer pans cleanly so wheels NEVER stall or stutter!
 private struct QuranWheelHorizontalGestureOverlay: UIViewRepresentable {
     var onPanBegan: () -> Void
     var onPanChanged: (CGFloat) -> Void
@@ -4926,8 +5113,11 @@ private struct QuranWheelHorizontalGestureOverlay: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.backgroundColor = .clear
+        view.isExclusiveTouch = true
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
         pan.maximumNumberOfTouches = 1
+        pan.delaysTouchesBegan = false
+        pan.cancelsTouchesInView = true
         pan.delegate = context.coordinator
         view.addGestureRecognizer(pan)
 
@@ -4952,7 +5142,15 @@ private struct QuranWheelHorizontalGestureOverlay: UIViewRepresentable {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer,
                   let view = pan.view else { return true }
             let vel = pan.velocity(in: view)
-            return abs(vel.x) >= abs(vel.y) * 0.95
+            return abs(vel.x) >= abs(vel.y) * 0.50
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            guard gestureRecognizer is UIPanGestureRecognizer else { return false }
+            return otherGestureRecognizer is UIPanGestureRecognizer
         }
 
         @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
@@ -4976,6 +5174,141 @@ private struct QuranWheelHorizontalGestureOverlay: UIViewRepresentable {
             guard let view = recognizer.view, recognizer.state == .ended else { return }
             parent.onTapAtX(recognizer.location(in: view).x)
         }
+    }
+}
+
+// MARK: - Native Apple Stocks-Style Single-Row Continuous Horizontal Ticker
+
+struct QuranStocksHorizontalTicker<Item: Identifiable, ItemContent: View>: View {
+    @Environment(\.quranTheme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
+    @ObservedObject private var perfPolicy = PerformancePolicyManager.shared
+
+    let items: [Item]
+    var speedPointsPerSecond: Double = 27.0
+    var height: CGFloat = 42
+    var spacing: CGFloat = 10
+    @ViewBuilder let itemContent: (Item) -> ItemContent
+
+    @State private var singleSequenceWidth: CGFloat = 0
+    @State private var manualOffset: CGFloat = 0
+    @State private var dragStartOffset: CGFloat = 0
+    @State private var isUserDragging: Bool = false
+    @State private var resumeAtDate: Date = .distantPast
+    @State private var phaseAnchorDate: Date = Date()
+    @State private var accumulatedAutoAdvance: CGFloat = 0
+
+    var body: some View {
+        let t = theme.tokens
+        let shouldPauseAuto = items.isEmpty
+            || isUserDragging
+            || scenePhase != .active
+            || chrome.activeDrawerCount > 0
+            || !perfPolicy.allowsContinuousAmbientShaders
+
+        GeometryReader { geo in
+            let viewportW = max(120, geo.size.width)
+            let cycleW = max(1, singleSequenceWidth + spacing)
+            let copiesNeeded = singleSequenceWidth > 10
+                ? max(2, Int(ceil((viewportW * 2.2) / cycleW)) + 1)
+                : 2
+
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: shouldPauseAuto)) { timeline in
+                let now = timeline.date
+                let liveAutoDelta: CGFloat = {
+                    guard !shouldPauseAuto, now >= resumeAtDate else { return 0 }
+                    let activeSince = max(phaseAnchorDate, resumeAtDate)
+                    let elapsed = max(0, now.timeIntervalSince(activeSince))
+                    return CGFloat(elapsed * speedPointsPerSecond)
+                }()
+
+                let rawTotal = accumulatedAutoAdvance + liveAutoDelta - manualOffset
+                let wrappedOffset: CGFloat = {
+                    guard singleSequenceWidth > 8 else { return 0 }
+                    var m = rawTotal.truncatingRemainder(dividingBy: cycleW)
+                    if m < 0 { m += cycleW }
+                    return -m
+                }()
+
+                HStack(spacing: spacing) {
+                    HStack(spacing: spacing) {
+                        ForEach(items) { item in
+                            itemContent(item)
+                        }
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.size.width
+                    } action: { measuredW in
+                        if measuredW > 10 && abs(measuredW - singleSequenceWidth) > 0.5 {
+                            singleSequenceWidth = measuredW
+                        }
+                    }
+
+                    ForEach(1..<copiesNeeded, id: \.self) { _ in
+                        HStack(spacing: spacing) {
+                            ForEach(items) { item in
+                                itemContent(item)
+                            }
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+                .offset(x: wrappedOffset)
+                .frame(height: height, alignment: .leading)
+            }
+            .frame(width: viewportW, height: height, alignment: .leading)
+            .clipped()
+            .mask(
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: .black, location: 0.045),
+                        .init(color: .black, location: 0.955),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 10)
+                    .onChanged { val in
+                        guard abs(val.translation.width) > abs(val.translation.height) else { return }
+                        if !isUserDragging {
+                            let now = Date()
+                            if now >= resumeAtDate {
+                                let activeSince = max(phaseAnchorDate, resumeAtDate)
+                                accumulatedAutoAdvance += CGFloat(max(0, now.timeIntervalSince(activeSince)) * speedPointsPerSecond)
+                            }
+                            phaseAnchorDate = now
+                            isUserDragging = true
+                            dragStartOffset = manualOffset
+                        }
+                        manualOffset = dragStartOffset + val.translation.width
+                    }
+                    .onEnded { val in
+                        guard isUserDragging else { return }
+                        let projected = val.predictedEndTranslation.width - val.translation.width
+                        manualOffset = dragStartOffset + val.translation.width + projected * 0.25
+                        isUserDragging = false
+                        let now = Date()
+                        phaseAnchorDate = now
+                        resumeAtDate = now.addingTimeInterval(1.6)
+                    }
+            )
+            .onAppear {
+                phaseAnchorDate = Date()
+            }
+        }
+        .frame(height: height)
+        .background(t.elevatedSurface, in: Capsule(style: .continuous))
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(t.hairline, lineWidth: 0.75)
+        )
     }
 }
 

@@ -411,7 +411,7 @@ struct QuranStartView: View {
                                 let nearestIdx = min(allThemes.count - 1, max(0, Int(rawPos.rounded())))
                                 let nextTheme = allThemes[nearestIdx]
                                 if nextTheme != store.selectedTheme {
-                                    QuranHaptics.selection()
+                                    QuranHaptics.wheelDetent(velocityFactor: 0.35)
                                     store.selectedTheme = nextTheme
                                 }
                             }
@@ -437,7 +437,7 @@ struct QuranStartView: View {
                                         let tappedSlot = (themeWheelScrollPos + tappedTheta / slotAngle).rounded()
                                         let targetIdx = min(allThemes.count - 1, max(0, Int(tappedSlot)))
                                         let targetTheme = allThemes[targetIdx]
-                                        QuranHaptics.selection()
+                                        QuranHaptics.wheelDetent(velocityFactor: 0.25)
                                         withAnimation(.spring(response: 0.38, dampingFraction: 0.85)) {
                                             themeWheelScrollPos = CGFloat(targetIdx)
                                             store.selectedTheme = targetTheme
@@ -453,10 +453,10 @@ struct QuranStartView: View {
                                 let targetIdx = min(allThemes.count - 1, max(0, Int(min(maxIdx, max(0, projectedPos)).rounded())))
                                 let targetTheme = allThemes[targetIdx]
                                 if targetTheme != store.selectedTheme {
-                                    QuranHaptics.selection()
+                                    QuranHaptics.wheelDetent(velocityFactor: 0.55)
                                     store.selectedTheme = targetTheme
                                 } else {
-                                    QuranHaptics.soft()
+                                    QuranHaptics.wheelDetent(velocityFactor: 0.15)
                                 }
                                 withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) {
                                     themeWheelScrollPos = CGFloat(targetIdx)

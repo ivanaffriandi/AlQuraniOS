@@ -4176,12 +4176,16 @@ struct QuranIOSWheelJumpNavigator: View {
                         )
                 )
                 .onChange(of: wheelSurah) { _, nextS in
+                    QuranHaptics.wheelDetent(velocityFactor: 0.25)
                     let nextMax = max(1, repository.surah(nextS)?.ayahCount ?? 7)
                     if wheelAyah > nextMax {
                         wheelAyah = nextMax
                     } else if wheelAyah < 1 {
                         wheelAyah = 1
                     }
+                }
+                .onChange(of: wheelAyah) { _, _ in
+                    QuranHaptics.wheelDetent(velocityFactor: 0.20)
                 }
 
                 // Selected Coordinate Summary + Prominent Liquid Glass Open Pill
