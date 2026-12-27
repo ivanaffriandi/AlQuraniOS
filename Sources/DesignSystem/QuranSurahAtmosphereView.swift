@@ -1164,6 +1164,8 @@ private struct SurahSceneBlueprint: Sendable {
                 return .sun(elevationFrac: 0.25, azimuthFrac: 0.79, scale: 1.24, warmth: 0.42)
             case 20: // Ta-Ha (Warm Sinai sunrise)
                 return .sun(elevationFrac: 0.43, azimuthFrac: 0.71, scale: 1.00, warmth: 0.68)
+            case 5:  // Al-Ma'idah (5:3 Arafah afternoon perfection of grace & 5:114 heavenly bounty) — Golden Arafah Valley Sun
+                return .sun(elevationFrac: 0.35, azimuthFrac: 0.76, scale: 1.18, warmth: 0.84)
 
             // --- DEDICATED PHOTOREALISTIC 3D SELENOGRAPHIC MOON SURAHS ---
             case 54: // Al-Qamar ("The Moon") — Majestic Full Badr Selenographic Moon over sea!
@@ -1233,8 +1235,8 @@ private struct SurahSceneBlueprint: Sendable {
             switch n {
             case 55, 25:
                 return .twinSeasConfluence           // Ar-Rahman & Al-Furqan (meeting of twin seas / barzakh)
-            case 5, 47, 76, 108:
-                return .aerialTurquoiseShoals        // Al-Kawthar, Al-Insan, Muhammad, Al-Ma'idah
+            case 47, 76, 108:
+                return .aerialTurquoiseShoals        // Al-Kawthar, Al-Insan, Muhammad
             case 11, 17, 31, 42, 71:
                 return .stormyOceanSwells            // Hud, Nuh, Al-Isra', Luqman, Ash-Shura (deep ocean swells & ships)
             case 10, 54, 81, 82:
@@ -1266,7 +1268,7 @@ private struct SurahSceneBlueprint: Sendable {
         let slopeProfile: SurahMacroSlopeProfile = {
             switch n {
             case 52: return .rightCommandingMassif   // Mount Sinai commanding peak on right
-            case 7:  return .twinFlankingHeights     // Al-A'raf twin heights
+            case 5, 7: return .twinFlankingHeights   // Al-Ma'idah Arafah valley & Al-A'raf twin heights
             case 89, 18, 113: return .centralGorgeSaddle // Canyon gorge framing dawn/cave light
             case 6, 30, 26: return .leftCoastalEscarpment
             case 24, 97, 32: return .staggeredIslands
@@ -1276,11 +1278,12 @@ private struct SurahSceneBlueprint: Sendable {
             }
         }()
 
-        let horizonYFrac = CGFloat(0.45 + u1 * 0.21) // Unique camera horizon line across 0.45 ... 0.66
-        let ridgeTiers = 2 + (n * 3 + Int((u2 * 5.0).rounded())) % 3 // 2, 3, or 4 distinct depth planes
-        let amplitudeScale = CGFloat(0.76 + u3 * 0.56)
-        let roughness = 0.26 + u4 * 0.56
+        let horizonYFrac: CGFloat = (n == 5) ? 0.54 : CGFloat(0.45 + u1 * 0.21) // Unique camera horizon line across 0.45 ... 0.66
+        let ridgeTiers: Int = (n == 5) ? 4 : (2 + (n * 3 + Int((u2 * 5.0).rounded())) % 3) // 2, 3, or 4 distinct depth planes
+        let amplitudeScale: CGFloat = (n == 5) ? 1.18 : CGFloat(0.76 + u3 * 0.56)
+        let roughness = (n == 5) ? 0.44 : (0.26 + u4 * 0.56)
         let crease: Double = {
+            if n == 5 { return 0.22 }
             switch archetype {
             case .sheerCanyonMonoliths: return 0.46 + u2 * 0.22
             case .foldedAlpineMassif:   return 0.30 + u1 * 0.26
@@ -1288,9 +1291,9 @@ private struct SurahSceneBlueprint: Sendable {
             default:                    return 0.04 + u2 * 0.16
             }
         }()
-        let focalU = 0.22 + u1 * 0.60
-        let mistDensity = 0.14 + u2 * 0.30
-        let cloudDensity = 0.10 + u4 * 0.32
+        let focalU = (n == 5) ? 0.54 : (0.22 + u1 * 0.60)
+        let mistDensity = (n == 5) ? 0.34 : (0.14 + u2 * 0.30)
+        let cloudDensity = (n == 5) ? 0.28 : (0.10 + u4 * 0.32)
 
         let palettes = basePalettes(archetype: archetype, celestial: celestial, surahNumber: n)
 
@@ -1365,6 +1368,27 @@ private struct SurahSceneBlueprint: Sendable {
             )
 
         case .sun(_, _, _, let warmth):
+            if n == 5 {
+                // Al-Ma'idah bespoke Arafah Golden-Hour Valley & Olive-Emerald Highlands
+                return (
+                    light: SurahHorizonPalette(
+                        skyZenith: Color(red: 0.76, green: 0.84, blue: 0.93),
+                        skyMid: Color(red: 0.96, green: 0.87, blue: 0.76),
+                        horizonGlow: Color(red: 1.00, green: 0.77, blue: 0.44),
+                        farRidge: Color(red: 0.40, green: 0.52, blue: 0.49),
+                        nearRidge: Color(red: 0.18, green: 0.28, blue: 0.27),
+                        waterOrMist: Color(red: 0.98, green: 0.88, blue: 0.68)
+                    ),
+                    dark: SurahHorizonPalette(
+                        skyZenith: Color(red: 0.06, green: 0.10, blue: 0.20),
+                        skyMid: Color(red: 0.20, green: 0.17, blue: 0.25),
+                        horizonGlow: Color(red: 0.95, green: 0.64, blue: 0.33),
+                        farRidge: Color(red: 0.15, green: 0.23, blue: 0.24),
+                        nearRidge: Color(red: 0.065, green: 0.115, blue: 0.135),
+                        waterOrMist: Color(red: 0.72, green: 0.54, blue: 0.36)
+                    )
+                )
+            }
             if warmth >= 0.75 {
                 // Fajr / Falaq / Asr deep golden-rose & amber atmospheric horizon
                 return (

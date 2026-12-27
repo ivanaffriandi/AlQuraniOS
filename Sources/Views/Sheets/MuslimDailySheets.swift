@@ -383,23 +383,28 @@ struct KhatamPlannerSheet: View {
                     }
                 }
 
-                // Custom Daily Page Stepper
-                HStack {
-                    Text(L.dailyGoal(lang))
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(t.primaryInk)
-                    Spacer()
-                    Stepper(value: $store.dailyPageGoal, in: 1...40) {
+                // Custom Daily Page Horizontal Wheel Picker
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(L.dailyGoal(lang))
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
+                        Spacer()
                         Text(L.pagesPerDay(lang, store.dailyPageGoal))
                             .font(.system(size: 13, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.accent)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .padding(.trailing, 6)
+                            .contentTransition(.numericText())
                     }
-                    .fixedSize()
+
+                    QuranHorizontalWheelPicker(
+                        options: (1...40).map { QuranHorizontalWheelOption(value: $0, label: "\($0)") },
+                        selection: $store.dailyPageGoal,
+                        density: .numeric,
+                        height: 36
+                    )
                 }
                 .padding(.horizontal, 15)
-                .padding(.vertical, 11)
+                .padding(.vertical, 12)
                 .quranEditorialSurface(cornerRadius: 16)
 
                 QuranPrimaryPill(

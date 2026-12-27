@@ -2582,65 +2582,36 @@ private struct SettingsSubpageHostView: View {
 
     // MARK: - 5. Widgets & Reading Goals (Liquid Glass Steppers, Zero Misplaced Duplicates!)
 
+    private static let dailyGoalWheelOptions: [QuranHorizontalWheelOption<Int>] = (1...40).map {
+        QuranHorizontalWheelOption(value: $0, label: "\($0)")
+    }
+
     private func khatamGoalCard(lang: AppLanguage) -> some View {
         let t = theme.tokens
         return VStack(alignment: .leading, spacing: 8) {
             sectionTitle(L.secGoal(lang))
 
             VStack(spacing: 14) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(alignment: .firstTextBaseline) {
                         Text(L.dailyGoal(lang))
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(t.primaryInk)
+
+                        Spacer()
+
                         Text(L.pagesPerDay(lang, store.dailyPageGoal))
-                            .font(.system(size: 12).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
-                    }
-
-                    Spacer()
-
-                    HStack(spacing: 8) {
-                        Button {
-                            guard store.dailyPageGoal > 1 else { return }
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                store.dailyPageGoal -= 1
-                            }
-                        } label: {
-                            Image(systemName: "minus")
-                                .font(.system(size: 12.5, weight: .bold))
-                                .foregroundStyle(store.dailyPageGoal > 1 ? t.primaryInk : t.secondaryInk.opacity(0.35))
-                                .frame(width: 34, height: 34)
-                                .contentShape(Circle())
-                                .quranGlassOrb(interactive: true)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(store.dailyPageGoal <= 1)
-
-                        Text("\(store.dailyPageGoal)")
-                            .font(.system(size: 15, weight: .bold).monospacedDigit())
+                            .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                             .foregroundStyle(t.accent)
-                            .frame(minWidth: 28)
                             .contentTransition(.numericText())
-
-                        Button {
-                            guard store.dailyPageGoal < 40 else { return }
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                store.dailyPageGoal += 1
-                            }
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 12.5, weight: .bold))
-                                .foregroundStyle(store.dailyPageGoal < 40 ? t.primaryInk : t.secondaryInk.opacity(0.35))
-                                .frame(width: 34, height: 34)
-                                .contentShape(Circle())
-                                .quranGlassOrb(interactive: true)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(store.dailyPageGoal >= 40)
                     }
+
+                    QuranHorizontalWheelPicker(
+                        options: Self.dailyGoalWheelOptions,
+                        selection: $store.dailyPageGoal,
+                        density: .numeric,
+                        height: 36
+                    )
                 }
 
                 Divider().overlay(t.hairline)

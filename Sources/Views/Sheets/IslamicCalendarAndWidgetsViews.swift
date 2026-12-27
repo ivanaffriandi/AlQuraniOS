@@ -994,9 +994,15 @@ struct HomeStackCustomizerSheet: View {
     @Environment(\.colorScheme) private var systemScheme
     @Environment(\.quranDismiss) private var dismiss
     @Namespace private var sizeNamespace
+    @Namespace private var actionMorphNamespace
 
     @State private var selectedKind: HomeSmartWidgetKind = .adhkar
     @State private var selectedSize: HomeWidgetSize = .small
+    @State private var actionPulse: Bool = false
+
+    private var kenyalSpring: Animation {
+        .interpolatingSpring(mass: 0.42, stiffness: 270, damping: 16.5)
+    }
 
     private var existingSlot: HomeWidgetSlot? {
         store.homeWidgetSlots.first(where: { $0.kind == selectedKind })
@@ -1007,211 +1013,190 @@ struct HomeStackCustomizerSheet: View {
         let lang = store.language
         let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
         let inRamadan = store.isHijriRamadan()
+        let isPlaced = (existingSlot != nil)
 
-        QuranAutosizingSheet(prefersFullWhenRich: true) {
+        QuranAutosizingSheet(prefersFullWhenRich: false) {
             QuranSheetHeader(
-                title: L.m(lang, en: "Add Widgets", id: "Tambah Widget", nl: "Widgets toevoegen", fr: "Ajouter des widgets", de: "Widgets hinzufügen", zh: "添加小组件", ja: "ウィジェットを追加"),
+                title: L.m(lang, en: "Widgets", id: "Widget", nl: "Widgets", fr: "Widgets", de: "Widgets", zh: "小组件", ja: "ウィジェット"),
                 onClose: { dismiss() }
             )
         } content: {
-            VStack(alignment: .leading, spacing: 18) {
-                // 1. Horizontal Widget Kind Pill Strip
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+            VStack(spacing: 16) {
+                // 1. Clean Floating Native iOS Paging Stage (Zero Outer Gray Box, Viscous Small <-> Wide Morph!)
+                TabView(selection: $selectedKind) {
+                    ForEach(HomeSmartWidgetKind.allCases) { kind in
+                        let isSquarePreview = (selectedSize == .small)
+                        let previewHeight: CGFloat = isSquarePreview ? 168 : 166
+
+                        ZStack {
+                            liveWidgetPreview(kind: kind, isSquare: isSquarePreview, tokens: t, lang: lang)
+                                .padding(16)
+                                .frame(
+                                    width: isSquarePreview ? 168 : nil,
+                                    height: previewHeight,
+                                    alignment: .topLeading
+                                )
+                                .frame(maxWidth: isSquarePreview ? 168 : .infinity, alignment: .leading)
+                                .clipped()
+                                .background(
+                                    HomeWidgetAtmosphericBackdrop(
+                                        kind: kind,
+                                        tokens: t,
+                                        isDark: isDark,
+                                        isSquare: isSquarePreview,
+                                        presetID: store.prayerCityPresetID
+                                    )
+                                )
+                                .frame(width: isSquarePreview ? 168 : nil, height: previewHeight)
+                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                .shadow(color: Color.black.opacity(isDark ? 0.34 : 0.11), radius: 16, x: 0, y: 7)
+                                .padding(.horizontal, isSquarePreview ? 0 : 12)
+                                .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                .onTapGesture {
+                                    QuranHaptics.selection()
+                                    let nextSize: HomeWidgetSize = (selectedSize == .small) ? .medium : .small
+                                    withAnimation(kenyalSpring) {
+                                        selectedSize = nextSize
+                                        if store.homeWidgetSlots.contains(where: { $0.kind == kind }) {
+                                            store.addHomeWidget(kind: kind, size: nextSize)
+                                        }
+                                    }
+                                }
+                                .animation(kenyalSpring, value: selectedSize)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .tag(kind)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .frame(height: 196)
+                .onChange(of: selectedKind) { _, nextKind in
+                    QuranHaptics.selection()
+                    withAnimation(kenyalSpring) {
+                        if let placed = store.homeWidgetSlots.first(where: { $0.kind == nextKind }) {
+                            selectedSize = placed.size
+                        } else if selectedKind == .dailyVerse && selectedSize == .small {
+                            selectedSize = .medium
+                        }
+                    }
+                }
+
+                // 2. Minimalist Centered Widget Title + Interactive Kenyal Liquid Page Dots
+                VStack(spacing: 10) {
+                    Text(selectedKind.title(for: lang, isRamadan: inRamadan))
+                        .id("wtitle-\(selectedKind.rawValue)")
+                        .font(.system(size: 16, weight: .semibold))
+                        .tracking(-0.25)
+                        .foregroundStyle(t.primaryInk)
+                        .transition(.blurReplace)
+                        .animation(kenyalSpring, value: selectedKind)
+
+                    HStack(spacing: 7) {
                         ForEach(HomeSmartWidgetKind.allCases) { kind in
                             let active = (selectedKind == kind)
-                            let isPlaced = store.homeWidgetSlots.contains(where: { $0.kind == kind })
+                            let added = store.homeWidgetSlots.contains(where: { $0.kind == kind })
                             Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
+                                guard selectedKind != kind else { return }
+                                withAnimation(kenyalSpring) {
                                     selectedKind = kind
-                                    if let placed = store.homeWidgetSlots.first(where: { $0.kind == kind }) {
-                                        selectedSize = placed.size
-                                    } else {
-                                        selectedSize = (kind == .dailyVerse) ? .medium : .small
-                                    }
                                 }
                             } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: kind.systemIcon)
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                    Text(kind.title(for: lang, isRamadan: inRamadan))
-                                        .font(.system(size: 13, weight: active ? .semibold : .medium))
-                                    if isPlaced {
-                                        Circle()
-                                            .fill(active ? t.primaryButtonLabel : t.accent)
-                                            .frame(width: 5, height: 5)
-                                    }
-                                }
-                                .foregroundStyle(active ? t.primaryButtonLabel : t.primaryInk)
-                                .padding(.horizontal, 14)
-                                .frame(height: 35)
-                                .background(active ? t.accent : t.insetSurface, in: Capsule())
+                                Capsule(style: .continuous)
+                                    .fill(
+                                        active
+                                            ? t.accent
+                                            : (added ? t.accent.opacity(0.45) : t.primaryInk.opacity(isDark ? 0.22 : 0.16))
+                                    )
+                                    .frame(width: active ? 18 : 6, height: 6)
+                                    .animation(kenyalSpring, value: selectedKind)
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, 10)
+                    .frame(height: 20)
                 }
 
-                // 2. Native iOS Frosted Gallery Stage with Live 1:1 Widget Preview
-                VStack(spacing: 14) {
-                    // Minimalist Add Widgets Stage (Clean Frosted Surface)
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(t.insetSurface.opacity(isDark ? 0.42 : 0.58))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                                    .strokeBorder(t.hairline, lineWidth: 0.6)
-                            )
-
-                        let isSquarePreview = (selectedSize == .small)
-                        let previewHeight: CGFloat = isSquarePreview ? 170 : 168
-                        liveWidgetPreview(kind: selectedKind, isSquare: isSquarePreview, tokens: t, lang: lang)
-                            .padding(16)
-                            .frame(
-                                width: isSquarePreview ? 172 : nil,
-                                height: previewHeight,
-                                alignment: .topLeading
-                            )
-                            .frame(maxWidth: isSquarePreview ? 172 : .infinity, alignment: .leading)
-                            .clipped()
-                            .background(
-                                HomeWidgetAtmosphericBackdrop(
-                                    kind: selectedKind,
-                                    tokens: t,
-                                    isDark: isDark,
-                                    isSquare: isSquarePreview,
-                                    presetID: store.prayerCityPresetID
-                                )
-                            )
-                            .frame(width: isSquarePreview ? 172 : nil, height: previewHeight)
-                            .shadow(color: Color.black.opacity(isDark ? 0.36 : 0.10), radius: 18, x: 0, y: 8)
-                            .padding(.horizontal, isSquarePreview ? 0 : 18)
-                            .id("gallery-\(selectedKind.rawValue)-\(selectedSize.rawValue)")
-                            .transition(.blurReplace)
-                    }
-                    .frame(height: 214)
-                    .animation(QuranLiquidSpring.morph, value: selectedKind)
-                    .animation(QuranLiquidSpring.morph, value: selectedSize)
-
-                    // Widget Name & Editorial Caption
-                    VStack(spacing: 4) {
-                        Text(selectedKind.title(for: lang, isRamadan: inRamadan))
-                            .font(.system(size: 17, weight: .bold))
-                            .tracking(-0.3)
-                            .foregroundStyle(t.primaryInk)
-
-                        Text(galleryDescription(for: selectedKind, lang: lang, inRamadan: inRamadan))
-                            .font(.system(size: 13))
-                            .foregroundStyle(t.secondaryInk)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 12)
-                    }
-
-                    // Size Switcher: Small (Square) vs Wide
-                    QuranSegmentedPillTrack {
-                        ForEach(HomeWidgetSize.allCases) { sz in
-                            let active = (selectedSize == sz)
-                            Button {
-                                QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    selectedSize = sz
-                                }
-                            } label: {
-                                HStack(spacing: 5.5) {
-                                    Image(systemName: sz == .small ? "square.grid.2x2" : "rectangle.grid.1x2")
-                                        .font(.system(size: 11.5, weight: .medium))
+                // 3. Compact Native Kenyal Dual-Pill Row: [ Small | Wide ] + [ + Add / Added ]
+                QuranGlassCluster(spacing: 10) {
+                    HStack(spacing: 10) {
+                        QuranSegmentedPillTrack {
+                            ForEach(HomeWidgetSize.allCases) { sz in
+                                let active = (selectedSize == sz)
+                                Button {
+                                    guard selectedSize != sz else { return }
+                                    QuranHaptics.selection()
+                                    withAnimation(kenyalSpring) {
+                                        selectedSize = sz
+                                        if existingSlot != nil {
+                                            store.addHomeWidget(kind: selectedKind, size: sz)
+                                        }
+                                    }
+                                } label: {
                                     Text(sz.shortTitle(for: lang))
                                         .font(.system(size: 13, weight: active ? .semibold : .medium))
+                                        .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 36)
+                                        .modifier(ActiveGlassPillModifier(isActive: active, id: "widgetGallerySize", namespace: sizeNamespace))
                                 }
-                                .foregroundStyle(active ? t.primaryInk : t.secondaryInk)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 34)
-                                .modifier(ActiveGlassPillModifier(isActive: active, id: "widgetGallerySize", namespace: sizeNamespace))
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
-                    }
-                    .frame(maxWidth: 230)
-                }
+                        .frame(maxWidth: 158)
 
-                // 3. Primary Add / Update / Remove Action
-                VStack(spacing: 10) {
-                    if let placed = existingSlot {
-                        if placed.size != selectedSize {
-                            QuranPrimaryPill(
-                                title: L.m(
-                                    lang,
-                                    en: "Update to \(selectedSize.shortTitle(for: lang))",
-                                    id: "Ubah ke Ukuran \(selectedSize.shortTitle(for: lang))",
-                                    nl: "Wijzig naar \(selectedSize.shortTitle(for: lang))",
-                                    fr: "Passer en \(selectedSize.shortTitle(for: lang))",
-                                    de: "Ändern auf \(selectedSize.shortTitle(for: lang))",
-                                    zh: "更改为\(selectedSize.shortTitle(for: lang))",
-                                    ja: "\(selectedSize.shortTitle(for: lang))に変更"
-                                ),
-                                glyph: .checkMark
-                            ) {
-                                withAnimation(QuranLiquidSpring.morph) {
+                        Button {
+                            QuranHaptics.medium()
+                            withAnimation(kenyalSpring) {
+                                actionPulse = true
+                                if let placed = existingSlot {
+                                    store.removeHomeWidget(id: placed.id)
+                                } else {
                                     store.addHomeWidget(kind: selectedKind, size: selectedSize)
                                 }
-                                dismiss()
                             }
-                            .frame(maxWidth: .infinity)
-                        } else {
-                            Button {
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    store.removeHomeWidget(id: placed.id)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                withAnimation(kenyalSpring) {
+                                    actionPulse = false
                                 }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "minus.circle.fill")
-                                        .font(.system(size: 14, weight: .semibold))
-                                    Text(L.m(lang, en: "Remove from Read", id: "Hapus dari Halaman Baca", nl: "Verwijder van Lezen", fr: "Retirer de Lecture", de: "Von Lesen entfernen", zh: "从阅读页移除", ja: "読書タブから削除"))
-                                        .font(.system(size: 14, weight: .semibold))
-                                }
-                                .foregroundStyle(Color.red.opacity(0.88))
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 48)
-                                .background(Color.red.opacity(0.10), in: Capsule(style: .continuous))
                             }
-                            .buttonStyle(.plain)
-                        }
-                    } else {
-                        QuranPrimaryPill(
-                            title: L.m(lang, en: "Add Widget", id: "Tambah Widget", nl: "Widget toevoegen", fr: "Ajouter le widget", de: "Widget hinzufügen", zh: "添加小组件", ja: "ウィジェットを追加"),
-                            glyph: .plusSign
-                        ) {
-                            withAnimation(QuranLiquidSpring.morph) {
-                                store.addHomeWidget(kind: selectedKind, size: selectedSize)
-                            }
-                            dismiss()
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: isPlaced ? "checkmark" : "plus")
+                                    .font(.system(size: 12.5, weight: .bold))
+                                    .contentTransition(.symbolEffect(.replace))
 
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Tip: Touch and hold any widget on Read to rearrange or remove it.",
-                            id: "Tip: Tekan dan tahan widget di halaman Baca untuk mengubah ukuran atau menghapusnya.",
-                            nl: "Tip: Houd een widget op Lezen ingedrukt om deze aan te passen of te verwijderen.",
-                            fr: "Astuce : Maintenez un widget sur Lecture pour changer sa taille ou le retirer.",
-                            de: "Tipp: Widget auf Lesen gedrückt halten, um Größe zu ändern oder es zu entfernen.",
-                            zh: "提示：在阅读页长按任意小组件即可调整尺寸或移除。",
-                            ja: "ヒント：読書タブのウィジェットを長押しするとサイズ変更や削除ができます。"
-                        )
-                    )
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(t.secondaryInk.opacity(0.8))
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
+                                Text(
+                                    isPlaced
+                                        ? L.m(lang, en: "Added", id: "Terpasang", nl: "Toegevoegd", fr: "Ajouté", de: "Hinzugefügt", zh: "已添加", ja: "追加済み")
+                                        : L.m(lang, en: "Add", id: "Tambah", nl: "Voeg toe", fr: "Ajouter", de: "Hinzufügen", zh: "添加", ja: "追加")
+                                )
+                                .font(.system(size: 14, weight: .semibold))
+                                .lineLimit(1)
+                            }
+                            .foregroundStyle(isPlaced ? t.accent : t.primaryButtonLabel)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(isPlaced ? t.accent.opacity(isDark ? 0.18 : 0.13) : t.accent)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(isPlaced ? t.accent.opacity(0.32) : Color.clear, lineWidth: 0.9)
+                            )
+                            .scaleEffect(actionPulse ? 0.95 : 1.0)
+                            .contentShape(Capsule(style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .matchedGeometryEffect(id: "widgetAddActionPill", in: actionMorphNamespace)
+                    }
                 }
+                .padding(.horizontal, 4)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 12)
+            .padding(.horizontal, 18)
+            .padding(.top, 2)
+            .padding(.bottom, 14)
         }
         .onAppear {
             if let firstUnplaced = HomeSmartWidgetKind.allCases.first(where: { k in !store.homeWidgetSlots.contains(where: { $0.kind == k }) }) {
@@ -1221,25 +1206,6 @@ struct HomeStackCustomizerSheet: View {
                 selectedKind = first.kind
                 selectedSize = first.size
             }
-        }
-    }
-
-    private func galleryDescription(for kind: HomeSmartWidgetKind, lang: AppLanguage, inRamadan: Bool) -> String {
-        switch kind {
-        case .prayerSky:
-            return L.m(lang, en: "Photorealistic Sun & Moon sky with live prayer countdown and instant prayer logging.", id: "Langit Matahari & Bulan asli berukuran penuh dengan hitung mundur dan pencatatan sholat langsung.", nl: "Fotorealistische zon- & maanhemel met gebedstijden en logboek.", fr: "Ciel Soleil & Lune photoréaliste avec compte à rebours et suivi des prières.", de: "Fotorealistischer Sonnen- & Mondhimmel mit Gebets-Countdown und Protokoll.", zh: "真实日月天体天空，支持实时礼拜倒计时与打卡。", ja: "リアルな太陽と月の空、礼拝カウントダウンと即時記録。")
-        case .dailyVerse:
-            return L.m(lang, en: "A curated daily Qur'anic verse with Arabic script and translation.", id: "Ayat pilihan harian lengkap dengan teks Arab dan terjemahan.", nl: "Een dagelijks gekozen Koranvers met Arabisch schrift en vertaling.", fr: "Un verset quotidien choisi avec texte arabe et traduction.", de: "Ein ausgewählter täglicher Qur'an-Vers mit Arabisch und Übersetzung.", zh: "每日精选古兰经文，含阿拉伯原文与译文。", ja: "毎日選ばれるクルアーンの聖句（アラビア語と翻訳付き）。")
-        case .adhkar:
-            return L.m(lang, en: "Time-aware Morning, Evening, and Post-Prayer Adhkar with Tasbih.", id: "Dzikir Pagi, Petang, dan Ba'da Sholat sesuai waktu beserta Tasbih.", nl: "Ochtend-, avond- en gebedsadhkar met Tasbih.", fr: "Adhkar du matin, du soir et d’après-prière avec Tasbih.", de: "Zeitbezogene Morgen-, Abend- und Gebets-Adhkar mit Tasbih.", zh: "按时段智能切换的早晚与拜后赞念及念珠。", ja: "時間帯に応じた朝夕・礼拝後のズィクルとタスビーフ。")
-        case .fasting:
-            return inRamadan
-                ? L.m(lang, en: "Live Imsak & Maghrib progress for Ramadan fasting.", id: "Progres waktu Imsak & Maghrib harian selama Ramadhan.", nl: "Live Imsak- & Maghrib-voortgang tijdens Ramadan.", fr: "Progression Imsak & Maghrib en direct pour le Ramadan.", de: "Live-Imsak- & Maghrib-Fortschritt im Ramadan.", zh: "斋月每日封斋与开斋实时进度。", ja: "ラマダン中のイムサックとマグリブの進行状況。")
-                : L.m(lang, en: "Sunnah fasting reminders with daily Imsak and Maghrib times.", id: "Pengingat puasa Sunnah lengkap dengan jam Imsak dan Maghrib.", nl: "Herinneringen voor Sunnah-vasten met Imsak- en Maghrib-tijden.", fr: "Rappels de jeûne sounnah avec horaires d’Imsak et de Maghrib.", de: "Sunnah-Fasten-Erinnerungen mit Imsak- und Maghrib-Zeiten.", zh: "圣行斋戒提醒及每日封斋与开斋时刻。", ja: "スンナ断食の案内とイムサック・マグリブ時刻。")
-        case .qibla:
-            return L.m(lang, en: "Live rotating magnetometer compass pointing accurately toward the Kaaba.", id: "Kompas Kiblat hidup yang bergerak mengikuti arah iPhone menuju Ka'bah.", nl: "Live draaiend Qibla-kompas richting de Kaäba.", fr: "Boussole Qibla en direct tournant vers la Kaaba.", de: "Live drehender Qibla-Kompass in Richtung Kaaba.", zh: "随手机实时旋转的精准天房指南针。", ja: "iPhoneの向きに合わせて動くリアルタイムキブラコンパス。")
-        case .khatam:
-            return L.m(lang, en: "Track today's reading goal toward completing 604 Mushaf pages.", id: "Pantau target halaman harian menuju khatam 604 halaman Mushaf.", nl: "Volg je dagelijkse leesdoel richting alle 604 Mushaf-pagina’s.", fr: "Suivez votre objectif quotidien vers les 604 pages du Mushaf.", de: "Verfolgen Sie Ihr Tagesziel auf dem Weg zu allen 604 Mushaf-Seiten.", zh: "追踪每日阅读目标，稳步完成 604 页定本通读。", ja: "全604ページ完読に向けた1日の読書目標を記録。")
         }
     }
 
@@ -1884,52 +1850,61 @@ private enum InAppWidgetPreviewCelestialTextures {
         )
     }()
 
-    static let gibbousMoonImage: CGImage? = {
+    static let gibbousMoonImage: CGImage? = makeGibbousMoonImage()
+
+    private static func makeGibbousMoonImage() -> CGImage? {
         let dim = 176
         var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
         let maria: [(Double, Double, Double, Double, Double)] = [
-            (33, -17, 21, 24, 0.44), (27, 18, 18, 20, 0.46), (9, 30, 18, 22, 0.45),
-            (17, 58, 12, 14, 0.48), (18, -44, 28, 24, 0.42), (-20, -15, 18, 19, 0.39)
+            (33.0, -17.0, 21.0, 24.0, 0.44), (27.0, 18.0, 18.0, 20.0, 0.46), (9.0, 30.0, 18.0, 22.0, 0.45),
+            (17.0, 58.0, 12.0, 14.0, 0.48), (18.0, -44.0, 28.0, 24.0, 0.42), (-20.0, -15.0, 18.0, 19.0, 0.39)
         ]
-        let sunX = 0.62, sunY = -0.06, sunZ = 0.78
-        let invR = 2.0 / Double(dim)
+        let sunX: Double = 0.62
+        let sunY: Double = -0.06
+        let sunZ: Double = 0.78
+        let invR: Double = 2.0 / Double(dim)
         for py in 0..<dim {
-            let ny = (Double(py) + 0.5) * invR - 1.0
+            let ny: Double = (Double(py) + 0.5) * invR - 1.0
             for px in 0..<dim {
-                let nx = (Double(px) + 0.5) * invR - 1.0
-                let r2 = nx * nx + ny * ny
+                let nx: Double = (Double(px) + 0.5) * invR - 1.0
+                let r2: Double = nx * nx + ny * ny
                 if r2 > 1.0 { continue }
                 let idx = (py * dim + px) * 4
-                let r = sqrt(r2)
-                let nz = sqrt(max(0.0004, 1.0 - r2))
-                let latDeg = asin(max(-1.0, min(1.0, -ny))) * 180.0 / .pi
-                let lonDeg = atan2(nx, nz) * 180.0 / .pi
-                let reg = fbm(lonDeg * 0.16 + 11.0, latDeg * 0.16 + 5.0, octaves: 4)
-                let c0 = fbm(lonDeg * 0.48 + 23.0, latDeg * 0.48 + 17.0, octaves: 4)
-                let c1 = fbm((lonDeg + 0.9) * 0.48 + 23.0, latDeg * 0.48 + 17.0, octaves: 4)
-                var alb = 0.80 + 0.18 * reg + 0.24 * (c1 - c0)
-                var mare = 0.0
+                let r: Double = sqrt(r2)
+                let nz: Double = sqrt(max(0.0004, 1.0 - r2))
+                let latDeg: Double = asin(max(-1.0, min(1.0, -ny))) * 180.0 / .pi
+                let lonDeg: Double = atan2(nx, nz) * 180.0 / .pi
+                let reg: Double = fbm(lonDeg * 0.16 + 11.0, latDeg * 0.16 + 5.0, octaves: 4)
+                let c0: Double = fbm(lonDeg * 0.48 + 23.0, latDeg * 0.48 + 17.0, octaves: 4)
+                let c1: Double = fbm((lonDeg + 0.9) * 0.48 + 23.0, latDeg * 0.48 + 17.0, octaves: 4)
+                var alb: Double = 0.80 + 0.18 * reg + 0.24 * (c1 - c0)
+                var mare: Double = 0.0
                 for m in maria {
-                    let dist = hypot((latDeg - m.0) / m.2, (lonDeg - m.1) / m.3)
+                    let dist: Double = hypot((latDeg - m.0) / m.2, (lonDeg - m.1) / m.3)
                     if dist < 1.32 {
-                        let f = max(0.0, min(1.0, (1.28 - dist) / 0.82))
-                        mare += f * f * (3.0 - 2.0 * f) * m.4 * (1.0 - mare * 0.6)
+                        let f: Double = max(0.0, min(1.0, (1.28 - dist) / 0.82))
+                        let smoothF: Double = f * f * (3.0 - 2.0 * f)
+                        mare += smoothF * m.4 * (1.0 - mare * 0.6)
                     }
                 }
                 alb = max(0.18, min(1.0, alb - min(0.56, mare) * 0.92))
-                let dot = nx * sunX + ny * sunY + nz * sunZ + (c1 - c0) * 0.26
-                let term = max(0.0, min(1.0, (dot + 0.05) / 0.12))
-                let smooth = term * term * (3.0 - 2.0 * term)
-                let mu0 = max(0.0, dot)
-                let lommel = (mu0 / max(0.001, mu0 + 0.46 * nz + 0.04)) * 1.52
-                let lit = alb * lommel * smooth
-                let es = alb * 0.08 * (1.0 - smooth)
-                let edgeAA = max(0.0, min(1.0, (1.0 - r) * Double(dim) * 0.52))
+                let bump: Double = (c1 - c0) * 0.26
+                let dot: Double = nx * sunX + ny * sunY + nz * sunZ + bump
+                let term: Double = max(0.0, min(1.0, (dot + 0.05) / 0.12))
+                let smooth: Double = term * term * (3.0 - 2.0 * term)
+                let mu0: Double = max(0.0, dot)
+                let lommel: Double = (mu0 / max(0.001, mu0 + 0.46 * nz + 0.04)) * 1.52
+                let lit: Double = alb * lommel * smooth
+                let es: Double = alb * 0.08 * (1.0 - smooth)
+                let edgeAA: Double = max(0.0, min(1.0, (1.0 - r) * Double(dim) * 0.52))
                 let aByte = UInt8((edgeAA * 255.0).rounded())
-                let af = Double(aByte) / 255.0
-                pixels[idx + 0] = UInt8((min(1.0, lit * 1.01 + es * 0.8) * af * 255.0).rounded())
-                pixels[idx + 1] = UInt8((min(1.0, lit * 0.99 + es * 0.9) * af * 255.0).rounded())
-                pixels[idx + 2] = UInt8((min(1.0, lit * 0.95 + es * 1.1) * af * 255.0).rounded())
+                let af: Double = Double(aByte) / 255.0
+                let rChan: Double = min(1.0, lit * 1.01 + es * 0.8) * af * 255.0
+                let gChan: Double = min(1.0, lit * 0.99 + es * 0.9) * af * 255.0
+                let bChan: Double = min(1.0, lit * 0.95 + es * 1.1) * af * 255.0
+                pixels[idx + 0] = UInt8(rChan.rounded())
+                pixels[idx + 1] = UInt8(gChan.rounded())
+                pixels[idx + 2] = UInt8(bChan.rounded())
                 pixels[idx + 3] = aByte
             }
         }
@@ -1940,5 +1915,5 @@ private enum InAppWidgetPreviewCelestialTextures {
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
             provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
         )
-    }()
+    }
 }

@@ -2821,7 +2821,7 @@ struct QuickJumpSheet: View {
             .frame(height: 274)
             .quranEditorialSurface(cornerRadius: 18)
 
-            // Selected Surah Verse Picker Bar + Equal-Height 42pt Native Liquid Glass Controls
+            // Selected Surah Verse Picker Bar + Native Horizontal Wheel Picker
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1.5) {
@@ -2837,27 +2837,20 @@ struct QuickJumpSheet: View {
 
                     Spacer(minLength: 4)
 
-                    quickJumpGlassRow {
-                        if maxAyah > 1 {
-                            quickJumpStepOrb(systemIcon: "minus", isEnabled: selectedAyah > 1) {
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    selectedAyah = max(1, selectedAyah - 1)
-                                }
-                            }
-                            quickJumpStepOrb(systemIcon: "plus", isEnabled: selectedAyah < maxAyah) {
-                                withAnimation(QuranLiquidSpring.morph) {
-                                    selectedAyah = min(maxAyah, selectedAyah + 1)
-                                }
-                            }
-                        }
-                        quickJumpOpenGlassButton(title: L.openSurahLabel(lang), expand: false) {
-                            QuranHaptics.selection()
-                            jumpTo(surah: selectedSurah, ayah: selectedAyah)
-                        }
+                    quickJumpOpenGlassButton(title: L.openSurahLabel(lang), expand: false) {
+                        QuranHaptics.selection()
+                        jumpTo(surah: selectedSurah, ayah: selectedAyah)
                     }
                 }
 
                 if maxAyah > 1 {
+                    QuranHorizontalWheelPicker(
+                        options: (1...maxAyah).map { QuranHorizontalWheelOption(value: $0, label: "\($0)") },
+                        selection: $selectedAyah,
+                        density: .numeric,
+                        height: 36
+                    )
+
                     if maxAyah >= 10 {
                         let marks = Array(Set([1, min(maxAyah, 10), max(1, maxAyah / 2), maxAyah])).sorted()
                         HStack(spacing: 6) {
@@ -2881,16 +2874,6 @@ struct QuickJumpSheet: View {
                             Spacer(minLength: 0)
                         }
                     }
-
-                    Slider(
-                        value: Binding(
-                            get: { Double(selectedAyah) },
-                            set: { selectedAyah = Int($0.rounded()) }
-                        ),
-                        in: 1...Double(maxAyah),
-                        step: 1
-                    )
-                    .tint(t.accent)
                 }
             }
             .padding(14)

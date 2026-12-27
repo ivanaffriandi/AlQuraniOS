@@ -43,6 +43,7 @@ enum QuranGlyph: Hashable, Sendable {
     case readerStudioCluster
     case profileMe
     case microphone
+    case homeHouse
 
     var systemName: String {
         switch self {
@@ -85,6 +86,7 @@ enum QuranGlyph: Hashable, Sendable {
         case .readerStudioCluster: return "circle.grid.2x2"
         case .profileMe: return "person"
         case .microphone: return "mic"
+        case .homeHouse: return "house"
         }
     }
 
@@ -138,6 +140,8 @@ struct QuranRoundedIcon: View {
             QuranReaderStudioClusterIcon(size: size, strokeWidth: strokeWidth)
         case .microphone:
             QuranMicrophoneOutlineIcon(size: size, strokeWidth: strokeWidth)
+        case .homeHouse:
+            QuranHomeHouseOutlineIcon(size: size, strokeWidth: strokeWidth)
         default:
             let resolvedWeight: Font.Weight = {
                 if let weight { return weight }
@@ -1352,6 +1356,54 @@ enum QuranRoundedTabIcon {
                 p.lineJoinStyle = .round
                 p.stroke()
 
+            case .homeHouse:
+                // Harmonious iOS 26/27 Monoline Rounded Home Icon in exact 1.72pt rounded tab family
+                // Continuous soft-peaked architectural roof + rounded squircle walls + serene arched doorway
+                let outer = UIBezierPath()
+                // Start at left eave, rise to softly rounded roof apex, descend to right eave
+                outer.move(to: CGPoint(x: 3.35, y: 10.75))
+                outer.addLine(to: CGPoint(x: 10.65, y: 4.45))
+                outer.addQuadCurve(
+                    to: CGPoint(x: 13.35, y: 4.45),
+                    controlPoint: CGPoint(x: 12.0, y: 3.30)
+                )
+                outer.addLine(to: CGPoint(x: 20.65, y: 10.75))
+                outer.lineWidth = 1.74
+                outer.lineCapStyle = .round
+                outer.lineJoinStyle = .round
+                outer.stroke()
+
+                // Lower rounded-corner home body tucked cleanly under the eaves with open arched doorway
+                let walls = UIBezierPath()
+                walls.move(to: CGPoint(x: 5.35, y: 9.65))
+                walls.addLine(to: CGPoint(x: 5.35, y: 16.65))
+                walls.addQuadCurve(
+                    to: CGPoint(x: 8.15, y: 19.45),
+                    controlPoint: CGPoint(x: 5.35, y: 19.45)
+                )
+                // Bottom-left floor to left base of arched doorway
+                walls.addLine(to: CGPoint(x: 9.85, y: 19.45))
+                walls.addLine(to: CGPoint(x: 9.85, y: 15.35))
+                walls.addArc(
+                    withCenter: CGPoint(x: 12.0, y: 15.35),
+                    radius: 2.15,
+                    startAngle: .pi,
+                    endAngle: 0,
+                    clockwise: true
+                )
+                walls.addLine(to: CGPoint(x: 14.15, y: 19.45))
+                // Right base of doorway to bottom-right rounded wall corner
+                walls.addLine(to: CGPoint(x: 15.85, y: 19.45))
+                walls.addQuadCurve(
+                    to: CGPoint(x: 18.65, y: 16.65),
+                    controlPoint: CGPoint(x: 18.65, y: 19.45)
+                )
+                walls.addLine(to: CGPoint(x: 18.65, y: 9.65))
+                walls.lineWidth = 1.72
+                walls.lineCapStyle = .round
+                walls.lineJoinStyle = .round
+                walls.stroke()
+
             case .calendarAgenda:
                 // Ultra-clean minimalist open squircle calendar matching 1.72pt rounded tab family + live local day-of-month centered inside
                 let frameRect = UIBezierPath(roundedRect: CGRect(x: 4.3, y: 5.1, width: 15.4, height: 14.8), cornerRadius: 4.2)
@@ -1794,6 +1846,56 @@ struct QuranMicrophoneOutlineIcon: View {
             cradle.move(to: CGPoint(x: 9.1 * s, y: 20.3 * s))
             cradle.addLine(to: CGPoint(x: 14.9 * s, y: 20.3 * s))
             ctx.stroke(cradle, with: .foreground, style: style)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Harmonious 1.72pt rounded monoline Home icon with soft architectural roof peak, squircle walls, and arched doorway.
+struct QuranHomeHouseOutlineIcon: View {
+    var size: CGFloat = 16
+    var strokeWidth: CGFloat = 1.72
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let s = min(sz.width, sz.height) / 24.0
+            let lw = strokeWidth * s
+            let style = StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
+
+            var roof = Path()
+            roof.move(to: CGPoint(x: 3.35 * s, y: 10.75 * s))
+            roof.addLine(to: CGPoint(x: 10.65 * s, y: 4.45 * s))
+            roof.addQuadCurve(
+                to: CGPoint(x: 13.35 * s, y: 4.45 * s),
+                control: CGPoint(x: 12.0 * s, y: 3.30 * s)
+            )
+            roof.addLine(to: CGPoint(x: 20.65 * s, y: 10.75 * s))
+            ctx.stroke(roof, with: .foreground, style: style)
+
+            var walls = Path()
+            walls.move(to: CGPoint(x: 5.35 * s, y: 9.65 * s))
+            walls.addLine(to: CGPoint(x: 5.35 * s, y: 16.65 * s))
+            walls.addQuadCurve(
+                to: CGPoint(x: 8.15 * s, y: 19.45 * s),
+                control: CGPoint(x: 5.35 * s, y: 19.45 * s)
+            )
+            walls.addLine(to: CGPoint(x: 9.85 * s, y: 19.45 * s))
+            walls.addLine(to: CGPoint(x: 9.85 * s, y: 15.35 * s))
+            walls.addArc(
+                center: CGPoint(x: 12.0 * s, y: 15.35 * s),
+                radius: 2.15 * s,
+                startAngle: .degrees(180),
+                endAngle: .degrees(0),
+                clockwise: false
+            )
+            walls.addLine(to: CGPoint(x: 14.15 * s, y: 19.45 * s))
+            walls.addLine(to: CGPoint(x: 15.85 * s, y: 19.45 * s))
+            walls.addQuadCurve(
+                to: CGPoint(x: 18.65 * s, y: 16.65 * s),
+                control: CGPoint(x: 18.65 * s, y: 19.45 * s)
+            )
+            walls.addLine(to: CGPoint(x: 18.65 * s, y: 9.65 * s))
+            ctx.stroke(walls, with: .foreground, style: style)
         }
         .frame(width: size, height: size)
     }

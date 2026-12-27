@@ -1301,15 +1301,12 @@ private struct JournalVoiceNoteBlockView: View {
     let tokens: QuranThemeTokens
     let language: AppLanguage
     @ObservedObject var engine: JournalVoiceNoteEngine
+    let canMoveUp: Bool
+    let canMoveDown: Bool
     let onPlayToggle: () -> Void
     let onScrub: (Double) -> Void
     let onMoveStep: (Int) -> Void
     let onDelete: () -> Void
-
-    @State private var isDraggingReorder: Bool = false
-    @State private var dragVisualOffsetY: CGFloat = 0
-    @State private var consumedStepCount: Int = 0
-    @GestureState private var isHoldDragGestureLive: Bool = false
 
     nonisolated private static func drawSymmetricPlaybackBars(
         ctx: inout GraphicsContext,
@@ -1357,52 +1354,9 @@ private struct JournalVoiceNoteBlockView: View {
             : durationSeconds
         let samples = waveformSamples.isEmpty ? Array(repeating: Float(0.28), count: 36) : waveformSamples
 
-        let holdAndDragReorder = LongPressGesture(minimumDuration: 0.22, maximumDistance: 18)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-            .updating($isHoldDragGestureLive) { value, state, _ in
-                if case .second(true, _) = value {
-                    state = true
-                }
-            }
-            .onChanged { value in
-                guard case .second(true, let dragOpt) = value else { return }
-                if !isDraggingReorder {
-                    QuranHaptics.medium()
-                    withAnimation(QuranLiquidSpring.islandMorph) {
-                        isDraggingReorder = true
-                    }
-                    consumedStepCount = 0
-                }
-                guard let drag = dragOpt else { return }
-                let stepThreshold: CGFloat = 34.0
-                let rawY = drag.translation.height
-                let residual = rawY - CGFloat(consumedStepCount) * stepThreshold
-                if residual <= -stepThreshold {
-                    consumedStepCount -= 1
-                    onMoveStep(-1)
-                    dragVisualOffsetY = (rawY - CGFloat(consumedStepCount) * stepThreshold) * 0.36
-                } else if residual >= stepThreshold {
-                    consumedStepCount += 1
-                    onMoveStep(1)
-                    dragVisualOffsetY = (rawY - CGFloat(consumedStepCount) * stepThreshold) * 0.36
-                } else {
-                    dragVisualOffsetY = residual * 0.36
-                }
-            }
-            .onEnded { _ in
-                if isDraggingReorder {
-                    withAnimation(QuranLiquidSpring.islandMorph) {
-                        isDraggingReorder = false
-                        dragVisualOffsetY = 0
-                        consumedStepCount = 0
-                    }
-                }
-            }
-
         HStack(spacing: 10) {
             // Left 34×34 Concentric Play/Pause Circle (6pt inset from 46pt capsule)
             Button(action: {
-                guard !isDraggingReorder else { return }
                 QuranHaptics.selection()
                 onPlayToggle()
             }) {
@@ -1437,15 +1391,13 @@ private struct JournalVoiceNoteBlockView: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture(coordinateSpace: .local) { loc in
-                    guard !isDraggingReorder else { return }
                     let frac = min(1.0, max(0.0, Double(loc.x / w)))
                     onScrub(frac)
                 }
                 .gesture(
                     DragGesture(minimumDistance: 10)
                         .onChanged { val in
-                            guard !isDraggingReorder,
-                                  abs(val.translation.width) > abs(val.translation.height) else { return }
+                            guard abs(val.translation.width) > abs(val.translation.height) else { return }
                             let frac = min(1.0, max(0.0, Double(val.location.x / w)))
                             onScrub(frac)
                         }
@@ -1457,28 +1409,11 @@ private struct JournalVoiceNoteBlockView: View {
             Text(JournalVoiceNoteStorage.formatDuration(shownTime))
                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
                 .foregroundStyle(isPlaying ? accent : tokens.secondaryInk)
-                .padding(.horizontal, 7.5)
-                .frame(height: 22)
+                .padding(.horizontal, 9)
+                .frame(height: 24)
                 .background(tokens.insetSurface.opacity(isDark ? 0.82 : 0.72), in: Capsule(style: .continuous))
                 .fixedSize(horizontal: true, vertical: false)
-
-            // Right 34×34 Concentric Remove Circle (Mirrors Left 34×34 Circle for 100% Left-Right Symmetry — Zero Sort Button!)
-            Button {
-                guard !isDraggingReorder else { return }
-                onDelete()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(tokens.insetSurface.opacity(0.90))
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10.5, weight: .bold))
-                        .foregroundStyle(tokens.secondaryInk.opacity(0.88))
-                }
-                .frame(width: 34, height: 34)
-                .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L.deleteLabel(language))
+                .padding(.trailing, 4)
         }
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity)
@@ -1486,37 +1421,60 @@ private struct JournalVoiceNoteBlockView: View {
         .background(
             ZStack {
                 Capsule(style: .continuous).fill(tokens.elevatedSurface.opacity(isDark ? 0.94 : 0.97))
-                Capsule(style: .continuous).fill(accent.opacity(isDraggingReorder ? (isDark ? 0.20 : 0.12) : (isDark ? 0.12 : 0.065)))
+                Capsule(style: .continuous).fill(accent.opacity(isDark ? 0.12 : 0.065))
             }
         )
         .clipShape(Capsule(style: .continuous))
         .overlay(
             Capsule(style: .continuous)
                 .strokeBorder(
-                    isDraggingReorder
-                        ? accent.opacity(0.88)
-                        : (isPlaying ? accent.opacity(0.55) : tokens.hairline),
-                    lineWidth: (isDraggingReorder || isPlaying) ? 1.25 : 0.8
+                    isPlaying ? accent.opacity(0.55) : tokens.hairline,
+                    lineWidth: isPlaying ? 1.25 : 0.8
                 )
         )
-        .shadow(
-            color: Color.black.opacity(isDraggingReorder ? (isDark ? 0.42 : 0.16) : 0.0),
-            radius: isDraggingReorder ? 14 : 0,
-            x: 0,
-            y: isDraggingReorder ? 5 : 0
-        )
-        .scaleEffect(isDraggingReorder ? 1.024 : 1.0)
-        .offset(y: dragVisualOffsetY)
-        .zIndex(isDraggingReorder ? 20 : 0)
         .contentShape(Capsule(style: .continuous))
-        .simultaneousGesture(holdAndDragReorder)
-        .onChange(of: isHoldDragGestureLive) { _, live in
-            if !live && isDraggingReorder {
-                withAnimation(QuranLiquidSpring.islandMorph) {
-                    isDraggingReorder = false
-                    dragVisualOffsetY = 0
-                    consumedStepCount = 0
+        .contentShape(.contextMenuPreview, Capsule(style: .continuous))
+        .contextMenu {
+            Button {
+                QuranHaptics.selection()
+                onPlayToggle()
+            } label: {
+                Label(
+                    isPlaying
+                        ? L.m(language, en: "Pause", id: "Jeda", nl: "Pauzeer", fr: "Pause", de: "Pause", zh: "暂停", ja: "一時停止")
+                        : L.m(language, en: "Play", id: "Putar", nl: "Speel af", fr: "Lire", de: "Abspielen", zh: "播放", ja: "再生"),
+                    systemImage: isPlaying ? "pause" : "play"
+                )
+            }
+
+            if canMoveUp {
+                Button {
+                    onMoveStep(-1)
+                } label: {
+                    Label(
+                        L.m(language, en: "Move Up", id: "Pindah ke Atas", nl: "Omhoog", fr: "Monter", de: "Nach oben", zh: "上移", ja: "上へ移動"),
+                        systemImage: "arrow.up"
+                    )
                 }
+            }
+
+            if canMoveDown {
+                Button {
+                    onMoveStep(1)
+                } label: {
+                    Label(
+                        L.m(language, en: "Move Down", id: "Pindah ke Bawah", nl: "Omlaag", fr: "Descendre", de: "Nach unten", zh: "下移", ja: "下へ移動"),
+                        systemImage: "arrow.down"
+                    )
+                }
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                onDelete()
+            } label: {
+                Label(L.deleteLabel(language), systemImage: "trash")
             }
         }
         .frame(maxWidth: .infinity)
@@ -4780,15 +4738,6 @@ private struct JournalChecklistBlockView: View {
                         }
                         .buttonStyle(.plain)
                     }
-
-                    Button(action: onDeleteChecklist) {
-                        Image(systemName: "trash")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                            .frame(width: 24, height: 24)
-                            .background(t.insetSurface, in: Circle())
-                    }
-                    .buttonStyle(.plain)
                 }
 
                 Divider().overlay(t.hairline.opacity(0.75))
@@ -4871,22 +4820,6 @@ private struct JournalChecklistBlockView: View {
                         )
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-
-                        if isFocused || items.count > 1 {
-                            Button {
-                                onDeleteItem(item.id)
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .foregroundStyle(t.secondaryInk.opacity(isFocused ? 0.85 : 0.45))
-                                    .frame(width: 22, height: 22)
-                                    .background(isFocused ? t.insetSurface : Color.clear, in: Circle())
-                                    .frame(width: 24, height: 25)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .transition(.opacity)
-                        }
                     }
                     .padding(.vertical, 3.5)
                     .padding(.horizontal, 6)
@@ -4900,100 +4833,6 @@ private struct JournalChecklistBlockView: View {
                 }
             }
             .animation(QuranLiquidSpring.morph, value: visibleItems.map(\.id))
-
-            HStack(spacing: 6) {
-                Button(action: onAddItem) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 10.5, weight: .bold))
-                        Text(L.addTodoItem(language))
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(accent)
-                    .padding(.horizontal, 10.5)
-                    .frame(height: 27)
-                    .background(accent.opacity(0.11), in: Capsule())
-                    .contentShape(Capsule())
-                }
-                .quranLiquidPress(intensity: 1.15)
-
-                if !showTitleRow {
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.morph) {
-                            isEditingTitleRow = true
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                            focusedChecklistTitleID.wrappedValue = blockID
-                        }
-                    } label: {
-                        Text(
-                            L.m(
-                                language,
-                                en: "+ Title",
-                                id: "+ Judul",
-                                nl: "+ Titel",
-                                fr: "+ Titre",
-                                de: "+ Titel",
-                                zh: "+ 标题",
-                                ja: "+ タイトル"
-                            )
-                        )
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(t.secondaryInk)
-                        .padding(.horizontal, 9)
-                        .frame(height: 27)
-                        .background(t.insetSurface, in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Spacer(minLength: 4)
-
-                if doneCount > 0 && !allDone {
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.islandMorph) {
-                            hideCompleted.toggle()
-                        }
-                    } label: {
-                        Text(
-                            hideCompleted
-                                ? L.m(language, en: "Show \(doneCount)", id: "Tampil \(doneCount)", nl: "Toon \(doneCount)", fr: "Voir \(doneCount)", de: "Zeige \(doneCount)", zh: "显示 \(doneCount)", ja: "\(doneCount)件表示")
-                                : L.m(language, en: "Hide done", id: "Sembunyi", nl: "Verberg", fr: "Masquer", de: "Ausblenden", zh: "隐藏完成", ja: "完了を隠す")
-                        )
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(hideCompleted ? accent : t.secondaryInk)
-                        .padding(.horizontal, 8)
-                        .frame(height: 24)
-                        .background(
-                            hideCompleted ? accent.opacity(0.13) : t.insetSurface,
-                            in: Capsule()
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if items.count > 1 || doneCount > 0 {
-                    Text("\(doneCount)/\(items.count)")
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
-                        .foregroundStyle(allDone ? accent : t.secondaryInk)
-                        .contentTransition(.numericText())
-                }
-
-                if !showTitleRow {
-                    Button(action: onDeleteChecklist) {
-                        Image(systemName: "trash")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                            .frame(width: 24, height: 24)
-                            .background(t.insetSurface, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.top, 2)
         }
         .onChange(of: isTitleFocused) { _, focused in
             if !focused && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -5015,6 +4854,91 @@ private struct JournalChecklistBlockView: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(allDone ? accent.opacity(0.28) : Color.clear, lineWidth: 0.9)
         )
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contextMenu {
+            Button(action: onAddItem) {
+                Label(L.addTodoItem(language), systemImage: "plus")
+            }
+
+            if trimmedTitle.isEmpty {
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        isEditingTitleRow = true
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        focusedChecklistTitleID.wrappedValue = blockID
+                    }
+                } label: {
+                    Label(
+                        L.m(language, en: "Add Title", id: "Tambah Judul", nl: "Titel toevoegen", fr: "Ajouter un titre", de: "Titel hinzufügen", zh: "添加标题", ja: "タイトルを追加"),
+                        systemImage: "textformat"
+                    )
+                }
+            } else {
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        isEditingTitleRow = true
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                        focusedChecklistTitleID.wrappedValue = blockID
+                    }
+                } label: {
+                    Label(
+                        L.m(language, en: "Edit Title", id: "Ubah Judul", nl: "Titel bewerken", fr: "Modifier le titre", de: "Titel bearbeiten", zh: "编辑标题", ja: "タイトルを編集"),
+                        systemImage: "pencil"
+                    )
+                }
+
+                Button {
+                    QuranHaptics.light()
+                    focusedChecklistTitleID.wrappedValue = nil
+                    withAnimation(QuranLiquidSpring.morph) {
+                        onUpdateTitle("")
+                        isEditingTitleRow = false
+                    }
+                } label: {
+                    Label(
+                        L.m(language, en: "Remove Title", id: "Hapus Judul", nl: "Titel verwijderen", fr: "Supprimer le titre", de: "Titel entfernen", zh: "移除标题", ja: "タイトルを削除"),
+                        systemImage: "minus.circle"
+                    )
+                }
+            }
+
+            if doneCount > 0 && !allDone {
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.islandMorph) {
+                        hideCompleted.toggle()
+                    }
+                } label: {
+                    Label(
+                        hideCompleted
+                            ? L.m(language, en: "Show Completed", id: "Tampilkan Selesai", nl: "Toon voltooid", fr: "Afficher terminés", de: "Erledigte zeigen", zh: "显示已完成", ja: "完了を表示")
+                            : L.m(language, en: "Hide Completed", id: "Sembunyikan Selesai", nl: "Verberg voltooid", fr: "Masquer terminés", de: "Erledigte ausblenden", zh: "隐藏已完成", ja: "完了を隠す"),
+                        systemImage: hideCompleted ? "eye" : "eye.slash"
+                    )
+                }
+            }
+
+            if items.count > 1, let activeItemID = focusedTodoID, items.contains(where: { $0.id == activeItemID }) {
+                Button(role: .destructive) {
+                    onDeleteItem(activeItemID)
+                } label: {
+                    Label(
+                        L.m(language, en: "Delete Selected Item", id: "Hapus Baris Ini", nl: "Verwijder dit punt", fr: "Supprimer cette ligne", de: "Zeile löschen", zh: "删除此项", ja: "この項目を削除"),
+                        systemImage: "minus.circle"
+                    )
+                }
+            }
+
+            Divider()
+
+            Button(role: .destructive, action: onDeleteChecklist) {
+                Label(L.deleteLabel(language), systemImage: "trash")
+            }
+        }
     }
 }
 
@@ -5081,30 +5005,6 @@ private struct JournalPhotoBlockView: View {
                     .frame(height: 92)
                     .background(t.insetSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-
-                // Clean Translucent Top-Right Controls (Expand + Remove)
-                HStack(spacing: 6) {
-                    if image != nil {
-                        Button(action: onExpand) {
-                            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 27, height: 27)
-                                .background(Color.black.opacity(0.46), in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Button(action: onDelete) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 27, height: 27)
-                            .background(Color.black.opacity(0.46), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(10)
             }
 
             // Minimalist Editorial Photo Caption Field
@@ -5125,6 +5025,21 @@ private struct JournalPhotoBlockView: View {
         }
         .padding(9)
         .quranEditorialSurface(cornerRadius: 20)
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contextMenu {
+            if image != nil {
+                Button(action: onExpand) {
+                    Label(
+                        L.m(language, en: "View Photo", id: "Lihat Foto", nl: "Bekijk foto", fr: "Voir la photo", de: "Foto ansehen", zh: "查看照片", ja: "写真を表示"),
+                        systemImage: "arrow.up.left.and.arrow.down.right"
+                    )
+                }
+                Divider()
+            }
+            Button(role: .destructive, action: onDelete) {
+                Label(L.deleteLabel(language), systemImage: "trash")
+            }
+        }
     }
 }
 
@@ -5448,34 +5363,16 @@ private struct NativeJournalEditorView: View {
                     }
                     .frame(height: 0)
 
-                    // Optional Subtle Checklist / Word-Count Summary (Zero Top Date Pill & Zero Template Chips!)
-                    let todos = draft.allTodoItems
-                    if !todos.isEmpty || totalWordCount > 0 {
+                    // Optional Subtle Word-Count Summary (Zero Checklist Counter Pill & Zero Template Chips!)
+                    if totalWordCount > 0 {
                         HStack(spacing: 8) {
-                            if !todos.isEmpty {
-                                let done = todos.filter(\.isCompleted).count
-                                HStack(spacing: 3.5) {
-                                    Image(systemName: done == todos.count ? "checkmark.circle.fill" : "checklist")
-                                        .font(.system(size: 10, weight: .semibold))
-                                    Text("\(done)/\(todos.count)")
-                                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                }
-                                .foregroundStyle(done == todos.count ? accent : t.secondaryInk)
-                                .padding(.horizontal, 8.5)
-                                .frame(height: 23)
-                                .background(t.insetSurface.opacity(0.78), in: Capsule())
-                            }
-
                             Spacer()
-
-                            if totalWordCount > 0 {
-                                let wordsWord = L.m(lang, en: "words", id: "kata", nl: "woorden", fr: "mots", de: "Wörter", zh: "词", ja: "語")
-                                let readMins = max(1, Int(ceil(Double(totalWordCount) / 180.0)))
-                                let minUnit = L.m(lang, en: "m", id: "mnt", nl: "m", fr: "min", de: "Min.", zh: "分钟", ja: "分")
-                                Text("\(totalWordCount) \(wordsWord) · \(readMins) \(minUnit)")
-                                    .font(.system(size: 11.5).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk.opacity(0.68))
-                            }
+                            let wordsWord = L.m(lang, en: "words", id: "kata", nl: "woorden", fr: "mots", de: "Wörter", zh: "词", ja: "語")
+                            let readMins = max(1, Int(ceil(Double(totalWordCount) / 180.0)))
+                            let minUnit = L.m(lang, en: "m", id: "mnt", nl: "m", fr: "min", de: "Min.", zh: "分钟", ja: "分")
+                            Text("\(totalWordCount) \(wordsWord) · \(readMins) \(minUnit)")
+                                .font(.system(size: 11.5).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk.opacity(0.68))
                         }
                         .padding(.horizontal, 22)
                         .padding(.bottom, 8)
@@ -6071,6 +5968,8 @@ private struct NativeJournalEditorView: View {
                 tokens: t,
                 language: lang,
                 engine: voiceEngine,
+                canMoveUp: canMoveVoiceNote(id: id, direction: -1),
+                canMoveDown: canMoveVoiceNote(id: id, direction: 1),
                 onPlayToggle: {
                     voiceEngine.togglePlayback(blockID: id, fileName: fileName, pausing: audio)
                 },
@@ -7670,20 +7569,6 @@ private struct NativeJournalEditorView: View {
                         .background(t.insetSurface.opacity(0.85), in: Circle())
                 }
                 .buttonStyle(.plain)
-
-                Button {
-                    QuranHaptics.light()
-                    withAnimation(QuranLiquidSpring.morph) {
-                        removeBlock(id: blockID)
-                    }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .foregroundStyle(t.secondaryInk)
-                        .frame(width: 22, height: 22)
-                        .background(t.insetSurface.opacity(0.85), in: Circle())
-                }
-                .buttonStyle(.plain)
             }
 
             QuranArabicText(
@@ -7721,6 +7606,41 @@ private struct NativeJournalEditorView: View {
             ),
             in: RoundedRectangle(cornerRadius: 16, style: .continuous)
         )
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contextMenu {
+            Button {
+                QuranHaptics.light()
+                dismissAllKeyboards()
+                autoPersistSilentlyIfNeeded()
+                store.openSurah(quote.surahNumber, ayah: quote.ayahNumber, page: quote.page)
+            } label: {
+                Label(
+                    L.m(lang, en: "Open Verse", id: "Buka Ayat", nl: "Open vers", fr: "Ouvrir le verset", de: "Vers öffnen", zh: "打开经文", ja: "節を開く"),
+                    systemImage: "book"
+                )
+            }
+
+            Button {
+                QuranHaptics.light()
+                UIPasteboard.general.string = "\(quote.arabic)\n\n“\(quote.translation(for: lang))” — QS. \(quote.surahName) \(quote.referenceBadge)"
+            } label: {
+                Label(
+                    L.m(lang, en: "Copy Quote", id: "Salin Kutipan", nl: "Kopieer citaat", fr: "Copier", de: "Zitat kopieren", zh: "复制引文", ja: "引用をコピー"),
+                    systemImage: "doc.on.doc"
+                )
+            }
+
+            Divider()
+
+            Button(role: .destructive) {
+                QuranHaptics.light()
+                withAnimation(QuranLiquidSpring.morph) {
+                    removeBlock(id: blockID)
+                }
+            } label: {
+                Label(L.deleteLabel(lang), systemImage: "trash")
+            }
+        }
     }
 
     private func explicitSaveButtonTapped() {
@@ -8140,69 +8060,66 @@ private struct VerseQuotePickerSheet: View {
                     let clampedEnd = min(maxAyah, max(startAyah, endAyah))
                     let previewQuote = QuotedVerse(surah: s, startAyah: startAyah, endAyah: clampedEnd)
 
+                    let startOptions = (1...max(1, maxAyah)).map { QuranHorizontalWheelOption(value: $0, label: "\($0)") }
+                    let endOptions = (startAyah...max(startAyah, maxAyah)).map { QuranHorizontalWheelOption(value: $0, label: "\($0)") }
+
                     VStack(alignment: .leading, spacing: 10) {
-                        VStack(spacing: 8) {
-                            HStack(spacing: 8) {
-                                compactInlineVerseStepper(
-                                    prefix: L.m(lang, en: "From", id: "Dari", nl: "Van", fr: "De", de: "Von", zh: "起", ja: "開始"),
-                                    value: startAyah,
-                                    canDec: startAyah > 1,
-                                    canInc: startAyah < maxAyah,
-                                    tokens: t,
-                                    onDec: {
-                                        QuranHaptics.selection()
-                                        startAyah = max(1, startAyah - 1)
-                                        if endAyah < startAyah { endAyah = startAyah }
-                                    },
-                                    onInc: {
-                                        QuranHaptics.selection()
-                                        startAyah = min(maxAyah, startAyah + 1)
-                                        if endAyah < startAyah { endAyah = startAyah }
-                                    }
-                                )
-
-                                Image(systemName: "arrow.right")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(t.secondaryInk.opacity(0.6))
-
-                                compactInlineVerseStepper(
-                                    prefix: L.m(lang, en: "To", id: "Ke", nl: "Tot", fr: "À", de: "Bis", zh: "至", ja: "終了"),
-                                    value: clampedEnd,
-                                    canDec: clampedEnd > startAyah,
-                                    canInc: clampedEnd < maxAyah,
-                                    tokens: t,
-                                    onDec: {
-                                        QuranHaptics.selection()
-                                        endAyah = max(startAyah, clampedEnd - 1)
-                                    },
-                                    onInc: {
-                                        QuranHaptics.selection()
-                                        endAyah = min(maxAyah, clampedEnd + 1)
-                                    }
-                                )
-                            }
-
-                            if maxAyah > 10 {
-                                Slider(
-                                    value: Binding(
-                                        get: { Double(startAyah) },
-                                        set: { newVal in
-                                            let target = min(maxAyah, max(1, Int(newVal.rounded())))
-                                            if target != startAyah {
-                                                let preservedSpan = max(0, clampedEnd - startAyah)
-                                                startAyah = target
-                                                endAyah = min(maxAyah, target + preservedSpan)
+                        VStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(L.m(lang, en: "From Verse", id: "Dari Ayat", nl: "Vanaf vers", fr: "Du verset", de: "Von Vers", zh: "起始节", ja: "開始節"))
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(t.secondaryInk)
+                                    Spacer()
+                                    Text("\(startAyah)")
+                                        .font(.system(size: 12.5, weight: .bold).monospacedDigit())
+                                        .foregroundStyle(t.accent)
+                                        .contentTransition(.numericText())
+                                }
+                                QuranHorizontalWheelPicker(
+                                    options: startOptions,
+                                    selection: Binding(
+                                        get: { startAyah },
+                                        set: { nextStart in
+                                            startAyah = nextStart
+                                            if endAyah < nextStart {
+                                                endAyah = nextStart
                                             }
                                         }
                                     ),
-                                    in: 1...Double(maxAyah),
-                                    step: 1
+                                    density: .numeric,
+                                    height: 34
                                 )
-                                .tint(t.accent)
+                            }
+
+                            if maxAyah > 1 {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Text(L.m(lang, en: "To Verse", id: "Sampai Ayat", nl: "Tot vers", fr: "Au verset", de: "Bis Vers", zh: "结束节", ja: "終了節"))
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(t.secondaryInk)
+                                        Spacer()
+                                        Text("\(clampedEnd)")
+                                            .font(.system(size: 12.5, weight: .bold).monospacedDigit())
+                                            .foregroundStyle(t.accent)
+                                            .contentTransition(.numericText())
+                                    }
+                                    QuranHorizontalWheelPicker(
+                                        options: endOptions,
+                                        selection: Binding(
+                                            get: { clampedEnd },
+                                            set: { nextEnd in
+                                                endAyah = max(startAyah, nextEnd)
+                                            }
+                                        ),
+                                        density: .numeric,
+                                        height: 34
+                                    )
+                                }
                             }
                         }
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 9)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
                         .quranEditorialSurface(cornerRadius: 16)
 
                         // Sleek Compact Live Verse Preview Card
@@ -8265,60 +8182,6 @@ private struct VerseQuotePickerSheet: View {
                 endAyah = lr.ayahNumber
             }
         }
-    }
-
-    private func compactInlineVerseStepper(
-        prefix: String,
-        value: Int,
-        canDec: Bool,
-        canInc: Bool,
-        tokens t: QuranThemeTokens,
-        onDec: @escaping () -> Void,
-        onInc: @escaping () -> Void
-    ) -> some View {
-        HStack(spacing: 5) {
-            Text(prefix)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(t.secondaryInk)
-                .lineLimit(1)
-
-            Spacer(minLength: 2)
-
-            Button(action: onDec) {
-                Image(systemName: "minus")
-                    .font(.system(size: 10.5, weight: .bold))
-                    .foregroundStyle(canDec ? t.primaryInk : t.secondaryInk.opacity(0.30))
-                    .frame(width: 25, height: 25)
-                    .background(t.insetSurface, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!canDec)
-
-            Text("\(value)")
-                .font(.system(size: 14, weight: .bold).monospacedDigit())
-                .foregroundStyle(t.primaryInk)
-                .frame(minWidth: 24)
-                .contentTransition(.numericText())
-
-            Button(action: onInc) {
-                Image(systemName: "plus")
-                    .font(.system(size: 10.5, weight: .bold))
-                    .foregroundStyle(canInc ? t.primaryInk : t.secondaryInk.opacity(0.30))
-                    .frame(width: 25, height: 25)
-                    .background(t.insetSurface, in: Circle())
-            }
-            .buttonStyle(.plain)
-            .disabled(!canInc)
-        }
-        .padding(.leading, 9)
-        .padding(.trailing, 6)
-        .frame(height: 36)
-        .frame(maxWidth: .infinity)
-        .background(t.elevatedSurface, in: Capsule(style: .continuous))
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(t.hairline, lineWidth: 0.75)
-        )
     }
 }
 

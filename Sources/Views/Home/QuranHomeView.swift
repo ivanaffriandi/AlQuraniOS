@@ -42,6 +42,8 @@ struct QuranHomeView: View {
     @State private var isPrayerSlimPill: Bool = false
     @State private var isHeroCardOffscreen: Bool = false
     @State private var heroSlotRect: CGRect = .zero
+    @State private var widgetSlotRects: [UUID: CGRect] = [:]
+    @State private var pendingScrollToTopTick: Int = 0
     @State private var searchOrbRect: CGRect = .zero
     @State private var dailyTafsirTarget: TafsirSheetTarget? = nil
     @State private var isEditingWidgets: Bool = false
@@ -123,11 +125,43 @@ struct QuranHomeView: View {
 
     private var heroMorphProgress: CGFloat {
         guard !isSearchExpanded,
+              !isEditingWidgets,
               heroSlotRect.width > 60,
               heroSlotRect.height > 60 else { return 0.0 }
         let startY: CGFloat = 66.0
         let span: CGFloat = max(116.0, heroSlotRect.height * 0.94)
         return min(1.0, max(0.0, (startY - heroSlotRect.minY) / span))
+    }
+
+    private func widgetMorphProgress(for slotID: UUID) -> CGFloat {
+        guard !isSearchExpanded,
+              !isEditingWidgets,
+              let rect = widgetSlotRects[slotID],
+              rect.width > 50,
+              rect.height > 50 else { return 0.0 }
+        let startY: CGFloat = 72.0
+        let span: CGFloat = max(108.0, rect.height * 0.90)
+        return min(1.0, max(0.0, (startY - rect.minY) / span))
+    }
+
+    private var absorbedWidgetCount: Int {
+        guard !isSearchExpanded, !isEditingWidgets else { return 0 }
+        return store.homeWidgetSlots.reduce(0) { count, slot in
+            count + (widgetMorphProgress(for: slot.id) >= 0.95 ? 1 : 0)
+        }
+    }
+
+    private var orbLandingPulseScale: CGFloat {
+        guard !isSearchExpanded, !isEditingWidgets else { return 1.0 }
+        var peak: CGFloat = 0.0
+        for slot in store.homeWidgetSlots {
+            let p = widgetMorphProgress(for: slot.id)
+            if p > 0.72 && p < 0.996 {
+                let bell = sin(((p - 0.72) / 0.276) * .pi)
+                peak = max(peak, bell)
+            }
+        }
+        return 1.0 + peak * 0.075
     }
 
     private func openLastReadFromHeroAction() {
@@ -233,6 +267,13 @@ struct QuranHomeView: View {
                                 homeScrollProxy.scrollTo("read-root-top", anchor: .top)
                             }
                         }
+                        .onChange(of: pendingScrollToTopTick) { _, _ in
+                            withAnimation(QuranLiquidSpring.viscous) {
+                                isPrayerSlimPill = false
+                                isHeroCardOffscreen = false
+                                homeScrollProxy.scrollTo("read-root-top", anchor: .top)
+                            }
+                        }
                         .onScrollGeometryChange(for: Int.self) { geo in
                             let y = max(0, geo.contentOffset.y + geo.contentInsets.top)
                             let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
@@ -287,10 +328,20 @@ struct QuranHomeView: View {
                     .quranAdaptiveCanvasColumn()
                     .zIndex(20)
 
-                // Continuous 120Hz Reversible Liquid Glass Morphing Vessel (Last Surah Card <-> Circular Orb Left of Search!)
-                if morphP > 0.002 && morphP < 0.996 && !isSearchExpanded {
-                    floatingHeroMorphVessel(progress: morphP)
-                        .zIndex(21)
+                // Continuous 120Hz Reversible Liquid Glass Morphing Vessels (Last Surah + All Home Widgets <-> Single Circular Orb Left of Search!)
+                if !isSearchExpanded && !isEditingWidgets {
+                    if morphP > 0.002 && morphP < 0.996 {
+                        floatingHeroMorphVessel(progress: morphP)
+                            .zIndex(21)
+                    }
+
+                    ForEach(store.homeWidgetSlots) { slot in
+                        let wp = widgetMorphProgress(for: slot.id)
+                        if wp > 0.002 && wp < 0.996 {
+                            floatingWidgetMorphVessel(slot: slot, progress: wp)
+                                .zIndex(21)
+                        }
+                    }
                 }
             }
             .coordinateSpace(name: "readRootSpace")
@@ -483,23 +534,61 @@ struct QuranHomeView: View {
 
                     Spacer(minLength: 2)
 
-                    // Trailing Cluster: [ Morphing Last-Surah Orb Slot (Left of Search) ] + [ Smart Search Orb ]
+                    // Trailing Cluster: [ Unified Home Cards & Widgets Morph Orb (Left of Search) ] + [ Smart Search Orb ]
                     let morphP = heroMorphProgress
                     let slotOpen = Self.smoothStep(0.08, 0.84, morphP)
+                    let absorbedWidgets = absorbedWidgetCount
+                    let orbGlyph: QuranGlyph = absorbedWidgets > 0 ? .homeHouse : .mushafBook
 
                     HStack(alignment: .center, spacing: 0) {
                         if morphP >= 0.996 {
                             Button {
                                 QuranHaptics.selection()
-                                openLastReadFromHeroAction()
+                                if absorbedWidgets > 0 {
+                                    pendingScrollToTopTick &+= 1
+                                } else {
+                                    openLastReadFromHeroAction()
+                                }
                             } label: {
-                                QuranRoundedIcon(glyph: .mushafBook, size: iconSz, strokeWidth: 1.8)
+                                QuranRoundedIcon(glyph: orbGlyph, size: iconSz, strokeWidth: 1.8)
                                     .foregroundStyle(t.primaryInk)
                                     .frame(width: orbSize, height: orbSize)
                                     .contentShape(Circle())
                                     .quranGlassOrb(interactive: true)
+                                    .scaleEffect(orbLandingPulseScale)
                             }
                             .buttonStyle(.plain)
+                            .contextMenu {
+                                Button {
+                                    openLastReadFromHeroAction()
+                                } label: {
+                                    Label(L.lastRead(lang), systemImage: "book")
+                                }
+
+                                if !store.homeWidgetSlots.isEmpty {
+                                    Button {
+                                        QuranHaptics.selection()
+                                        pendingScrollToTopTick &+= 1
+                                    } label: {
+                                        Label(
+                                            L.m(lang, en: "Show Home Widgets", id: "Tampilkan Widget Beranda", nl: "Toon widgets", fr: "Afficher les widgets", de: "Widgets anzeigen", zh: "展开首页小组件", ja: "ホームウィジェットを表示"),
+                                            systemImage: "arrow.up.to.line"
+                                        )
+                                    }
+
+                                    Divider()
+
+                                    let inRamadanNow = store.isHijriRamadan()
+                                    ForEach(store.homeWidgetSlots) { slot in
+                                        Button {
+                                            QuranHaptics.selection()
+                                            handleWidgetPrimaryTap(slot.kind)
+                                        } label: {
+                                            Label(slot.kind.title(for: lang, isRamadan: inRamadanNow), systemImage: slot.kind.systemIcon)
+                                        }
+                                    }
+                                }
+                            }
                             .padding(.trailing, 8)
                             .accessibilityLabel(L.lastRead(lang))
                         } else if slotOpen > 0.001 {
@@ -1070,71 +1159,34 @@ struct QuranHomeView: View {
 
                         Spacer(minLength: 4)
 
-                        topGlassMorphContainer {
-                            HStack(spacing: 7) {
-                                Button {
-                                    QuranHaptics.light()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        inlineMatchedAyahNumber = max(1, clampedVerse - 1)
-                                    }
-                                } label: {
-                                    Image(systemName: "minus")
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                        .foregroundStyle(clampedVerse > 1 ? t.primaryInk : t.secondaryInk.opacity(0.35))
-                                        .frame(width: 36, height: 36)
-                                        .contentShape(Circle())
-                                        .quranGlassOrb(interactive: true)
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(clampedVerse <= 1)
-
-                                Button {
-                                    QuranHaptics.light()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        inlineMatchedAyahNumber = min(s.ayahCount, clampedVerse + 1)
-                                    }
-                                } label: {
-                                    Image(systemName: "plus")
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                        .foregroundStyle(clampedVerse < s.ayahCount ? t.primaryInk : t.secondaryInk.opacity(0.35))
-                                        .frame(width: 36, height: 36)
-                                        .contentShape(Circle())
-                                        .quranGlassOrb(interactive: true)
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(clampedVerse >= s.ayahCount)
-
-                                Button {
-                                    QuranHaptics.selection()
-                                    let p = repository.ayah(surah: s.number, ayah: clampedVerse)?.page
-                                    store.recordRecentSearch("\(s.name) \(clampedVerse)")
-                                    store.openSurah(s.number, ayah: clampedVerse, page: p)
-                                } label: {
-                                    HStack(spacing: 4) {
-                                        Text("\(L.openLabel(lang)) \(s.number):\(clampedVerse)")
-                                            .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                                        QuranRoundedIcon(glyph: .chevronRight, size: 10, strokeWidth: 2.1)
-                                    }
-                                    .foregroundStyle(t.accent)
-                                    .padding(.horizontal, 13)
-                                    .frame(height: 36)
-                                    .contentShape(Capsule())
-                                    .quranGlassCapsule(prominentTint: t.accent.opacity(0.18), interactive: true)
-                                }
-                                .buttonStyle(.plain)
+                        Button {
+                            QuranHaptics.selection()
+                            let p = repository.ayah(surah: s.number, ayah: clampedVerse)?.page
+                            store.recordRecentSearch("\(s.name) \(clampedVerse)")
+                            store.openSurah(s.number, ayah: clampedVerse, page: p)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text("\(L.openLabel(lang)) \(s.number):\(clampedVerse)")
+                                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                                QuranRoundedIcon(glyph: .chevronRight, size: 10, strokeWidth: 2.1)
                             }
+                            .foregroundStyle(t.accent)
+                            .padding(.horizontal, 13)
+                            .frame(height: 36)
+                            .contentShape(Capsule())
+                            .quranGlassCapsule(prominentTint: t.accent.opacity(0.18), interactive: true)
                         }
+                        .buttonStyle(.plain)
                     }
 
-                    Slider(
-                        value: Binding(
-                            get: { Double(clampedVerse) },
-                            set: { inlineMatchedAyahNumber = Int($0.rounded()) }
-                        ),
-                        in: 1...Double(max(2, s.ayahCount)),
-                        step: 1
-                    )
-                    .tint(t.accent)
+                    if s.ayahCount > 1 {
+                        QuranHorizontalWheelPicker(
+                            options: (1...s.ayahCount).map { QuranHorizontalWheelOption(value: $0, label: "\($0)") },
+                            selection: $inlineMatchedAyahNumber,
+                            density: .numeric,
+                            height: 36
+                        )
+                    }
                 }
                 .transition(QuranTransition.glassReveal)
             }
@@ -1751,6 +1803,182 @@ struct QuranHomeView: View {
             }
     }
 
+    /// Continuous 120Hz reversible Liquid Glass morphing vessel that transforms EVERY pinned Home widget
+    /// smoothly into (and reversibly out of) the exact same circular orb immediately to the left of Search!
+    @ViewBuilder
+    private func floatingWidgetMorphVessel(slot: HomeWidgetSlot, progress rawP: CGFloat) -> some View {
+        let t = theme.tokens
+        let lang = store.language
+        let isDark = isDarkResolved
+        let orbSize: CGFloat = isPrayerSlimPill ? 36 : 40
+        let iconSz: CGFloat = isPrayerSlimPill ? 13.5 : 14.5
+        let isSquare = (slot.size == .small)
+
+        let slotRect = widgetSlotRects[slot.id] ?? heroSlotRect
+        let startW = max(120, slotRect.width)
+        let startH = max(110, slotRect.height)
+
+        let fallbackTargetMidX = heroSlotRect.maxX - orbSize - 8.0 - orbSize * 0.5
+        let fallbackTargetMidY: CGFloat = 6.0 + orbSize * 0.5
+        let targetMidX: CGFloat = searchOrbRect.width > 10
+            ? (searchOrbRect.minX - 8.0 - orbSize * 0.5)
+            : fallbackTargetMidX
+        let targetMidY: CGFloat = searchOrbRect.height > 10
+            ? searchOrbRect.midY
+            : fallbackTargetMidY
+
+        let s = rawP * rawP * (3.0 - 2.0 * rawP)
+        let wCurve = pow(s, isSquare ? 0.86 : 0.92)
+        let hCurve = pow(s, 0.74)
+        let midTension = sin(s * .pi)
+
+        let liveW = max(orbSize, startW + (orbSize - startW) * wCurve)
+        let liveH = max(orbSize, startH + (orbSize - startH) * hCurve - midTension * 2.2)
+        let liveCornerRadius = min(min(liveW, liveH) * 0.5, 22.0 + (orbSize * 0.5 - 22.0) * pow(s, 0.60))
+
+        let xEase = Self.smoothStep(0.04, 0.98, rawP)
+        let yEase = Self.smoothStep(0.0, 0.96, rawP)
+        let arcLiftY = -sin(s * .pi) * 6.0
+
+        let liveMidX = slotRect.midX + (targetMidX - slotRect.midX) * xEase
+        let liveMidY = slotRect.midY + (targetMidY - slotRect.midY) * yEase + arcLiftY
+
+        let cardOpacity = Double(1.0 - Self.smoothStep(0.10, 0.56, rawP))
+        let cardBlur = Self.smoothStep(0.03, 0.54, rawP) * 8.5
+        let glassShellOpacity = Double(Self.smoothStep(0.08, 0.36, rawP))
+
+        let pillBell = sin(Self.smoothStep(0.18, 0.72, rawP) * .pi)
+        let pillOpacity = Double(max(0, pillBell)) * (liveW > 108 ? 1.0 : 0.0)
+        let orbIconOpacity = Double(Self.smoothStep(0.54, 0.92, rawP)) * Double(1.0 - Self.smoothStep(0.92, 0.995, rawP))
+        let orbIconScale = 0.74 + 0.26 * Self.smoothStep(0.52, 0.94, rawP)
+        let widgetTitle = slot.kind.title(for: lang, isRamadan: store.isHijriRamadan())
+
+        Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .allowsHitTesting(false)
+            .overlay(alignment: .topLeading) {
+                Button {
+                    QuranHaptics.selection()
+                    handleWidgetPrimaryTap(slot.kind)
+                } label: {
+                    ZStack {
+                        if glassShellOpacity > 0.01 {
+                            Color.clear
+                                .quranGlassCard(cornerRadius: liveCornerRadius)
+                                .opacity(glassShellOpacity)
+                        }
+
+                        if cardOpacity > 0.01 {
+                            widgetCardBody(kind: slot.kind, isSquare: isSquare, tokens: t, lang: lang)
+                                .padding(16)
+                                .frame(width: startW, height: startH, alignment: .topLeading)
+                                .clipped()
+                                .background(
+                                    HomeWidgetAtmosphericBackdrop(
+                                        kind: slot.kind,
+                                        tokens: t,
+                                        isDark: isDark,
+                                        isSquare: isSquare,
+                                        presetID: store.prayerCityPresetID
+                                    )
+                                )
+                                .frame(width: startW, height: startH)
+                                .scaleEffect(
+                                    x: max(0.18, liveW / startW),
+                                    y: max(0.18, liveH / startH),
+                                    anchor: .center
+                                )
+                                .blur(radius: cardBlur)
+                                .opacity(cardOpacity)
+                                .allowsHitTesting(false)
+                        }
+
+                        if pillOpacity > 0.02 {
+                            HStack(spacing: 5.5) {
+                                Image(systemName: slot.kind.systemIcon)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                Text(widgetTitle)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 10)
+                            .opacity(pillOpacity)
+                        }
+
+                        if orbIconOpacity > 0.01 {
+                            Image(systemName: slot.kind.systemIcon)
+                                .font(.system(size: iconSz, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .scaleEffect(orbIconScale)
+                                .opacity(orbIconOpacity)
+                        }
+                    }
+                    .frame(width: liveW, height: liveH)
+                    .clipShape(RoundedRectangle(cornerRadius: liveCornerRadius, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: liveCornerRadius, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .offset(
+                    x: liveMidX - liveW * 0.5,
+                    y: liveMidY - liveH * 0.5
+                )
+            }
+    }
+
+    @ViewBuilder
+    private func morphTrackedHomeWidget(
+        slot: HomeWidgetSlot,
+        isSquare: Bool,
+        squareSide: CGFloat,
+        phaseSeed: Double,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage
+    ) -> some View {
+        let wp = widgetMorphProgress(for: slot.id)
+        IOSJiggleWidgetContainer(
+            slot: slot,
+            isSquare: isSquare,
+            squareSide: squareSide,
+            isEditing: isEditingWidgets,
+            phaseSeed: phaseSeed,
+            canMovePrev: store.homeWidgetSlots.first?.id != slot.id,
+            canMoveNext: store.homeWidgetSlots.last?.id != slot.id,
+            onEnterEditMode: enterWidgetJiggleMode,
+            onPrimaryTap: { handleWidgetPrimaryTap(slot.kind) },
+            onRemove: {
+                scheduleJiggleAutoExit()
+                withAnimation(QuranLiquidSpring.morph) {
+                    store.removeHomeWidget(id: slot.id)
+                }
+            },
+            onToggleSize: {
+                scheduleJiggleAutoExit()
+                withAnimation(QuranLiquidSpring.morph) {
+                    store.toggleHomeWidgetSize(id: slot.id)
+                }
+            },
+            onMove: { dir in
+                scheduleJiggleAutoExit()
+                withAnimation(QuranLiquidSpring.morph) {
+                    store.moveHomeWidget(id: slot.id, direction: dir)
+                }
+            }
+        ) {
+            widgetCardBody(kind: slot.kind, isSquare: isSquare, tokens: t, lang: lang)
+        }
+        .opacity(wp > 0.002 ? 0.0 : 1.0)
+        .allowsHitTesting(wp <= 0.002)
+        .onGeometryChange(for: CGRect.self) { geo in
+            geo.frame(in: .named("readRootSpace"))
+        } action: { nextRect in
+            if nextRect.width > 40 && widgetSlotRects[slot.id] != nextRect {
+                widgetSlotRects[slot.id] = nextRect
+            }
+        }
+    }
+
     // MARK: - Native iOS Home Screen Widgets (Touch & Hold Jiggle Mode with `−` Delete & `+` Add Gallery!)
 
     @ViewBuilder
@@ -1847,104 +2075,35 @@ struct QuranHomeView: View {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { rowIdx, row in
                         switch row {
                         case .wide(let slot):
-                            IOSJiggleWidgetContainer(
+                            morphTrackedHomeWidget(
                                 slot: slot,
                                 isSquare: false,
                                 squareSide: squareSide,
-                                isEditing: isEditingWidgets,
                                 phaseSeed: Double(rowIdx) * 1.37,
-                                canMovePrev: store.homeWidgetSlots.first?.id != slot.id,
-                                canMoveNext: store.homeWidgetSlots.last?.id != slot.id,
-                                onEnterEditMode: enterWidgetJiggleMode,
-                                onPrimaryTap: { handleWidgetPrimaryTap(slot.kind) },
-                                onRemove: {
-                                    scheduleJiggleAutoExit()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        store.removeHomeWidget(id: slot.id)
-                                    }
-                                },
-                                onToggleSize: {
-                                    scheduleJiggleAutoExit()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        store.toggleHomeWidgetSize(id: slot.id)
-                                    }
-                                },
-                                onMove: { dir in
-                                    scheduleJiggleAutoExit()
-                                    withAnimation(QuranLiquidSpring.morph) {
-                                        store.moveHomeWidget(id: slot.id, direction: dir)
-                                    }
-                                }
-                            ) {
-                                widgetCardBody(kind: slot.kind, isSquare: false, tokens: t, lang: lang)
-                            }
+                                tokens: t,
+                                lang: lang
+                            )
 
                         case .pair(let leftSlot, let rightSlot):
                             HStack(spacing: 12) {
-                                IOSJiggleWidgetContainer(
+                                morphTrackedHomeWidget(
                                     slot: leftSlot,
                                     isSquare: true,
                                     squareSide: squareSide,
-                                    isEditing: isEditingWidgets,
                                     phaseSeed: Double(rowIdx) * 1.71 + 0.3,
-                                    canMovePrev: store.homeWidgetSlots.first?.id != leftSlot.id,
-                                    canMoveNext: store.homeWidgetSlots.last?.id != leftSlot.id,
-                                    onEnterEditMode: enterWidgetJiggleMode,
-                                    onPrimaryTap: { handleWidgetPrimaryTap(leftSlot.kind) },
-                                    onRemove: {
-                                        scheduleJiggleAutoExit()
-                                        withAnimation(QuranLiquidSpring.morph) {
-                                            store.removeHomeWidget(id: leftSlot.id)
-                                        }
-                                    },
-                                    onToggleSize: {
-                                        scheduleJiggleAutoExit()
-                                        withAnimation(QuranLiquidSpring.morph) {
-                                            store.toggleHomeWidgetSize(id: leftSlot.id)
-                                        }
-                                    },
-                                    onMove: { dir in
-                                        scheduleJiggleAutoExit()
-                                        withAnimation(QuranLiquidSpring.morph) {
-                                            store.moveHomeWidget(id: leftSlot.id, direction: dir)
-                                        }
-                                    }
-                                ) {
-                                    widgetCardBody(kind: leftSlot.kind, isSquare: true, tokens: t, lang: lang)
-                                }
+                                    tokens: t,
+                                    lang: lang
+                                )
 
                                 if let rightSlot {
-                                    IOSJiggleWidgetContainer(
+                                    morphTrackedHomeWidget(
                                         slot: rightSlot,
                                         isSquare: true,
                                         squareSide: squareSide,
-                                        isEditing: isEditingWidgets,
                                         phaseSeed: Double(rowIdx) * 2.13 + 1.4,
-                                        canMovePrev: store.homeWidgetSlots.first?.id != rightSlot.id,
-                                        canMoveNext: store.homeWidgetSlots.last?.id != rightSlot.id,
-                                        onEnterEditMode: enterWidgetJiggleMode,
-                                        onPrimaryTap: { handleWidgetPrimaryTap(rightSlot.kind) },
-                                        onRemove: {
-                                            scheduleJiggleAutoExit()
-                                            withAnimation(QuranLiquidSpring.morph) {
-                                                store.removeHomeWidget(id: rightSlot.id)
-                                            }
-                                        },
-                                        onToggleSize: {
-                                            scheduleJiggleAutoExit()
-                                            withAnimation(QuranLiquidSpring.morph) {
-                                                store.toggleHomeWidgetSize(id: rightSlot.id)
-                                            }
-                                        },
-                                        onMove: { dir in
-                                            scheduleJiggleAutoExit()
-                                            withAnimation(QuranLiquidSpring.morph) {
-                                                store.moveHomeWidget(id: rightSlot.id, direction: dir)
-                                            }
-                                        }
-                                    ) {
-                                        widgetCardBody(kind: rightSlot.kind, isSquare: true, tokens: t, lang: lang)
-                                    }
+                                        tokens: t,
+                                        lang: lang
+                                    )
                                 } else if isEditingWidgets {
                                     Button {
                                         QuranHaptics.selection()

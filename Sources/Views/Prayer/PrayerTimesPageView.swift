@@ -1607,7 +1607,7 @@ struct PrayerTimesPageView: View {
 
                 Divider().overlay(t.hairline)
 
-                liquidCounterRow(
+                qadhaWheelRow(
                     title: L.m(
                         lang,
                         en: "Target Days",
@@ -1618,31 +1618,26 @@ struct PrayerTimesPageView: View {
                         zh: "目标天数",
                         ja: "目標日数"
                     ),
-                    value: store.qadhaTargetDays,
-                    tokens: t,
-                    onDec: {
-                        guard store.qadhaTargetDays > 0 else { return }
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.morph) {
-                            store.qadhaTargetDays -= 1
-                            if store.qadhaCompletedDays > store.qadhaTargetDays {
-                                store.qadhaCompletedDays = store.qadhaTargetDays
+                    valueLabel: "\(store.qadhaTargetDays) \(L.daysUnit(lang))",
+                    options: (0...60).map { QuranHorizontalWheelOption(value: $0, label: "\($0)") },
+                    selection: Binding(
+                        get: { store.qadhaTargetDays },
+                        set: { nextVal in
+                            withAnimation(QuranLiquidSpring.morph) {
+                                store.qadhaTargetDays = nextVal
+                                if store.qadhaCompletedDays > nextVal {
+                                    store.qadhaCompletedDays = nextVal
+                                }
                             }
                         }
-                    },
-                    onInc: {
-                        guard store.qadhaTargetDays < 60 else { return }
-                        QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.morph) {
-                            store.qadhaTargetDays += 1
-                        }
-                    }
+                    ),
+                    tokens: t
                 )
 
                 if target > 0 {
                     Divider().overlay(t.hairline)
 
-                    liquidCounterRow(
+                    qadhaWheelRow(
                         title: L.m(
                             lang,
                             en: "Completed",
@@ -1653,22 +1648,17 @@ struct PrayerTimesPageView: View {
                             zh: "已完成",
                             ja: "完了日数"
                         ),
-                        value: done,
-                        tokens: t,
-                        onDec: {
-                            guard store.qadhaCompletedDays > 0 else { return }
-                            QuranHaptics.light()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                store.qadhaCompletedDays = max(0, store.qadhaCompletedDays - 1)
+                        valueLabel: "\(done) \(L.daysUnit(lang))",
+                        options: (0...max(0, store.qadhaTargetDays)).map { QuranHorizontalWheelOption(value: $0, label: "\($0)") },
+                        selection: Binding(
+                            get: { min(store.qadhaCompletedDays, store.qadhaTargetDays) },
+                            set: { nextDone in
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.qadhaCompletedDays = min(store.qadhaTargetDays, max(0, nextDone))
+                                }
                             }
-                        },
-                        onInc: {
-                            guard store.qadhaCompletedDays < store.qadhaTargetDays else { return }
-                            QuranHaptics.selection()
-                            withAnimation(QuranLiquidSpring.morph) {
-                                store.qadhaCompletedDays = min(store.qadhaTargetDays, store.qadhaCompletedDays + 1)
-                            }
-                        }
+                        ),
+                        tokens: t
                     )
 
                     if remaining > 0 && !forbiddenToday && !store.isHijriRamadan(date: now) {
@@ -2466,45 +2456,31 @@ struct PrayerTimesPageView: View {
         .quranEditorialSurface(cornerRadius: 16)
     }
 
-    private func liquidCounterRow(
+    private func qadhaWheelRow(
         title: String,
-        value: Int,
-        tokens t: QuranThemeTokens,
-        onDec: @escaping () -> Void,
-        onInc: @escaping () -> Void
+        valueLabel: String,
+        options: [QuranHorizontalWheelOption<Int>],
+        selection: Binding<Int>,
+        tokens t: QuranThemeTokens
     ) -> some View {
-        HStack {
-            Text(title)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(t.primaryInk)
-            Spacer()
-            HStack(spacing: 8) {
-                Button(action: onDec) {
-                    Image(systemName: "minus")
-                        .font(.system(size: 12.5, weight: .bold))
-                        .foregroundStyle(t.primaryInk)
-                        .frame(width: 34, height: 34)
-                        .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
-                }
-                .buttonStyle(.plain)
-
-                Text("\(value)")
-                    .font(.system(size: 15, weight: .bold).monospacedDigit())
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(t.primaryInk)
+                Spacer()
+                Text(valueLabel)
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
                     .foregroundStyle(t.accent)
-                    .frame(minWidth: 30)
                     .contentTransition(.numericText())
-
-                Button(action: onInc) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 12.5, weight: .bold))
-                        .foregroundStyle(t.primaryInk)
-                        .frame(width: 34, height: 34)
-                        .contentShape(Circle())
-                        .quranGlassOrb(interactive: true)
-                }
-                .buttonStyle(.plain)
             }
+
+            QuranHorizontalWheelPicker(
+                options: options,
+                selection: selection,
+                density: .numeric,
+                height: 36
+            )
         }
     }
 

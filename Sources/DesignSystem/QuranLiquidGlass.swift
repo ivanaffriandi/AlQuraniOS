@@ -4729,64 +4729,75 @@ struct QuranHorizontalWheelPicker<Value: Hashable>: View {
                     .animation(AppMotion.glassPress, value: isDragging)
                     .allowsHitTesting(false)
 
-                // 3D Cylindrical Horizontal Drum Viewport
+                // 3D Cylindrical Horizontal Drum Viewport (O(1) Windowed around scrollPos for 120Hz even on 286-ayah Surahs!)
+                let centerSlot = Int(scrollPos.rounded())
+                let visSpan = (density == .numeric) ? 6 : 4
+                let minSlot = max(0, centerSlot - visSpan)
+                let maxSlot = min(max(0, options.count - 1), centerSlot + visSpan)
+                let maxTickSlot = min(max(0, options.count - 2), centerSlot + visSpan)
+
                 ZStack {
                     // Precision Inter-Notch Dial Tick Marks (kept strictly outside the center selection lens!)
-                    ForEach(0..<max(0, options.count - 1), id: \.self) { tickIdx in
-                        let tickTheta = (CGFloat(tickIdx) + 0.5 - scrollPos) * slotAngle
-                        let xOff = sin(tickTheta) * drumRadius
-                        if abs(tickTheta) < 1.36 && abs(xOff) > (centerLensW * 0.53) {
-                            let depth = max(0, cos(tickTheta))
-                            Capsule(style: .continuous)
-                                .fill(t.secondaryInk.opacity(Double(pow(depth, 1.5)) * (isDark ? 0.34 : 0.24)))
-                                .frame(width: 1.0, height: 6.0 + 3.5 * depth)
-                                .rotation3DEffect(
-                                    .radians(Double(-tickTheta * 0.78)),
-                                    axis: (x: 0, y: 1, z: 0),
-                                    perspective: 0.34
-                                )
-                                .offset(x: xOff)
+                    if options.count > 1 && minSlot <= maxTickSlot {
+                        ForEach(minSlot...maxTickSlot, id: \.self) { tickIdx in
+                            let tickTheta = (CGFloat(tickIdx) + 0.5 - scrollPos) * slotAngle
+                            let xOff = sin(tickTheta) * drumRadius
+                            if abs(tickTheta) < 1.36 && abs(xOff) > (centerLensW * 0.53) {
+                                let depth = max(0, cos(tickTheta))
+                                Capsule(style: .continuous)
+                                    .fill(t.secondaryInk.opacity(Double(pow(depth, 1.5)) * (isDark ? 0.34 : 0.24)))
+                                    .frame(width: 1.0, height: 6.0 + 3.5 * depth)
+                                    .rotation3DEffect(
+                                        .radians(Double(-tickTheta * 0.78)),
+                                        axis: (x: 0, y: 1, z: 0),
+                                        perspective: 0.34
+                                    )
+                                    .offset(x: xOff)
+                            }
                         }
                     }
 
                     // Option Labels Projected onto the Horizontal Drum
-                    ForEach(Array(options.enumerated()), id: \.element.id) { idx, item in
-                        let deltaSlots = CGFloat(idx) - scrollPos
-                        let theta = deltaSlots * slotAngle
-                        if abs(theta) < 1.42 {
-                            let depth = max(0, cos(theta))
-                            let xOff = sin(theta) * drumRadius
-                            let centerProximity = max(0, 1.0 - min(1.0, abs(deltaSlots) * 1.15))
-                            let drumScale: CGFloat = 0.74 + 0.26 * depth
-                            let drumOpacity = Double(0.22 + 0.78 * pow(depth, 1.35))
-                            let isCentered = abs(deltaSlots) < 0.45
+                    if !options.isEmpty && minSlot <= maxSlot {
+                        ForEach(minSlot...maxSlot, id: \.self) { idx in
+                            let item = options[idx]
+                            let deltaSlots = CGFloat(idx) - scrollPos
+                            let theta = deltaSlots * slotAngle
+                            if abs(theta) < 1.42 {
+                                let depth = max(0, cos(theta))
+                                let xOff = sin(theta) * drumRadius
+                                let centerProximity = max(0, 1.0 - min(1.0, abs(deltaSlots) * 1.15))
+                                let drumScale: CGFloat = 0.74 + 0.26 * depth
+                                let drumOpacity = Double(0.22 + 0.78 * pow(depth, 1.35))
+                                let isCentered = abs(deltaSlots) < 0.45
 
-                            Text(item.label)
-                                .font(
-                                    .system(
-                                        size: density == .numeric ? 13.5 : 12.5,
-                                        weight: isCentered ? .semibold : .medium,
-                                        design: density == .numeric ? .rounded : .default
+                                Text(item.label)
+                                    .font(
+                                        .system(
+                                            size: density == .numeric ? 13.5 : 12.5,
+                                            weight: isCentered ? .semibold : .medium,
+                                            design: density == .numeric ? .rounded : .default
+                                        )
+                                        .monospacedDigit()
                                     )
-                                    .monospacedDigit()
-                                )
-                                .foregroundStyle(
-                                    isCentered
-                                        ? (isDragging ? t.accent : t.primaryInk)
-                                        : t.secondaryInk.opacity(0.90)
-                                )
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.80)
-                                .frame(width: centerLensW - 12)
-                                .scaleEffect(drumScale + centerProximity * 0.02)
-                                .rotation3DEffect(
-                                    .radians(Double(-theta * 0.78)),
-                                    axis: (x: 0, y: 1, z: 0),
-                                    perspective: 0.34
-                                )
-                                .opacity(drumOpacity)
-                                .offset(x: xOff)
-                                .zIndex(Double(depth * 10.0))
+                                    .foregroundStyle(
+                                        isCentered
+                                            ? (isDragging ? t.accent : t.primaryInk)
+                                            : t.secondaryInk.opacity(0.90)
+                                    )
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.80)
+                                    .frame(width: centerLensW - 12)
+                                    .scaleEffect(drumScale + centerProximity * 0.02)
+                                    .rotation3DEffect(
+                                        .radians(Double(-theta * 0.78)),
+                                        axis: (x: 0, y: 1, z: 0),
+                                        perspective: 0.34
+                                    )
+                                    .opacity(drumOpacity)
+                                    .offset(x: xOff)
+                                    .zIndex(Double(depth * 10.0))
+                            }
                         }
                     }
                 }
@@ -4840,7 +4851,8 @@ struct QuranHorizontalWheelPicker<Value: Hashable>: View {
                         isDragging = false
                         guard !options.isEmpty else { return }
                         let maxIdx = CGFloat(max(0, options.count - 1))
-                        let projectedPos = scrollPos - ((vx * 0.16) / pointsPerNotch)
+                        let flingScale: CGFloat = options.count > 60 ? 0.28 : 0.16
+                        let projectedPos = scrollPos - ((vx * flingScale) / pointsPerNotch)
                         let targetIdx = min(options.count - 1, max(0, Int(min(maxIdx, max(0, projectedPos)).rounded())))
                         let targetVal = options[targetIdx].value
                         if targetVal != selection {
@@ -4888,6 +4900,13 @@ struct QuranHorizontalWheelPicker<Value: Hashable>: View {
                 withAnimation(AppMotion.wheelSnap) {
                     scrollPos = idx
                 }
+            }
+        }
+        .onChange(of: options) { _, _ in
+            guard didSeedInitial else { return }
+            let idx = CGFloat(activeIndex)
+            if !isDragging {
+                scrollPos = idx
             }
         }
     }

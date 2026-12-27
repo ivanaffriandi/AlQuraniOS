@@ -763,7 +763,7 @@ private struct AlQuranRootView: View {
                     Label {
                         Text(L.tabRead(lang))
                     } icon: {
-                        Image(uiImage: QuranRoundedTabIcon.image(for: .mushafBook))
+                        Image(uiImage: QuranRoundedTabIcon.image(for: .homeHouse))
                             .renderingMode(.template)
                     }
                 }
