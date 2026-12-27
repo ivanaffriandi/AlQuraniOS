@@ -300,6 +300,7 @@ struct QuranHomeView: View {
             }
             .quranDrawer(item: $dailyTafsirTarget) { item in
                 TafsirReaderSheet(surah: item.surah, initialAyahNumber: item.initialAyahNumber)
+                    .environmentObject(repository)
                     .environmentObject(store)
                     .environmentObject(tafsir)
             }

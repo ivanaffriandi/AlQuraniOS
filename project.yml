@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.9.53"
-    CURRENT_PROJECT_VERSION: "103"
+    MARKETING_VERSION: "4.9.54"
+    CURRENT_PROJECT_VERSION: "104"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -94,7 +94,8 @@ targets:
             CFBundleURLSchemes:
               - alquran
         NSPhotoLibraryUsageDescription: "Allow Al-Qur'an to access photos you choose to attach to your personal notes."
-        NSMicrophoneUsageDescription: "Allow Al-Qur'an to record personal voice notes inside your journal."
+        NSMicrophoneUsageDescription: "Allow Al-Qur'an to record personal voice notes and listen to your Hifz recitation."
+        NSSpeechRecognitionUsageDescription: "Allow Al-Qur'an to recognize your Arabic recitation in real time during Hifz Voice Reveal."
         NSLocationWhenInUseUsageDescription: "Allow Al-Qur'an to find accurate Qibla direction and local prayer times."
         ITSAppUsesNonExemptEncryption: false
 

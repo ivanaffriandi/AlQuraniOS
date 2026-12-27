@@ -42,7 +42,9 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Allow Al-Qur'an to access photos you choose to attach to your personal notes.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Allow Al-Qur'an to record personal voice notes inside your journal.</string>
+	<string>Allow Al-Qur'an to record personal voice notes and listen to your Hifz recitation.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Allow Al-Qur'an to recognize your Arabic recitation in real time during Hifz Voice Reveal.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>AmiriQuran-Regular.ttf</string>

@@ -2177,6 +2177,32 @@ struct AyahActionSheet: View {
                     dismiss()
                 }
 
+                if let onOpenFullTafsir {
+                    Divider().overlay(t.hairline).padding(.leading, 42)
+
+                    compactListRow(
+                        systemIcon: "point.3.connected.trianglepath.dotted",
+                        title: L.m(
+                            lang,
+                            en: "Tadabbur & Related Verses",
+                            id: "Tadabbur & Ayat Terkait",
+                            nl: "Tadabbur & verwante verzen",
+                            fr: "Tadabbur & versets liés",
+                            de: "Tadabbur & verwandte Verse",
+                            zh: "深度参悟与关联经文",
+                            ja: "タダッブル・関連節・類似節"
+                        ),
+                        trailingBadge: "Mutasyabihat",
+                        tokens: t
+                    ) {
+                        QuranHaptics.selection()
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                            onOpenFullTafsir()
+                        }
+                    }
+                }
+
                 Divider().overlay(t.hairline).padding(.leading, 42)
 
                 compactListRow(
@@ -4259,6 +4285,7 @@ struct QuranIOSWheelJumpNavigator: View {
 // MARK: - 10. Dedicated Editorial Tafsir Reader Drawer (Verse-by-Verse Wheel Stepping + Multi-Edition + Journal Link + Full-Surah Mode!)
 
 struct TafsirReaderSheet: View {
+    @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var tafsir: QuranTafsirService
     @Environment(\.quranTheme) private var theme
@@ -4269,6 +4296,7 @@ struct TafsirReaderSheet: View {
     let initialAyahNumber: Int
     var onOpenInSurahMode: ((Int) -> Void)? = nil
 
+    @State private var activeSurahNumber: Int
     @State private var currentAyahNumber: Int
     @State private var activeEdition: TafsirEdition = .ibnKathir
     @State private var showArabicVerse: Bool = true
@@ -4280,19 +4308,26 @@ struct TafsirReaderSheet: View {
         self.surah = surah
         self.initialAyahNumber = initialAyahNumber
         self.onOpenInSurahMode = onOpenInSurahMode
+        _activeSurahNumber = State(initialValue: surah.number)
         _currentAyahNumber = State(initialValue: min(max(1, initialAyahNumber), max(1, surah.ayahCount)))
     }
 
+    private var activeSurah: Surah {
+        repository.surah(activeSurahNumber) ?? surah
+    }
+
     private var currentAyah: Ayah? {
-        guard currentAyahNumber >= 1 && currentAyahNumber <= surah.ayahs.count else { return surah.ayahs.first }
-        return surah.ayahs[currentAyahNumber - 1]
+        let s = activeSurah
+        guard currentAyahNumber >= 1 && currentAyahNumber <= s.ayahs.count else { return s.ayahs.first }
+        return s.ayahs[currentAyahNumber - 1]
     }
 
     var body: some View {
         let t = theme.tokens
         let lang = store.language
-        let isLoading = tafsir.isLoading(edition: activeEdition, surah: surah.number, ayah: currentAyahNumber)
-        let surahTitle = store.isTranslationOnlyActive ? surah.meaning(for: lang) : surah.name
+        let resolvedSurah = activeSurah
+        let isLoading = tafsir.isLoading(edition: activeEdition, surah: resolvedSurah.number, ayah: currentAyahNumber)
+        let surahTitle = store.isTranslationOnlyActive ? resolvedSurah.meaning(for: lang) : resolvedSurah.name
 
         let editions = TafsirEdition.selectableEditions
 
@@ -4328,7 +4363,7 @@ struct TafsirReaderSheet: View {
                 }
 
                 // Row 2: Single iOS Drum Wheel Verse Jump Scroller (Zero duplicate stepper/font buttons)
-                if surah.ayahCount > 1 {
+                if resolvedSurah.ayahCount > 1 {
                     Button {
                         QuranHaptics.selection()
                         withAnimation(QuranLiquidSpring.islandMorph) {
@@ -4336,7 +4371,7 @@ struct TafsirReaderSheet: View {
                         }
                     } label: {
                         HStack(spacing: 8) {
-                            Text("\(L.verse(lang)) \(currentAyahNumber) / \(surah.ayahCount)")
+                            Text("\(L.verse(lang)) \(currentAyahNumber) / \(resolvedSurah.ayahCount)")
                                 .font(.system(size: 13, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(t.primaryInk)
                                 .lineLimit(1)
@@ -4364,7 +4399,7 @@ struct TafsirReaderSheet: View {
 
                     if showVerseWheelPicker {
                         Picker(L.verse(lang), selection: $currentAyahNumber) {
-                            ForEach(1...surah.ayahCount, id: \.self) { vNum in
+                            ForEach(1...resolvedSurah.ayahCount, id: \.self) { vNum in
                                 Text("\(L.verse(lang)) \(vNum)")
                                     .font(.system(size: 15, weight: .semibold).monospacedDigit())
                                     .foregroundStyle(t.primaryInk)
@@ -4395,7 +4430,7 @@ struct TafsirReaderSheet: View {
                                     .fill(t.accent)
                                     .frame(width: 3, height: 14)
 
-                                Text("QS. \(surahTitle) · \(surah.number):\(ayah.number) · Juz \(ayah.juz)")
+                                Text("QS. \(surahTitle) · \(resolvedSurah.number):\(ayah.number) · Juz \(ayah.juz)")
                                     .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                                     .foregroundStyle(t.accent)
 
@@ -4429,14 +4464,14 @@ struct TafsirReaderSheet: View {
                 }
 
                 // Commentary Paragraphs Body
-                if let data = payload, data.edition == activeEdition, data.ayahNumber == currentAyahNumber {
+                if let data = payload, data.edition == activeEdition, data.surahNumber == resolvedSurah.number, data.ayahNumber == currentAyahNumber {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
                             Text(activeEdition.fullTitle(for: lang))
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(t.accent)
                             Spacer()
-                            Text("\(L.verse(lang)) \(currentAyahNumber) / \(surah.ayahCount)")
+                            Text("\(L.verse(lang)) \(currentAyahNumber) / \(resolvedSurah.ayahCount)")
                                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                                 .foregroundStyle(t.secondaryInk)
                         }
@@ -4497,11 +4532,11 @@ struct TafsirReaderSheet: View {
                         HStack(spacing: 8) {
                             if let ayah = currentAyah {
                                 Button {
-                                    let excerpt = "\(activeEdition.fullTitle(for: lang)) (\(surah.name) \(surah.number):\(currentAyahNumber)):\n\(data.rawText)"
+                                    let excerpt = "\(activeEdition.fullTitle(for: lang)) (\(resolvedSurah.name) \(resolvedSurah.number):\(currentAyahNumber)):\n\(data.rawText)"
                                     QuranHaptics.selection()
                                     dismiss()
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
-                                        store.startNoteWithQuote(surah: surah, ayah: ayah, tafsirExcerpt: excerpt)
+                                        store.startNoteWithQuote(surah: resolvedSurah, ayah: ayah, tafsirExcerpt: excerpt)
                                     }
                                 } label: {
                                     HStack(spacing: 6) {
@@ -4531,7 +4566,7 @@ struct TafsirReaderSheet: View {
                             }
 
                             Button {
-                                UIPasteboard.general.string = "\(surah.name) \(surah.number):\(currentAyahNumber) — \(activeEdition.fullTitle(for: lang))\n\n\(data.rawText)"
+                                UIPasteboard.general.string = "\(resolvedSurah.name) \(resolvedSurah.number):\(currentAyahNumber) — \(activeEdition.fullTitle(for: lang))\n\n\(data.rawText)"
                                 QuranHaptics.success()
                                 store.showToast(L.tafsirCopiedToast(lang))
                             } label: {
@@ -4550,7 +4585,7 @@ struct TafsirReaderSheet: View {
                             .buttonStyle(.plain)
                         }
 
-                        if let onOpenInSurahMode {
+                        if let onOpenInSurahMode, resolvedSurah.number == surah.number {
                             Button {
                                 QuranHaptics.selection()
                                 let targetAyah = currentAyahNumber
@@ -4618,6 +4653,28 @@ struct TafsirReaderSheet: View {
                     .padding(.vertical, 36)
                     .quranEditorialSurface(cornerRadius: 20)
                 }
+
+                // Offline-First Deep Tadabbur, Thematic Related Verses & Mutasyabihat Wording Diff Studio
+                if let ayah = currentAyah {
+                    QuranTadabburInsightsSection(
+                        surah: resolvedSurah,
+                        ayah: ayah,
+                        onStudyVerseInPlace: { targetSurahNum, targetAyahNum in
+                            withAnimation(QuranLiquidSpring.islandMorph) {
+                                showVerseWheelPicker = false
+                                activeSurahNumber = targetSurahNum
+                                currentAyahNumber = targetAyahNum
+                            }
+                            loadCurrent(force: false)
+                        },
+                        onOpenVerseInMushaf: { targetSurahNum, targetAyahNum, targetPage in
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                                store.openSurah(targetSurahNum, ayah: targetAyahNum, page: targetPage)
+                            }
+                        }
+                    )
+                }
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
@@ -4630,6 +4687,9 @@ struct TafsirReaderSheet: View {
             loadCurrent(force: false)
         }
         .onChange(of: currentAyahNumber) { _, _ in
+            loadCurrent(force: false)
+        }
+        .onChange(of: activeSurahNumber) { _, _ in
             loadCurrent(force: false)
         }
     }
@@ -4684,15 +4744,16 @@ struct TafsirReaderSheet: View {
     private func loadCurrent(force: Bool) {
         let ed = activeEdition
         let lang = store.language
+        let sNum = activeSurah.number
         let aNum = currentAyahNumber
-        if !force, let hit = tafsir.cached(edition: ed, language: lang, surah: surah.number, ayah: aNum) {
+        if !force, let hit = tafsir.cached(edition: ed, language: lang, surah: sNum, ayah: aNum) {
             payload = hit
             return
         }
         payload = nil
         Task {
-            if let fetched = await tafsir.load(edition: ed, language: lang, surah: surah.number, ayah: aNum, forceRefresh: force),
-               aNum == currentAyahNumber, ed == activeEdition {
+            if let fetched = await tafsir.load(edition: ed, language: lang, surah: sNum, ayah: aNum, forceRefresh: force),
+               sNum == activeSurah.number, aNum == currentAyahNumber, ed == activeEdition {
                 payload = fetched
             }
         }

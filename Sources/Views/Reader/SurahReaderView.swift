@@ -422,6 +422,7 @@ struct SurahReaderView: View {
     @State private var isInSurahTafsirMode: Bool = false
     @State private var tafsirStudyAyahNumber: Int = 1
     @StateObject private var textSelection = ReaderTextSelectionController()
+    @StateObject private var hifzVoice = QuranHifzVoiceService()
     @FocusState private var isHighlightNoteFocused: Bool
 
     init(route: ReaderRoute) {
@@ -571,7 +572,28 @@ struct SurahReaderView: View {
                             surah: surah,
                             activeAyahNumber: $tafsirStudyAyahNumber,
                             isCondensedDock: $isReaderCondensedDock,
-                            onOpenSurah: switchToSurah
+                            onOpenSurah: { nextS in switchToSurah(nextS) },
+                            onStudyCrossRefVerse: { targetS, targetA in
+                                if targetS == currentSurahNumber {
+                                    withAnimation(QuranLiquidSpring.islandMorph) {
+                                        tafsirStudyAyahNumber = targetA
+                                    }
+                                } else {
+                                    switchToSurah(targetS, targetAyah: targetA, keepTafsirStudy: true)
+                                }
+                            },
+                            onJumpToMushafVerse: { targetS, targetA, page in
+                                withAnimation(QuranLiquidSpring.islandMorph) {
+                                    isInSurahTafsirMode = false
+                                }
+                                handleInReaderJump(
+                                    InReaderJumpRequest(
+                                        surahNumber: targetS,
+                                        ayahNumber: targetA,
+                                        preferredMode: nil
+                                    )
+                                )
+                            }
                         )
                         .transition(AnyTransition(.blurReplace))
                     }
@@ -742,6 +764,7 @@ struct SurahReaderView: View {
                     }()
                     ReaderBottomDockBar(
                         activeVerse: audio.activeVerse,
+                        hifzVoice: hifzVoice,
                         audio: audio,
                         surah: surah,
                         displayMode: displayMode,
@@ -760,6 +783,23 @@ struct SurahReaderView: View {
                         onStartRecitation: {
                             QuranHaptics.soft()
                             startRecitationForCurrentSpot()
+                        },
+                        onToggleVoiceHifz: {
+                            toggleHifzVoiceSession()
+                        },
+                        onStepVoiceHifzVerse: {
+                            guard let s = surah else { return }
+                            let nextA = min(s.ayahCount, hifzVoice.targetAyahNumber + 1)
+                            guard nextA > hifzVoice.targetAyahNumber else { return }
+                            QuranHaptics.selection()
+                            hifzVoice.retarget(
+                                surah: s,
+                                ayahNumber: nextA,
+                                style: store.hifzRevealStyle,
+                                currentRevealedSteps: hifzRevealedWordsByAyah[nextA] ?? 0,
+                                isFullyRevealed: revealedHifzAyahs.contains(nextA)
+                            )
+                            scrollReaderToVoiceTargetVerse(nextA, in: s)
                         }
                     )
                     .padding(.horizontal, 16)
@@ -804,6 +844,7 @@ struct SurahReaderView: View {
         let stage1 = base
             .onAppear {
                 store.isInsideSurahReader = true
+                bindHifzVoiceCallbacks()
                 guard !didInitializeRoute else { return }
                 didInitializeRoute = true
                 readerOpenedAt = Date()
@@ -849,6 +890,7 @@ struct SurahReaderView: View {
             }
             .onDisappear {
                 store.isInsideSurahReader = false
+                hifzVoice.stopListening()
                 lastReadCommitTask?.cancel()
                 store.activeReaderLiveSpot = nil
                 if Date().timeIntervalSince(readerOpenedAt) >= 1.2 {
@@ -856,8 +898,13 @@ struct SurahReaderView: View {
                 }
             }
             .onChange(of: scenePhase) { _, nextPhase in
-                if nextPhase != .active && Date().timeIntervalSince(readerOpenedAt) >= 1.2 {
-                    commitCurrentReadingSpotImmediately()
+                if nextPhase != .active {
+                    if hifzVoice.isListening {
+                        hifzVoice.stopListening()
+                    }
+                    if Date().timeIntervalSince(readerOpenedAt) >= 1.2 {
+                        commitCurrentReadingSpotImmediately()
+                    }
                 }
             }
             .onChange(of: store.toastMessage) { _, toast in
@@ -893,6 +940,16 @@ struct SurahReaderView: View {
                     displayMode = newMode
                 }
             }
+            .onChange(of: store.hifzBlurMode) { _, nextHifz in
+                if !nextHifz.isActive && (hifzVoice.isListening || hifzVoice.isAuthorizing || hifzVoice.statusErrorMessage != nil) {
+                    hifzVoice.stopListening()
+                }
+            }
+            .onChange(of: isInSurahTafsirMode) { _, inTafsir in
+                if inTafsir && hifzVoice.isListening {
+                    hifzVoice.stopListening()
+                }
+            }
             .onChange(of: isReaderCondensedDock) { _, condensed in
                 if condensed && showReaderStudioPopover {
                     withAnimation(QuranLiquidSpring.islandMorph) {
@@ -916,6 +973,7 @@ struct SurahReaderView: View {
             displayMode = preferred
         }
         if nextRoute.surahNumber != currentSurahNumber {
+            hifzVoice.stopListening()
             surahSlideForward = (nextRoute.surahNumber > currentSurahNumber)
             activeTargetAyahNumber = nextRoute.targetAyahNumber
             currentSurahNumber = nextRoute.surahNumber
@@ -1008,6 +1066,7 @@ struct SurahReaderView: View {
                         }
                     } : nil
                 )
+                .environmentObject(repository)
                 .environmentObject(store)
                 .environmentObject(tafsir)
             }
@@ -1066,6 +1125,11 @@ struct SurahReaderView: View {
     }
 
     private func switchToSurah(_ nextNum: Int) {
+        switchToSurah(nextNum, targetAyah: 1, keepTafsirStudy: false)
+    }
+
+    private func switchToSurah(_ nextNum: Int, targetAyah: Int, keepTafsirStudy: Bool) {
+        hifzVoice.stopListening()
         if Date().timeIntervalSince(readerOpenedAt) >= 1.2 {
             commitCurrentReadingSpotImmediately()
         }
@@ -1079,17 +1143,90 @@ struct SurahReaderView: View {
         revealedHifzTransliterations.removeAll()
         revealedHifzPages.removeAll()
         readerOpenedAt = Date()
-        activeTargetAyahNumber = nil
+        let resolvedSurah = repository.surah(nextNum)
+        let clampedTarget = min(max(1, targetAyah), max(1, resolvedSurah?.ayahCount ?? 1))
+        activeTargetAyahNumber = clampedTarget > 1 ? clampedTarget : nil
         sessionInitialLastReadAyah = (store.lastRead?.surahNumber == nextNum) ? store.lastRead?.ayahNumber : nil
         withAnimation(QuranLiquidSpring.surahPush) {
             currentSurahNumber = nextNum
-            visibleAyahNumber = 1
-            if let s = repository.surah(nextNum) {
-                visiblePageNumber = s.startPage
-                visibleJuzNumber = s.startJuz
+            visibleAyahNumber = clampedTarget
+            if keepTafsirStudy {
+                tafsirStudyAyahNumber = clampedTarget
+            }
+            if let s = resolvedSurah {
+                let aObj = repository.ayah(surah: s.number, ayah: clampedTarget)
+                visiblePageNumber = aObj?.page ?? s.startPage
+                visibleJuzNumber = aObj?.juz ?? s.startJuz
             }
         }
         syncLiveReaderSpot()
+    }
+
+    private func bindHifzVoiceCallbacks() {
+        hifzVoice.onProgressUpdate = { ayahNum, newSteps, completed in
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.80)) {
+                hifzRevealedWordsByAyah[ayahNum] = newSteps
+                if completed {
+                    _ = revealedHifzAyahs.insert(ayahNum)
+                    if let s = repository.surah(currentSurahNumber),
+                       ayahNum >= 1 && ayahNum <= s.ayahs.count {
+                        let page = s.ayahs[ayahNum - 1].page
+                        let pageCompleted = s.ayahs
+                            .filter { $0.page == page }
+                            .allSatisfy { revealedHifzAyahs.contains($0.number) }
+                        if pageCompleted {
+                            _ = revealedHifzPages.insert(page)
+                        }
+                    }
+                }
+            }
+        }
+
+        hifzVoice.onAdvanceToNextVerse = { nextAyah in
+            guard let s = repository.surah(currentSurahNumber) else { return }
+            scrollReaderToVoiceTargetVerse(nextAyah, in: s)
+        }
+    }
+
+    private func scrollReaderToVoiceTargetVerse(_ targetAyah: Int, in s: Surah) {
+        let clamped = min(max(1, targetAyah), max(1, s.ayahCount))
+        visibleAyahNumber = clamped
+        if let aObj = repository.ayah(surah: s.number, ayah: clamped) {
+            if visiblePageNumber != aObj.page {
+                withAnimation(QuranLiquidSpring.morph) {
+                    visiblePageNumber = aObj.page
+                }
+            }
+            visibleJuzNumber = aObj.juz
+        }
+        if displayMode != .mushafPage {
+            pendingJumpAyahNumber = nil
+            DispatchQueue.main.async {
+                pendingJumpAyahNumber = clamped
+            }
+        }
+        syncLiveReaderSpot()
+    }
+
+    private func toggleHifzVoiceSession() {
+        guard let s = surah, store.hifzBlurMode.isActive else { return }
+        bindHifzVoiceCallbacks()
+        if showReaderStudioPopover {
+            withAnimation(QuranLiquidSpring.islandMorph) {
+                showReaderStudioPopover = false
+            }
+        }
+        if audioRef?.hasActiveTrack == true {
+            audioRef?.stop()
+        }
+        hifzVoice.toggleListening(
+            surah: s,
+            startingAyahNumber: max(1, visibleAyahNumber),
+            style: store.hifzRevealStyle,
+            existingRevealedWords: hifzRevealedWordsByAyah,
+            existingRevealedAyahs: revealedHifzAyahs,
+            language: store.language
+        )
     }
 
     private func syncLiveReaderSpot() {
@@ -1541,6 +1678,15 @@ struct SurahReaderView: View {
                                 hifzRevealedWordsByAyah.removeAll()
                                 revealedHifzAyahs.removeAll()
                             }
+                            if hifzVoice.isListening, let s = surah {
+                                hifzVoice.retarget(
+                                    surah: s,
+                                    ayahNumber: max(1, visibleAyahNumber),
+                                    style: rStyle,
+                                    currentRevealedSteps: 0,
+                                    isFullyRevealed: false
+                                )
+                            }
                         } label: {
                             Text(label)
                                 .font(.system(size: 11, weight: selected ? .semibold : .medium))
@@ -1575,6 +1721,32 @@ struct SurahReaderView: View {
                         .transition(QuranTransition.microPop)
                     }
                 }
+                .transition(.blurReplace)
+
+                Button {
+                    QuranHaptics.selection()
+                    toggleHifzVoiceSession()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: hifzVoice.isListening ? "waveform.circle.fill" : "mic.fill")
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text(
+                            hifzVoice.isListening
+                                ? L.m(lang, en: "Listening to Recitation…", id: "Sedang Menyimak Hafalan…", nl: "Luistert naar recitatie…", fr: "Écoute de la récitation…", de: "Hört Rezitation zu…", zh: "正在聆听背诵…", ja: "暗唱を聞き取り中…")
+                                : L.m(lang, en: "Voice Hifz Reveal", id: "Tes Hafalan dengan Suara", nl: "Hifz stemherkenning", fr: "Révélation vocale Hifz", de: "Hifz-Sprachtest", zh: "语音实时背诵揭词", ja: "音声で暗記テスト")
+                        )
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .lineLimit(1)
+                    }
+                    .foregroundStyle(hifzVoice.isListening ? t.primaryButtonLabel : t.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 29)
+                    .background(
+                        hifzVoice.isListening ? t.accent : t.accent.opacity(0.13),
+                        in: Capsule(style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
                 .transition(.blurReplace)
             }
         }
@@ -5528,11 +5700,32 @@ struct QuranLiveWordGlossBar: View {
 
 // MARK: - Apple Music-Style Native Liquid Glass Reader Bottom Dock Components
 
+private struct HifzVoiceLiveWaveformBars: View {
+    @ObservedObject var meter: HifzVoiceLevelMeter
+    let isActive: Bool
+    let tint: Color
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 2.2) {
+            ForEach(0..<5, id: \.self) { idx in
+                let raw = idx < meter.bands.count ? meter.bands[idx] : 0.22
+                let h: CGFloat = isActive ? (5.0 + raw * 13.0) : 5.0
+                Capsule(style: .continuous)
+                    .fill(tint)
+                    .frame(width: 2.4, height: h)
+            }
+        }
+        .frame(width: 22, height: 22)
+        .animation(.linear(duration: 0.06), value: meter.level)
+    }
+}
+
 private struct ReaderBottomDockBar: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranTheme) private var theme
     @ObservedObject var activeVerse: QuranActiveVerseState
+    @ObservedObject var hifzVoice: QuranHifzVoiceService
 
     let audio: QuranAudioPlayer
     let surah: Surah?
@@ -5546,6 +5739,8 @@ private struct ReaderBottomDockBar: View {
     let readerDockNamespace: Namespace.ID
     let onOpenQuickJump: () -> Void
     let onStartRecitation: () -> Void
+    let onToggleVoiceHifz: () -> Void
+    let onStepVoiceHifzVerse: () -> Void
 
     @State private var showHifzAudioNotice: Bool = false
     @State private var hifzNoticeTask: Task<Void, Never>? = nil
@@ -5585,8 +5780,10 @@ private struct ReaderBottomDockBar: View {
         let lang = store.language
         let hasAudio = activeVerse.hasActiveTrack
         let isHifzLocked = store.hifzBlurMode.isActive
-        let isShowingHifzPill = isHifzLocked && showHifzAudioNotice
-        let shouldCompactLeftPill = hasAudio || isShowingHifzPill
+        let isHifzVoiceEligible = isHifzLocked && !isInSurahTafsirMode
+        let isVoicePillExpanded = isHifzVoiceEligible && (hifzVoice.isListening || hifzVoice.isAuthorizing || hifzVoice.statusErrorMessage != nil)
+        let isShowingHifzPill = isHifzLocked && showHifzAudioNotice && !isVoicePillExpanded
+        let shouldCompactLeftPill = hasAudio || isShowingHifzPill || isVoicePillExpanded
         let activeNotice = store.savedFeedbackText ?? store.toastMessage
         let isSavedCheck = (store.savedFeedbackText != nil)
         let isRecitingAyahVeiled: Bool = {
@@ -5757,8 +5954,161 @@ private struct ReaderBottomDockBar: View {
                             removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .trailing))
                         )
                     )
+                } else if isVoicePillExpanded {
+                    HStack(spacing: 8) {
+                        ZStack {
+                            Circle()
+                                .fill(t.accent.opacity(0.14))
+                                .frame(width: 30, height: 30)
+                            if hifzVoice.isAuthorizing {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .tint(t.accent)
+                            } else if hifzVoice.statusErrorMessage != nil {
+                                Image(systemName: "mic.slash.fill")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                            } else {
+                                HifzVoiceLiveWaveformBars(
+                                    meter: hifzVoice.meter,
+                                    isActive: hifzVoice.isListening,
+                                    tint: t.accent
+                                )
+                            }
+                        }
+
+                        if let errText = hifzVoice.statusErrorMessage {
+                            Text(errText)
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.80)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            Button(action: onStepVoiceHifzVerse) {
+                                VStack(alignment: .leading, spacing: 0.5) {
+                                    Text("\(L.verse(lang)) \(hifzVoice.targetAyahNumber) · \(hifzVoice.revealedVeiledCount)/\(max(1, hifzVoice.totalVeiledCount))")
+                                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(t.primaryInk)
+                                        .lineLimit(1)
+                                        .contentTransition(.numericText())
+
+                                    if let matched = hifzVoice.lastMatchedArabicWord, !matched.isEmpty {
+                                        Text(matched)
+                                            .font(store.arabicFontChoice.swiftUIFont(size: 12.5))
+                                            .foregroundStyle(t.accent)
+                                            .lineLimit(1)
+                                    } else {
+                                        Text(
+                                            L.m(
+                                                lang,
+                                                en: "Recite to reveal…",
+                                                id: "Lafalkan ayat…",
+                                                nl: "Reciteer vers…",
+                                                fr: "Récitez le verset…",
+                                                de: "Vers rezitieren…",
+                                                zh: "朗诵自动揭词…",
+                                                ja: "暗唱して表示…"
+                                            )
+                                        )
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(t.secondaryInk)
+                                        .lineLimit(1)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        HStack(spacing: 5) {
+                            if hifzVoice.isListening && hifzVoice.statusErrorMessage == nil {
+                                Button {
+                                    hifzVoice.revealSingleWordHint()
+                                } label: {
+                                    Image(systemName: "eye")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(t.primaryInk)
+                                        .frame(width: 30, height: 30)
+                                        .background(t.insetSurface, in: Circle())
+                                }
+                                .quranLiquidPress(intensity: 1.08)
+                                .accessibilityLabel(
+                                    L.m(
+                                        lang,
+                                        en: "Reveal 1 word hint",
+                                        id: "Buka petunjuk 1 kata",
+                                        nl: "Toon 1 woord",
+                                        fr: "Indice d'un mot",
+                                        de: "1 Wort aufdecken",
+                                        zh: "提示1个词",
+                                        ja: "1語ヒント"
+                                    )
+                                )
+                            }
+
+                            Button {
+                                QuranHaptics.light()
+                                hifzVoice.stopListening()
+                            } label: {
+                                Image(systemName: hifzVoice.statusErrorMessage != nil ? "xmark" : "stop.fill")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundStyle(t.primaryButtonLabel)
+                                    .frame(width: 30, height: 30)
+                                    .background(t.accent, in: Circle())
+                            }
+                            .quranLiquidPress(intensity: 1.08)
+                        }
+                    }
+                    .padding(.leading, 9)
+                    .padding(.trailing, 8)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: rowHeight)
+                    .contentShape(Capsule(style: .continuous))
+                    .modifier(ReaderDockGlassCapsuleModifier(glassID: "reader-hifz-voice-pill", namespace: readerDockNamespace))
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .trailing)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.86, anchor: .trailing))
+                        )
+                    )
                 } else {
                     Spacer(minLength: 8)
+
+                    if isHifzVoiceEligible {
+                        Button {
+                            QuranHaptics.selection()
+                            onToggleVoiceHifz()
+                        } label: {
+                            Image(systemName: "mic.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(t.accent)
+                                .frame(width: rowHeight, height: rowHeight)
+                                .contentShape(Circle())
+                                .modifier(ReaderDockGlassCapsuleModifier(glassID: "reader-hifz-voice-pill", namespace: readerDockNamespace))
+                        }
+                        .buttonStyle(.plain)
+                        .quranLiquidPress(intensity: 1.12)
+                        .transition(
+                            .asymmetric(
+                                insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .trailing)),
+                                removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.80, anchor: .trailing))
+                            )
+                        )
+                        .accessibilityLabel(
+                            L.m(
+                                lang,
+                                en: "Voice Hifz Reveal",
+                                id: "Tes Hafalan Suara",
+                                nl: "Hifz stemtest",
+                                fr: "Test vocal Hifz",
+                                de: "Hifz-Sprachtest",
+                                zh: "语音背诵测试",
+                                ja: "音声暗記テスト"
+                            )
+                        )
+                    }
 
                     QuranHoldSlideToStopPlayOrb(
                         namespace: readerDockNamespace,
@@ -5788,6 +6138,8 @@ private struct ReaderBottomDockBar: View {
         }
         .animation(QuranLiquidSpring.islandMorph, value: hasAudio)
         .animation(QuranLiquidSpring.islandMorph, value: isShowingHifzPill)
+        .animation(QuranLiquidSpring.islandMorph, value: isVoicePillExpanded)
+        .animation(QuranLiquidSpring.islandMorph, value: isHifzVoiceEligible)
         .animation(QuranLiquidSpring.islandMorph, value: activeNotice)
         .onChange(of: store.hifzBlurMode.isActive) { _, isActive in
             if !isActive && showHifzAudioNotice {
@@ -6035,6 +6387,8 @@ private struct SurahTafsirStudyView: View {
     @Binding var activeAyahNumber: Int
     @Binding var isCondensedDock: Bool
     let onOpenSurah: (Int) -> Void
+    let onStudyCrossRefVerse: (_ targetSurahNumber: Int, _ targetAyahNumber: Int) -> Void
+    let onJumpToMushafVerse: (_ targetSurahNumber: Int, _ targetAyahNumber: Int, _ page: Int) -> Void
 
     @State private var activeEdition: TafsirEdition = .ibnKathir
     @State private var payload: TafsirPayload? = nil
@@ -6365,6 +6719,20 @@ private struct SurahTafsirStudyView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 38)
                     .quranEditorialSurface(cornerRadius: 22)
+                }
+
+                // 4. Offline-First Deep Tadabbur, Thematic Related Verses & Mutasyabihat Wording Diff Studio
+                if let ayah = currentAyah {
+                    QuranTadabburInsightsSection(
+                        surah: surah,
+                        ayah: ayah,
+                        onStudyVerseInPlace: { targetS, targetA in
+                            onStudyCrossRefVerse(targetS, targetA)
+                        },
+                        onOpenVerseInMushaf: { targetS, targetA, targetPage in
+                            onJumpToMushafVerse(targetS, targetA, targetPage)
+                        }
+                    )
                 }
 
                 Color.clear.frame(height: max(36, SurahReaderView.snugReaderContentBottomPadding - 12))
