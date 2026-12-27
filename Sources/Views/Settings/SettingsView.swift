@@ -169,6 +169,7 @@ struct SettingsView: View {
     private func replayManazilStreakAnimation() {
         streakEntranceTask?.cancel()
         store.recalculateUnifiedHabitStreak()
+        store.syncWidgetSharedDefaults()
         let targetDays = store.streakDays
         var resetTx = Transaction()
         resetTx.disablesAnimations = true
@@ -286,8 +287,8 @@ struct SettingsView: View {
                                 .id("settings-root-top")
 
                             VStack(alignment: .leading, spacing: 16) {
-                                // 1. Clean Minimalist Native iOS Overview Card + Elongated Realistic Glowing Lunar Streak Pillbar
-                                VStack(alignment: .leading, spacing: 14) {
+                                // 1. Clean Minimalist Native iOS Unified Overview Card (Integrated 3D Selenographic Lunar Streak + Quick Overview — Zero Inner Pillbar!)
+                                VStack(alignment: .leading, spacing: 15) {
                                     MeManazilLunarStreakWidget(
                                         streakDays: store.streakDays,
                                         displayedDays: streakDisplayedCount,
@@ -391,12 +392,36 @@ struct SettingsView: View {
                                 }
                                 .padding(16)
                                 .background {
-                                    MeProfileOpticalSilkSurface(
-                                        edition: theme,
-                                        tokens: t,
-                                        isDark: isDarkResolved,
-                                        cornerRadius: 20
-                                    )
+                                    ZStack {
+                                        MeProfileOpticalSilkSurface(
+                                            edition: theme,
+                                            tokens: t,
+                                            isDark: isDarkResolved,
+                                            cornerRadius: 22
+                                        )
+
+                                        // Unclipped card-level lunar aura radiating seamlessly behind the 54pt 3D Moon sphere (clipped only by the outer card!)
+                                        GeometryReader { cardGeo in
+                                            let moonGlowColor = isDarkResolved
+                                                ? Color(red: 1.0, green: 0.97, blue: 0.88)
+                                                : t.accent
+                                            RadialGradient(
+                                                stops: [
+                                                    .init(color: moonGlowColor.opacity(isDarkResolved ? 0.22 : 0.13), location: 0.0),
+                                                    .init(color: (isDarkResolved ? t.accent : t.softGold).opacity(isDarkResolved ? 0.10 : 0.07), location: 0.42),
+                                                    .init(color: .clear, location: 1.0)
+                                                ],
+                                                center: UnitPoint(
+                                                    x: min(0.5, 43.0 / max(1, cardGeo.size.width)),
+                                                    y: min(0.6, 43.0 / max(1, cardGeo.size.height))
+                                                ),
+                                                startRadius: 12,
+                                                endRadius: 148
+                                            )
+                                        }
+                                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                        .allowsHitTesting(false)
+                                    }
                                 }
 
                                 // 2. Inline Interactive Native iOS Habit Summary (SwiftCharts + Prayer Progress + Highlights)
@@ -5195,206 +5220,133 @@ private struct MeManazilLunarStreakWidget: View {
         }
     }
 
-    private var capsuleSkyColors: (top: Color, bottom: Color) {
-        let trait = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
-        let accentUI = UIColor(tokens.accent).resolvedColor(with: trait)
-        let insetUI = UIColor(tokens.insetSurface).resolvedColor(with: trait)
-
-        var ah: CGFloat = 0, aSat: CGFloat = 0, av: CGFloat = 0, aa: CGFloat = 1
-        let hasAccentHSB = accentUI.getHue(&ah, saturation: &aSat, brightness: &av, alpha: &aa)
-        var ih: CGFloat = 0, iSat: CGFloat = 0, iv: CGFloat = 0, ia: CGFloat = 1
-        let hasInsetHSB = insetUI.getHue(&ih, saturation: &iSat, brightness: &iv, alpha: &ia)
-
-        if (!hasAccentHSB || aSat < 0.08) && (!hasInsetHSB || iSat < 0.08) {
-            // Pure obsidian-charcoal nocturnal sky for monochrome Ink theme
-            return isDark
-                ? (Color(red: 0.072, green: 0.074, blue: 0.084), Color(red: 0.128, green: 0.132, blue: 0.148))
-                : (Color(red: 0.145, green: 0.148, blue: 0.165), Color(red: 0.225, green: 0.230, blue: 0.255))
-        }
-
-        var hueGap = abs(ih - ah)
-        if hueGap > 0.5 { hueGap = 1.0 - hueGap }
-        let skyHue: CGFloat = (isDark && iSat >= 0.10 && hueGap > 0.18) ? ih : ah
-        let refSat: CGFloat = max(aSat, iSat)
-        let topSat = isDark ? min(0.56, max(0.24, refSat * 0.64)) : min(0.48, max(0.22, refSat * 0.54))
-        let botSat = isDark ? min(0.52, max(0.22, refSat * 0.58)) : min(0.44, max(0.20, refSat * 0.48))
-
-        let topUI = UIColor(hue: skyHue, saturation: topSat, brightness: isDark ? 0.14 : 0.25, alpha: 1.0)
-        let botUI = UIColor(hue: skyHue, saturation: botSat, brightness: isDark ? 0.23 : 0.36, alpha: 1.0)
-        return (Color(uiColor: topUI), Color(uiColor: botUI))
-    }
-
     var body: some View {
         let liveIllum = max(0.05, targetLunarIllumination * max(0.08, revealProgress))
         let liveArc = max(0.0, min(1.0, targetOrbitalArc * revealProgress))
-        let sky = capsuleSkyColors
-        let pulseBoost: Double = haloPulse ? 1.10 : 0.92
-        let activityBoost: Double = isTodayActive ? 1.08 : 0.90
+        let cycleDay = streakDays > 0 ? (((streakDays - 1) % 30) + 1) : 0
+        let pulseBoost: Double = haloPulse ? 1.08 : 0.92
 
         Button(action: onTap) {
             HStack(spacing: 14) {
-                ManazilSphericalMoonOrbView(
-                    illumination: liveIllum,
-                    orbitalArc: liveArc,
-                    isTodayActive: isTodayActive,
-                    haloPulse: haloPulse,
-                    tokens: tokens,
-                    isDark: isDark
-                )
-                .frame(width: 42, height: 42)
-
-                VStack(alignment: .leading, spacing: 1.5) {
-                    Text(
-                        L.m(
-                            lang,
-                            en: "Streak",
-                            id: "Streak",
-                            nl: "Streak",
-                            fr: "Série",
-                            de: "Serie",
-                            zh: "连续",
-                            ja: "連続"
+                // Direct Open-Card 54pt 3D Selenographic Moon Sphere with Soft Unclipped Limb Radiance (Zero Inner Pillbar!)
+                ZStack {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                stops: [
+                                    .init(color: (isDark ? Color(red: 1.0, green: 0.98, blue: 0.90) : tokens.accent).opacity((isDark ? 0.38 : 0.16) * Double(0.45 + 0.55 * liveIllum) * pulseBoost), location: 0.0),
+                                    .init(color: (isDark ? Color(red: 0.84, green: 0.91, blue: 1.0) : tokens.softGold).opacity((isDark ? 0.14 : 0.08) * pulseBoost), location: 0.52),
+                                    .init(color: .clear, location: 1.0)
+                                ],
+                                center: .center,
+                                startRadius: 16,
+                                endRadius: 46
+                            )
                         )
-                    )
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.74))
-                    .lineLimit(1)
+                        .frame(width: 92, height: 92)
+                        .padding(-19)
+                        .allowsHitTesting(false)
 
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    ManazilSphericalMoonOrbView(
+                        illumination: liveIllum,
+                        orbitalArc: liveArc,
+                        isTodayActive: isTodayActive,
+                        haloPulse: haloPulse,
+                        tokens: tokens,
+                        isDark: isDark
+                    )
+                    .frame(width: 54, height: 54)
+                    .shadow(
+                        color: isDark
+                            ? Color(red: 1.0, green: 0.96, blue: 0.84).opacity(0.24 * Double(liveIllum))
+                            : Color.black.opacity(0.16),
+                        radius: isDark ? 10 : 7,
+                        x: 0,
+                        y: isDark ? 0 : 3
+                    )
+                }
+                .frame(width: 54, height: 54)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text("\(displayedDays)")
-                            .font(.system(size: 23, weight: .bold, design: .rounded).monospacedDigit())
-                            .tracking(-0.35)
-                            .foregroundStyle(Color.white)
+                            .font(.system(size: 29, weight: .bold, design: .rounded).monospacedDigit())
+                            .tracking(-0.6)
+                            .foregroundStyle(tokens.primaryInk)
                             .contentTransition(.numericText(value: Double(displayedDays)))
 
                         Text(dayUnitLabel)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.78))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(tokens.secondaryInk)
                             .lineLimit(1)
+                    }
+
+                    HStack(spacing: 5) {
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Streak",
+                                id: "Streak",
+                                nl: "Streak",
+                                fr: "Série",
+                                de: "Serie",
+                                zh: "连续",
+                                ja: "連続"
+                            )
+                        )
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(tokens.secondaryInk)
+
+                        Text("·")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(tokens.secondaryInk.opacity(0.55))
+
+                        Text(lunarPhaseTitle)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(tokens.accent)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.84)
                     }
                 }
 
-                Spacer(minLength: 10)
+                Spacer(minLength: 8)
 
                 VStack(alignment: .trailing, spacing: 7) {
-                    Text(lunarPhaseTitle)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color(red: 1.0, green: 0.96, blue: 0.86))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(isTodayActive ? tokens.accent : tokens.hairline)
+                            .frame(width: 5.5, height: 5.5)
+
+                        Text("\(cycleDay)/30")
+                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(isTodayActive ? tokens.primaryInk : tokens.secondaryInk)
+                    }
 
                     ZStack(alignment: .leading) {
                         Capsule(style: .continuous)
-                            .fill(Color.white.opacity(0.18))
-                            .frame(width: 88, height: 4.5)
+                            .fill(tokens.hairline.opacity(isDark ? 1.0 : 0.85))
+                            .frame(width: 74, height: 4.5)
 
                         Capsule(style: .continuous)
                             .fill(
                                 LinearGradient(
                                     colors: [
-                                        Color(red: 0.76, green: 0.86, blue: 1.0),
-                                        Color(red: 1.0, green: 0.96, blue: 0.84)
+                                        tokens.accent.opacity(0.70),
+                                        tokens.accent
                                     ],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
                             )
-                            .frame(width: max(streakDays > 0 ? 7.5 : 4.5, 88 * liveArc), height: 4.5)
-                            .shadow(
-                                color: Color(red: 1.0, green: 0.95, blue: 0.80).opacity(0.45 * Double(liveIllum)),
-                                radius: 4,
-                                x: 0,
-                                y: 0
-                            )
+                            .frame(width: max(streakDays > 0 ? 7.0 : 4.5, 74 * liveArc), height: 4.5)
                     }
                 }
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 18)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity)
-            .background {
-                GeometryReader { pillGeo in
-                    let h = pillGeo.size.height
-                    // Exact center of the 42×42 moon sphere (14pt leading padding + 21pt radius = 35pt), biased subtly toward the sunlit right limb
-                    let moonRadius: CGFloat = 19.2
-                    let moonCenterX: CGFloat = 35.0
-                    let moonCenterY: CGFloat = h * 0.5
-                    let sunLimbX: CGFloat = moonCenterX + moonRadius * 0.16 * (1.0 - liveIllum * 0.45)
-                    let lumScale = Double(0.45 + 0.55 * liveIllum) * pulseBoost * activityBoost
-
-                    ZStack {
-                        LinearGradient(
-                            colors: [sky.top, sky.bottom],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-
-                        // 1. Wide Natural Atmospheric Sky Dispersion (Zero inner box — radiates freely across the full pillbar sky!)
-                        RadialGradient(
-                            stops: [
-                                .init(color: Color(red: 1.0, green: 0.975, blue: 0.89).opacity(0.24 * lumScale), location: 0.00),
-                                .init(color: Color(red: 0.88, green: 0.93, blue: 1.0).opacity(0.13 * lumScale), location: 0.28),
-                                .init(color: Color(red: 0.82, green: 0.89, blue: 1.0).opacity(0.055 * lumScale), location: 0.56),
-                                .init(color: Color(red: 0.80, green: 0.88, blue: 1.0).opacity(0.014 * lumScale), location: 0.82),
-                                .init(color: Color.clear, location: 1.00)
-                            ],
-                            center: UnitPoint(
-                                x: Double(sunLimbX / max(1, pillGeo.size.width)),
-                                y: 0.50
-                            ),
-                            startRadius: moonRadius * 0.72,
-                            endRadius: 155
-                        )
-
-                        // 2. Soft Inverse-Square Lunar Limb Corona (6-stop Gaussian decay reaching true 0.0 alpha smoothly — zero square Canvas edge!)
-                        Circle()
-                            .fill(
-                                RadialGradient(
-                                    stops: [
-                                        .init(color: Color(red: 1.0, green: 0.99, blue: 0.94).opacity(0.56 * lumScale), location: 0.00),
-                                        .init(color: Color(red: 1.0, green: 0.975, blue: 0.89).opacity(0.34 * lumScale), location: 0.24),
-                                        .init(color: Color(red: 0.92, green: 0.95, blue: 1.0).opacity(0.16 * lumScale), location: 0.48),
-                                        .init(color: Color(red: 0.86, green: 0.91, blue: 1.0).opacity(0.055 * lumScale), location: 0.70),
-                                        .init(color: Color(red: 0.84, green: 0.90, blue: 1.0).opacity(0.012 * lumScale), location: 0.88),
-                                        .init(color: Color.clear, location: 1.00)
-                                    ],
-                                    center: .center,
-                                    startRadius: moonRadius * 0.76,
-                                    endRadius: moonRadius * 2.45
-                                )
-                            )
-                            .frame(width: moonRadius * 5.0, height: moonRadius * 5.0)
-                            .position(x: sunLimbX, y: moonCenterY)
-                    }
-                }
-                .clipShape(Capsule(style: .continuous))
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: Color.white.opacity(isDark ? 0.32 : 0.48), location: 0.0),
-                                    .init(color: Color.white.opacity(isDark ? 0.10 : 0.16), location: 0.55),
-                                    .init(color: Color.white.opacity(isDark ? 0.16 : 0.24), location: 1.0)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 0.85
-                        )
-                )
-                .shadow(
-                    color: Color.black.opacity(isDark ? 0.32 : 0.10),
-                    radius: 8,
-                    x: 0,
-                    y: 3
-                )
-            }
-            .contentShape(Capsule(style: .continuous))
+            .padding(.vertical, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .quranLiquidPress(intensity: 1.08)
         .onAppear {
             withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
                 haloPulse = true

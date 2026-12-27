@@ -1279,10 +1279,10 @@ private enum WidgetPhysicalTextures {
         return cg
     }
 
-    /// Renders a high-definition 272×272 Astronomical Solar Photosphere with Eddington Limb Darkening, 3D Foreshortened Convective Granulation, Magnetic Faculae, and Subtle Sunspot Active Regions!
+    /// Renders a true-to-life 288×288 Photographic Atmospheric Sky Sun (Blinding White-Hot Photosphere Core + Smooth Physical Eddington Limb Falloff + Continuous Mie Circumsolar Aureole — Zero Artificial Voronoi Speckles or Dark Spots!).
     static func renderSolarPhotosphereImage(horizonWarmth: Double, accentedGlass: Bool) -> CGImage? {
         let wClamped = min(1.0, max(0.0, horizonWarmth))
-        let wBucket = Int((wClamped * 6.0).rounded())
+        let wBucket = Int((wClamped * 8.0).rounded())
         let cacheKey = wBucket * 10 + (accentedGlass ? 1 : 0)
 
         cacheLock.lock()
@@ -1292,100 +1292,79 @@ private enum WidgetPhysicalTextures {
         }
         cacheLock.unlock()
 
-        let dim = 272
+        let dim = 288
         var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
         let invR = 2.0 / Double(dim)
 
-        struct Sunspot {
-            let x: Double, y: Double, umbraR: Double, penumbraR: Double, depth: Double
-        }
-        let spots: [Sunspot] = [
-            Sunspot(x: -0.28, y: -0.14, umbraR: 0.022, penumbraR: 0.056, depth: 0.46),
-            Sunspot(x: -0.21, y: -0.11, umbraR: 0.013, penumbraR: 0.034, depth: 0.34),
-            Sunspot(x:  0.34, y:  0.19, umbraR: 0.016, penumbraR: 0.042, depth: 0.38)
-        ]
+        // Normalized solar photosphere radius within the 288×288 optical PSF field (outer 0.44...1.0 carries continuous Mie circumsolar diffraction glow so there is zero hard sticker edge!)
+        let discR = 0.44
 
         for py in 0..<dim {
             let ny = (Double(py) + 0.5) * invR - 1.0
             for px in 0..<dim {
                 let nx = (Double(px) + 0.5) * invR - 1.0
-                let r2 = nx * nx + ny * ny
-                if r2 > 1.0 { continue }
+                let r = hypot(nx, ny)
+                if r >= 1.0 { continue }
 
                 let idx = (py * dim + px) * 4
-                let r = sqrt(r2)
-                let mu = sqrt(max(0.0004, 1.0 - r2)) // cos(theta) on the 3D solar sphere
+                // Ultra-delicate <1.2% optical dithering silk solely to eliminate 8-bit gradient banding
+                let microDither = (hash2D(px &* 7 &+ 13, py &* 11 &+ 29) - 0.5) * 0.010
 
-                // 1. 3D Spherical Convective Solar Granulation (naturally foreshortens toward the solar limb!)
-                let warp = fbm(nx * 5.2 + 3.1, ny * 5.2 + mu * 2.4, octaves: 3) - 0.5
-                let gx = nx * 27.0 + warp * 1.4
-                let gy = ny * 27.0 - warp * 1.4
-                let gz = mu * 27.0 + warp * 0.9
-                let gran = cellular3D(gx, gy, gz)
-                let superGran = cellular3D(nx * 9.5 + 4.2, ny * 9.5 - 1.8, mu * 9.5 + 2.7)
-                let plasmaTurb = fbm(nx * 18.0 + 7.4, ny * 18.0 - 5.1, octaves: 4)
+                var sr: Double = 0
+                var sg: Double = 0
+                var sb: Double = 0
+                var alpha: Double = 0
 
-                // Bright boiling granule cores + darker intergranular convective lanes
-                let granuleCore = max(0.0, 1.0 - gran.f1 * 1.55)
-                let laneDarkening = min(1.0, gran.edge * 3.2)
-                let granulation = (0.58 * granuleCore + 0.42 * laneDarkening) * 0.16 + (plasmaTurb - 0.5) * 0.09 + (1.0 - min(1.0, superGran.f1 * 1.3)) * 0.05
+                if r <= discR {
+                    let u = r / discR
+                    let mu = sqrt(max(0.0, 1.0 - u * u))
 
-                // 2. Magnetic Faculae Filigree near the limb (0.20 < mu < 0.72)
-                let limbZone = exp(-pow((mu - 0.44) / 0.22, 2.0))
-                let faculaRidge = pow(max(0.0, 1.0 - min(1.0, superGran.edge * 4.5)), 2.2)
-                let faculae = limbZone * faculaRidge * 0.19
+                    // Authentic daylight camera HDR solar photosphere: incandescent white-hot center -> warm champagne-gold Eddington limb
+                    let coreBloom = pow(mu, 0.55)
+                    let limbWarmth = pow(1.0 - mu, 1.35)
 
-                // 3. Subtle Astronomically Proportioned Sunspot Active Groups + Striated Penumbra
-                var spotAtten = 1.0
-                for sp in spots {
-                    let dx = nx - sp.x
-                    let dy = (ny - sp.y) * 1.08
-                    let d = hypot(dx, dy)
-                    if d < sp.penumbraR {
-                        let ang = atan2(dy, dx)
-                        let filaments = 0.86 + 0.14 * sin(ang * 22.0)
-                        if d < sp.umbraR {
-                            let u = d / sp.umbraR
-                            spotAtten -= sp.depth * (1.0 - 0.25 * u * u)
-                        } else {
-                            let pFrac = (d - sp.umbraR) / max(0.001, sp.penumbraR - sp.umbraR)
-                            let pen = (1.0 - pFrac * pFrac) * 0.44 * filaments
-                            spotAtten -= sp.depth * pen
-                        }
-                    } else if d < sp.penumbraR * 2.1 {
-                        // Bright facular plage collar surrounding sunspot group
-                        let plage = exp(-pow((d - sp.penumbraR * 1.25) / (sp.penumbraR * 0.5), 2.0))
-                        spotAtten += plage * 0.075 * limbZone
-                    }
+                    sr = 1.0
+                    sg = min(1.0, 0.996 * coreBloom + (0.94 - 0.17 * wClamped) * (1.0 - coreBloom) + 0.03 * mu)
+                    sb = min(1.0, 0.985 * pow(mu, 0.82) + (0.78 - 0.36 * wClamped) * (1.0 - pow(mu, 0.82)) - 0.04 * limbWarmth * wClamped)
+
+                    // Seamless optical limb bloom across the outer 7% of the solar disc (no razor-sharp vector circle!)
+                    let limbSoft = u > 0.92 ? (1.0 - 0.08 * ((u - 0.92) / 0.08)) : 1.0
+                    alpha = min(1.0, max(0.0, limbSoft))
+                } else {
+                    // Continuous circumsolar Mie forward-scattering aureole + optical lens diffraction skirt (r in discR...1.0)
+                    let d = (r - discR) / (1.0 - discR)
+                    let innerCorona = exp(-d * 5.6) * 0.86
+                    let wideMie = exp(-d * 2.35) * 0.30
+                    let outerFade = pow(max(0.0, 1.0 - d), 1.85)
+                    let glow = min(0.92, (innerCorona + wideMie) * outerFade)
+
+                    // Subtle natural atmospheric thermal air-shimmer variation (<2%)
+                    let ang = atan2(ny, nx)
+                    let airSilk = 0.985 + 0.015 * sin(ang * 4.0 + 0.7) * cos(ang * 3.0 - 0.4)
+
+                    sr = 1.0
+                    sg = min(1.0, (0.94 - 0.18 * wClamped) * (1.0 - d * 0.16))
+                    sb = min(1.0, max(0.18, (0.76 - 0.34 * wClamped) * (1.0 - d * 0.38)))
+                    alpha = min(1.0, max(0.0, glow * airSilk + microDither * outerFade))
                 }
 
-                // 4. Physical Eddington Wavelength-Dependent Solar Limb Darkening: I_lambda(mu)
-                let iRed   = 0.50 + 0.66 * mu - 0.16 * mu * mu
-                let iGreen = 0.24 + 0.96 * mu - 0.20 * mu * mu
-                let iBlue  = 0.06 + 1.04 * pow(mu, 1.38) - 0.10 * mu * mu
-
-                let mod = max(0.28, (1.0 + granulation + faculae) * spotAtten)
-                let warmthShift = wClamped
-
-                let sr = min(1.0, max(0.0, iRed * mod * 1.04))
-                let sg = min(1.0, max(0.0, iGreen * mod * (0.95 - 0.11 * warmthShift)))
-                let sb = min(1.0, max(0.0, iBlue * mod * (0.78 - 0.30 * warmthShift)))
-
-                let edgeAA = max(0.0, min(1.0, (1.0 - r) * Double(dim) * 0.52))
+                sr = min(1.0, max(0.0, sr + microDither))
+                sg = min(1.0, max(0.0, sg + microDither))
+                sb = min(1.0, max(0.0, sb + microDither))
 
                 if accentedGlass {
-                    let lum = min(1.0, max(0.08, 0.28 * sr + 0.58 * sg + 0.14 * sb))
-                    let glassAlpha = edgeAA * min(1.0, max(0.30, 0.32 + 0.70 * lum))
+                    let lum = min(1.0, max(0.05, 0.299 * sr + 0.587 * sg + 0.114 * sb))
+                    let glassAlpha = min(1.0, max(0.0, alpha * (0.28 + 0.72 * lum)))
                     let aByte = UInt8(max(0, min(255, Int((glassAlpha * 255.0).rounded()))))
                     let af = Double(aByte) / 255.0
-                    let cVal = min(1.0, 0.26 + 0.76 * lum)
+                    let cVal = min(1.0, 0.30 + 0.70 * lum)
                     let bVal = UInt8(max(0, min(255, Int((cVal * af * 255.0).rounded()))))
                     pixels[idx + 0] = bVal
                     pixels[idx + 1] = bVal
                     pixels[idx + 2] = bVal
                     pixels[idx + 3] = aByte
                 } else {
-                    let aByte = UInt8(max(0, min(255, Int((edgeAA * 255.0).rounded()))))
+                    let aByte = UInt8(max(0, min(255, Int((alpha * 255.0).rounded()))))
                     let af = Double(aByte) / 255.0
                     pixels[idx + 0] = UInt8(max(0, min(255, Int((sr * af * 255.0).rounded()))))
                     pixels[idx + 1] = UInt8(max(0, min(255, Int((sg * af * 255.0).rounded()))))
@@ -1569,7 +1548,7 @@ private struct WidgetSelenographicMoonOrb: View {
     }
 }
 
-/// Giant Photorealistic Solar Photosphere (Eddington Limb Darkening, 3D Convective Granulation, Magnetic Faculae & Atmospheric Corona!).
+/// Photorealistic Atmospheric Sky Sun (Blinding White-Gold Photosphere + Multi-Layer Rayleigh/Mie Atmospheric Corona — Zero Hard Sticker Outline!).
 private struct WidgetSolarPhotosphereOrb: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let diameter: CGFloat
@@ -1578,38 +1557,34 @@ private struct WidgetSolarPhotosphereOrb: View {
     var body: some View {
         let w = min(1.0, max(0.0, horizonWarmth))
         let isAccented = (renderingMode != .fullColor)
-        let innerGlow = Color(red: 1.0, green: 0.88 - 0.16 * w, blue: 0.56 - 0.24 * w)
-        let outerScatter = Color(red: 0.98, green: 0.66 - 0.18 * w, blue: 0.32 - 0.12 * w)
-        let coronaScale: CGFloat = 1.92
+        let coreAura = Color(red: 1.0, green: 0.95 - 0.12 * w, blue: 0.80 - 0.24 * w)
+        let midScatter = Color(red: 1.0, green: 0.84 - 0.18 * w, blue: 0.54 - 0.22 * w)
+        let outerScatter = Color(red: 0.98, green: 0.68 - 0.18 * w, blue: 0.38 - 0.14 * w)
+        // `diameter` represents the visible solar photosphere disc; the PSF CGImage spans `diameter / 0.44` to include its seamless circumsolar corona!
+        let psfFieldSize = diameter / 0.44
+        let wideSkyBloomSize = diameter * 3.25
 
         ZStack {
+            // Wide Rayleigh/Mie atmospheric sky dispersion halo
             RadialGradient(
                 stops: [
-                    .init(color: innerGlow.opacity(isAccented ? 0.24 : 0.48), location: 0.00),
-                    .init(color: innerGlow.opacity(isAccented ? 0.12 : 0.24), location: 0.32),
-                    .init(color: outerScatter.opacity(isAccented ? 0.05 : 0.10), location: 0.64),
+                    .init(color: coreAura.opacity(isAccented ? 0.20 : 0.44), location: 0.00),
+                    .init(color: midScatter.opacity(isAccented ? 0.12 : 0.24), location: 0.30),
+                    .init(color: outerScatter.opacity(isAccented ? 0.05 : 0.10), location: 0.62),
                     .init(color: .clear, location: 1.00)
                 ],
                 center: .center,
-                startRadius: diameter * 0.36,
-                endRadius: diameter * coronaScale * 0.5
+                startRadius: diameter * 0.28,
+                endRadius: wideSkyBloomSize * 0.5
             )
-            .frame(width: diameter * coronaScale, height: diameter * coronaScale)
+            .frame(width: wideSkyBloomSize, height: wideSkyBloomSize)
 
             if let cgImg = WidgetPhysicalTextures.renderSolarPhotosphereImage(
                 horizonWarmth: w,
                 accentedGlass: isAccented
             ) {
                 widgetCelestialRasterImage(cgImg)
-                    .frame(width: diameter, height: diameter)
-                    .overlay(
-                        Circle()
-                            .strokeBorder(
-                                Color(red: 1.0, green: 0.93, blue: 0.76).opacity(isAccented ? 0.34 : 0.28),
-                                lineWidth: 0.75
-                            )
-                    )
-                    .shadow(color: innerGlow.opacity(isAccented ? 0.20 : 0.42), radius: 12, x: 0, y: 2)
+                    .frame(width: psfFieldSize, height: psfFieldSize)
             }
         }
         .frame(width: diameter, height: diameter)
@@ -1770,15 +1745,18 @@ private struct WidgetAstronomicalSkyBackdrop: View {
     }
 }
 
-/// Foreground Giant Celestial Sun / Moon Hero Layer — Placed OUTSIDE `.containerBackground` so it NEVER disappears when iOS Home Screen is set to Transparent / Clear!
+/// Foreground Celestial Sun / Moon Hero Layer — Placed OUTSIDE `.containerBackground` so it NEVER disappears when iOS Home Screen is set to Transparent / Clear!
+/// Coordinates (`anchorXFraction`, `anchorYFraction`) are normalized against the true padded widget content frame (`0.0 ... 1.0`), ensuring the Sun & Moon always sit inside an open sky pocket without awkward top-border clipping!
 private struct WidgetGiantCelestialStage: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let date: Date
     let snapshot: PrayerSnapshot?
     let hijriDay: Int
-    let diameter: CGFloat
+    let solarDiscDiameter: CGFloat
+    let lunarDiscDiameter: CGFloat
     let anchorXFraction: CGFloat
-    let anchorYOffset: CGFloat
+    let anchorYFraction: CGFloat
+    var transitDriftSpan: CGFloat = 10.0
 
     var body: some View {
         let sky = WidgetSkyAtmosphere.compute(date: date, snapshot: snapshot)
@@ -1791,43 +1769,44 @@ private struct WidgetGiantCelestialStage: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
-            let driftX = CGFloat(sky.transitProgress - 0.5) * 14.0
+            let u = CGFloat(sky.transitProgress)
+            let driftX = (u - 0.5) * transitDriftSpan
+            // Subtle natural diurnal elevation arc (slightly higher at solar/lunar culmination, gently lower near dawn/dusk)
+            let arcLiftY = -CGFloat(sin(Double(u) * .pi)) * 5.0
             let posX = w * anchorXFraction + driftX
-            let posY = anchorYOffset
+            let posY = h * anchorYFraction + arcLiftY
 
             ZStack {
                 if sky.isDaylight {
                     WidgetSolarPhotosphereOrb(
-                        diameter: diameter,
+                        diameter: solarDiscDiameter,
                         horizonWarmth: sky.horizonWarmth
                     )
                     .position(x: posX, y: posY)
                 } else {
                     WidgetSelenographicMoonOrb(
                         illumination: moonIllum,
-                        diameter: diameter,
+                        diameter: lunarDiscDiameter,
                         isWaxing: isWaxing,
                         glowIntensity: 1.15
                     )
                     .position(x: posX, y: posY)
                 }
 
-                // Subtle bottom legibility gradient in full-color mode so foreground typography pops effortlessly over the giant celestial body
                 if !isGlass {
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: 0.0),
-                            .init(color: Color.black.opacity(0.16), location: 0.46),
-                            .init(color: Color.black.opacity(0.42), location: 1.0)
+                            .init(color: Color.black.opacity(0.14), location: 0.48),
+                            .init(color: Color.black.opacity(0.40), location: 1.0)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .frame(width: w, height: h)
+                    .padding(-24)
                 }
             }
         }
-        .padding(-22)
         .allowsHitTesting(false)
     }
 }
@@ -2206,9 +2185,11 @@ private struct PrayerWidgetView: View {
                     date: entry.date,
                     snapshot: snap,
                     hijriDay: entry.hijriDay,
-                    diameter: 184,
+                    solarDiscDiameter: 62,
+                    lunarDiscDiameter: 86,
                     anchorXFraction: 0.50,
-                    anchorYOffset: 62
+                    anchorYFraction: 0.21,
+                    transitDriftSpan: 24.0
                 )
             }
             .widgetURL(URL(string: "alquran://prayer"))
@@ -2296,9 +2277,11 @@ private struct PrayerWidgetView: View {
                     date: entry.date,
                     snapshot: snap,
                     hijriDay: entry.hijriDay,
-                    diameter: 142,
-                    anchorXFraction: 0.36,
-                    anchorYOffset: 24
+                    solarDiscDiameter: 50,
+                    lunarDiscDiameter: 68,
+                    anchorXFraction: 0.35,
+                    anchorYFraction: 0.25,
+                    transitDriftSpan: 12.0
                 )
             }
             .widgetURL(URL(string: "alquran://prayer"))
@@ -2308,28 +2291,12 @@ private struct PrayerWidgetView: View {
 
         default:
             VStack(alignment: .leading, spacing: 2.5) {
-                HStack(alignment: .center) {
-                    Text(snap.preset.cityName)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(skySecondary)
-                        .lineLimit(1)
-                        .shadow(color: textShadowColor, radius: 3, x: 0, y: 1)
-
-                    Spacer(minLength: 4)
-
-                    Button(intent: ToggleWidgetPrayerIntent(prayerID: nextID)) {
-                        Image(systemName: isMarkedDone ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 14.5, weight: .semibold))
-                            .foregroundStyle(isMarkedDone ? skyEmerald : skyPrimary.opacity(0.88))
-                            .frame(width: 24, height: 24)
-                            .background(
-                                isGlass ? Color.primary.opacity(0.14) : Color.black.opacity(0.28),
-                                in: Circle()
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .invalidatableContent()
-                }
+                Text(snap.preset.cityName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(skySecondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: 86, alignment: .leading)
+                    .shadow(color: textShadowColor, radius: 3, x: 0, y: 1)
 
                 Spacer(minLength: 8)
 
@@ -2340,10 +2307,27 @@ private struct PrayerWidgetView: View {
                         .lineLimit(1)
                         .widgetAccentable()
 
-                    Text(snap.formattedTime(snap.nextPrayer.time))
-                        .font(.system(size: 30, weight: .bold).monospacedDigit())
-                        .tracking(-0.9)
-                        .foregroundStyle(skyPrimary)
+                    HStack(alignment: .center, spacing: 6) {
+                        Text(snap.formattedTime(snap.nextPrayer.time))
+                            .font(.system(size: 30, weight: .bold).monospacedDigit())
+                            .tracking(-0.9)
+                            .foregroundStyle(skyPrimary)
+
+                        Spacer(minLength: 2)
+
+                        Button(intent: ToggleWidgetPrayerIntent(prayerID: nextID)) {
+                            Image(systemName: isMarkedDone ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(isMarkedDone ? skyEmerald : skyPrimary.opacity(0.88))
+                                .frame(width: 24, height: 24)
+                                .background(
+                                    isGlass ? Color.primary.opacity(0.14) : Color.black.opacity(0.26),
+                                    in: Circle()
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .invalidatableContent()
+                    }
 
                     Text(timerInterval: window, countsDown: true)
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -2367,9 +2351,11 @@ private struct PrayerWidgetView: View {
                     date: entry.date,
                     snapshot: snap,
                     hijriDay: entry.hijriDay,
-                    diameter: 126,
-                    anchorXFraction: 0.88,
-                    anchorYOffset: 24
+                    solarDiscDiameter: 54,
+                    lunarDiscDiameter: 76,
+                    anchorXFraction: 0.77,
+                    anchorYFraction: 0.23,
+                    transitDriftSpan: 8.0
                 )
             }
             .widgetURL(URL(string: "alquran://prayer"))
@@ -3282,41 +3268,41 @@ private struct WorshipTrackerWidgetView: View {
 
         if family == .systemSmall {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .center) {
-                    Text(
-                        entry.isRamadan
-                            ? AppLanguage.m(lang, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
-                            : AppLanguage.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
-                    )
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(skyGold)
-                    .lineLimit(1)
-                    .shadow(color: textShadowColor, radius: 3, x: 0, y: 1)
-                    .widgetAccentable()
-
-                    Spacer(minLength: 4)
-
-                    Button(intent: ToggleWidgetFastingIntent()) {
-                        Image(systemName: entry.fastedToday ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(entry.fastedToday ? skyEmerald : skyPrimary.opacity(0.88))
-                            .frame(width: 24, height: 24)
-                            .background(
-                                isGlass ? Color.primary.opacity(0.14) : Color.black.opacity(0.28),
-                                in: Circle()
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .invalidatableContent()
-                }
+                Text(
+                    entry.isRamadan
+                        ? AppLanguage.m(lang, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
+                        : AppLanguage.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
+                )
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(skyGold)
+                .lineLimit(1)
+                .shadow(color: textShadowColor, radius: 3, x: 0, y: 1)
+                .widgetAccentable()
 
                 Spacer(minLength: 8)
 
                 VStack(alignment: .leading, spacing: 2.5) {
-                    Text(entry.maghribTime)
-                        .font(.system(size: 28, weight: .bold).monospacedDigit())
-                        .tracking(-0.8)
-                        .foregroundStyle(skyPrimary)
+                    HStack(alignment: .center, spacing: 6) {
+                        Text(entry.maghribTime)
+                            .font(.system(size: 28, weight: .bold).monospacedDigit())
+                            .tracking(-0.8)
+                            .foregroundStyle(skyPrimary)
+
+                        Spacer(minLength: 2)
+
+                        Button(intent: ToggleWidgetFastingIntent()) {
+                            Image(systemName: entry.fastedToday ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .foregroundStyle(entry.fastedToday ? skyEmerald : skyPrimary.opacity(0.88))
+                                .frame(width: 24, height: 24)
+                                .background(
+                                    isGlass ? Color.primary.opacity(0.14) : Color.black.opacity(0.26),
+                                    in: Circle()
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .invalidatableContent()
+                    }
 
                     Text("\(AppLanguage.imsakWord(lang)) \(entry.imsakTime) · \(AppLanguage.maghribWord(lang))")
                         .font(.system(size: 10, weight: .semibold).monospacedDigit())
@@ -3343,9 +3329,11 @@ private struct WorshipTrackerWidgetView: View {
                     date: entry.date,
                     snapshot: entry.snapshot,
                     hijriDay: entry.hijriDay,
-                    diameter: 126,
-                    anchorXFraction: 0.88,
-                    anchorYOffset: 24
+                    solarDiscDiameter: 54,
+                    lunarDiscDiameter: 76,
+                    anchorXFraction: 0.77,
+                    anchorYFraction: 0.23,
+                    transitDriftSpan: 8.0
                 )
             }
             .widgetURL(URL(string: "alquran://prayer"))
@@ -3453,9 +3441,11 @@ private struct WorshipTrackerWidgetView: View {
                     date: entry.date,
                     snapshot: entry.snapshot,
                     hijriDay: entry.hijriDay,
-                    diameter: 138,
-                    anchorXFraction: 0.56,
-                    anchorYOffset: 16
+                    solarDiscDiameter: 46,
+                    lunarDiscDiameter: 62,
+                    anchorXFraction: 0.54,
+                    anchorYFraction: 0.19,
+                    transitDriftSpan: 12.0
                 )
             }
             .widgetURL(URL(string: "alquran://prayer"))
@@ -3592,13 +3582,12 @@ private struct HijriCalendarWidgetView: View {
                 GeometryReader { geo in
                     WidgetSelenographicMoonOrb(
                         illumination: illumination,
-                        diameter: 148,
+                        diameter: 112,
                         isWaxing: isWaxing,
                         glowIntensity: 1.22
                     )
-                    .position(x: geo.size.width - 42, y: geo.size.height * 0.50)
+                    .position(x: geo.size.width * 0.80, y: geo.size.height * 0.50)
                 }
-                .padding(-22)
                 .allowsHitTesting(false)
             }
             .widgetURL(URL(string: "alquran://agenda"))
@@ -3643,13 +3632,12 @@ private struct HijriCalendarWidgetView: View {
                 GeometryReader { geo in
                     WidgetSelenographicMoonOrb(
                         illumination: illumination,
-                        diameter: 134,
+                        diameter: 82,
                         isWaxing: isWaxing,
                         glowIntensity: 1.22
                     )
-                    .position(x: geo.size.width - 14, y: 28)
+                    .position(x: geo.size.width * 0.77, y: geo.size.height * 0.27)
                 }
-                .padding(-22)
                 .allowsHitTesting(false)
             }
             .widgetURL(URL(string: "alquran://agenda"))
@@ -3830,13 +3818,12 @@ private struct LunarStreakWidgetView: View {
                 GeometryReader { geo in
                     WidgetSelenographicMoonOrb(
                         illumination: illum,
-                        diameter: 142,
+                        diameter: 104,
                         isWaxing: true,
                         glowIntensity: 1.25
                     )
-                    .position(x: 56, y: geo.size.height * 0.50)
+                    .position(x: 48, y: geo.size.height * 0.50)
                 }
-                .padding(-22)
                 .allowsHitTesting(false)
             }
             .widgetURL(URL(string: "alquran://agenda"))
@@ -3900,13 +3887,12 @@ private struct LunarStreakWidgetView: View {
                 GeometryReader { geo in
                     WidgetSelenographicMoonOrb(
                         illumination: illum,
-                        diameter: 132,
+                        diameter: 82,
                         isWaxing: true,
                         glowIntensity: 1.25
                     )
-                    .position(x: geo.size.width - 14, y: 28)
+                    .position(x: geo.size.width * 0.77, y: geo.size.height * 0.27)
                 }
-                .padding(-22)
                 .allowsHitTesting(false)
             }
             .widgetURL(URL(string: "alquran://agenda"))

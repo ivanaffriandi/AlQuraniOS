@@ -701,6 +701,9 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
             store.audioLyricBarMode = lMode
         }
 
+        store.recalculateUnifiedHabitStreak()
+        store.syncWidgetSharedDefaults()
+
         let now = Date()
         lastSyncedAt = now
         lastBackupAt = now
@@ -1035,6 +1038,9 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
             tasks[dateKey] = existing
         }
         if tasks != store.agendaTasksByDate { store.agendaTasksByDate = tasks }
+
+        store.recalculateUnifiedHabitStreak()
+        store.syncWidgetSharedDefaults()
 
         if isICloudAccountSignedIn {
             let now = Date()

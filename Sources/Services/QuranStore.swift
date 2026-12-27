@@ -1727,10 +1727,11 @@ final class QuranStore: ObservableObject {
             snap.isRamadan = isRamadanNow
             snap.hijriDay = hDay
             snap.dailyPageGoal = max(1, dailyPageGoal)
+            let todayActive = isTodayHabitStreakActive
             snap.readPagesTodayCount = readPagesToday.count
             snap.readPagesAllCount = readPagesAllTime.count
-            snap.streakDays = streakDays
-            snap.isTodayStreakActive = isTodayHabitStreakActive
+            snap.streakDays = max(streakDays, todayActive ? 1 : 0)
+            snap.isTodayStreakActive = todayActive
             snap.todayHabitsDone = todayCompletedHabitPillarsCount
             snap.qadhaTarget = qadhaTargetDays
             snap.qadhaCompleted = qadhaCompletedDays
@@ -2526,6 +2527,10 @@ final class QuranStore: ObservableObject {
 
         if streakDays != computed {
             streakDays = computed
+        } else if QuranWidgetSharedBridge.readSnapshot()?.streakDays != computed {
+            writeWidgetSharedStateImmediately()
+            WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranLunarStreakWidget")
+            WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranReadingWidget")
         }
     }
 

@@ -1470,9 +1470,8 @@ struct HomeScreenWidgetsGuideSheet: View {
                                     Image(decorative: sunCG, scale: 2.0)
                                         .resizable()
                                         .interpolation(.high)
-                                        .frame(width: 112, height: 112)
-                                        .shadow(color: Color(red: 1.0, green: 0.80, blue: 0.38).opacity(0.50), radius: 14)
-                                        .offset(x: 42, y: -38)
+                                        .frame(width: 108, height: 108)
+                                        .offset(x: 34, y: -26)
                                 }
                                 LinearGradient(
                                     colors: [.clear, Color.black.opacity(0.32)],
@@ -1827,27 +1826,35 @@ private enum InAppWidgetPreviewCelestialTextures {
     }
 
     static let solarPhotosphereImage: CGImage? = {
-        let dim = 176
+        let dim = 192
         var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
         let invR = 2.0 / Double(dim)
+        let discR = 0.44
         for py in 0..<dim {
             let ny = (Double(py) + 0.5) * invR - 1.0
             for px in 0..<dim {
                 let nx = (Double(px) + 0.5) * invR - 1.0
-                let r2 = nx * nx + ny * ny
-                if r2 > 1.0 { continue }
+                let r = hypot(nx, ny)
+                if r >= 1.0 { continue }
                 let idx = (py * dim + px) * 4
-                let r = sqrt(r2)
-                let mu = sqrt(max(0.0004, 1.0 - r2))
-                let granA = fbm(nx * 24.0 + 3.1, ny * 24.0 + mu * 6.0, octaves: 4)
-                let granB = fbm(nx * 10.0 - 2.4, ny * 10.0 + 5.1, octaves: 3)
-                let limbFaculae = exp(-pow((mu - 0.42) / 0.20, 2.0)) * max(0.0, granB - 0.48) * 0.42
-                let mod = 0.90 + 0.20 * granA + limbFaculae
-                let sr = min(1.0, (0.50 + 0.66 * mu - 0.16 * mu * mu) * mod * 1.04)
-                let sg = min(1.0, (0.24 + 0.96 * mu - 0.20 * mu * mu) * mod * 0.92)
-                let sb = min(1.0, (0.06 + 1.04 * pow(mu, 1.38) - 0.10 * mu * mu) * mod * 0.70)
-                let edgeAA = max(0.0, min(1.0, (1.0 - r) * Double(dim) * 0.52))
-                let aByte = UInt8((edgeAA * 255.0).rounded())
+                var sr = 1.0, sg = 1.0, sb = 1.0, alpha = 0.0
+                if r <= discR {
+                    let u = r / discR
+                    let mu = sqrt(max(0.0, 1.0 - u * u))
+                    let core = pow(mu, 0.55)
+                    sr = 1.0
+                    sg = min(1.0, 0.995 * core + 0.91 * (1.0 - core))
+                    sb = min(1.0, 0.980 * pow(mu, 0.80) + 0.70 * (1.0 - pow(mu, 0.80)))
+                    alpha = u > 0.92 ? (1.0 - 0.08 * ((u - 0.92) / 0.08)) : 1.0
+                } else {
+                    let d = (r - discR) / (1.0 - discR)
+                    let glow = min(0.92, (exp(-d * 5.6) * 0.86 + exp(-d * 2.35) * 0.30) * pow(max(0.0, 1.0 - d), 1.85))
+                    sr = 1.0
+                    sg = 0.92 * (1.0 - d * 0.16)
+                    sb = max(0.20, 0.70 * (1.0 - d * 0.38))
+                    alpha = glow
+                }
+                let aByte = UInt8(max(0, min(255, Int((alpha * 255.0).rounded()))))
                 let af = Double(aByte) / 255.0
                 pixels[idx + 0] = UInt8((sr * af * 255.0).rounded())
                 pixels[idx + 1] = UInt8((sg * af * 255.0).rounded())

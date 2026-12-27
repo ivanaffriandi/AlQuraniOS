@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import Security
 
 // MARK: - 100% Offline Astronomical Prayer Times (Synced to Device Time Zone)
 
@@ -777,22 +778,186 @@ struct QuranWidgetSyncSnapshot: Codable, Sendable {
 
 enum QuranWidgetSharedBridge {
     static let canonicalSuiteName = "group.com.ivanaffriandi.alquran"
-    private static let snapshotFileName = "alquran-widget-sync-v2.json"
+    private static let snapshotFileName = "alquran-widget-sync-v3.json"
+    private static let legacySnapshotFileName = "alquran-widget-sync-v2.json"
+    private static let snapshotDefaultsBlobKey = "widget.snapshotJSON.v3"
+    private static let keychainService = "com.ivanaffriandi.alquran.widgetsync.v3"
+    private static let keychainAccount = "snapshot"
+    private static let keychainTeamProbeService = "com.ivanaffriandi.alquran.teamprobe.v1"
     private static let fileLock = NSLock()
 
-    /// Discovers both the canonical App Group ID and any re-signed host App Group ID (e.g. AltStore / SideStore / Sideloadly team-suffixed bundle IDs).
+    /// Strips `.widgets` regardless of whether a signer (Sideloadly / AltStore / SideStore / Feather) appended a team hash AFTER `.widgets` (`com.ivanaffriandi.alquran.widgets.<HASH>` -> `com.ivanaffriandi.alquran.<HASH>`).
+    private static func normalizeHostBundleID(_ bid: String) -> String {
+        if bid.contains(".widgets.") {
+            return bid.replacingOccurrences(of: ".widgets.", with: ".")
+        }
+        if bid.hasSuffix(".widgets") {
+            return String(bid.dropLast(".widgets".count))
+        }
+        return bid
+    }
+
+    private struct ProvisioningMetadata {
+        var appGroups: [String] = []
+        var keychainGroups: [String] = []
+        var teamPrefixes: [String] = []
+        var appIdentifiers: [String] = []
+    }
+
+    /// Parses `embedded.mobileprovision` from both the current bundle and (when running inside `PlugIns/AlQuranWidgets.appex`) the parent `AlQuran.app` bundle.
+    private static let provisioningMetadata: ProvisioningMetadata = {
+        var meta = ProvisioningMetadata()
+        var candidateBundles: [URL] = [Bundle.main.bundleURL]
+        let mainURL = Bundle.main.bundleURL
+        if mainURL.pathExtension == "appex" {
+            let parentAppURL = mainURL.deletingLastPathComponent().deletingLastPathComponent()
+            if parentAppURL.pathExtension == "app" {
+                candidateBundles.append(parentAppURL)
+            }
+        }
+
+        let startMarker = Data("<plist".utf8)
+        let endMarker = Data("</plist>".utf8)
+
+        for bundleURL in candidateBundles {
+            let provURL = bundleURL.appendingPathComponent("embedded.mobileprovision", isDirectory: false)
+            guard let raw = try? Data(contentsOf: provURL),
+                  let sRange = raw.range(of: startMarker),
+                  let eRange = raw.range(of: endMarker, in: sRange.lowerBound..<raw.endIndex) else {
+                continue
+            }
+            let plistData = raw.subdata(in: sRange.lowerBound..<eRange.upperBound)
+            guard let dict = (try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil)) as? [String: Any] else {
+                continue
+            }
+            if let prefixes = dict["ApplicationIdentifierPrefix"] as? [String] {
+                for p in prefixes where !p.isEmpty && !meta.teamPrefixes.contains(p) {
+                    meta.teamPrefixes.append(p)
+                }
+            }
+            if let teams = dict["TeamIdentifier"] as? [String] {
+                for t in teams where !t.isEmpty && !meta.teamPrefixes.contains(t) {
+                    meta.teamPrefixes.append(t)
+                }
+            }
+            if let ent = dict["Entitlements"] as? [String: Any] {
+                if let groups = ent["com.apple.security.application-groups"] as? [String] {
+                    for g in groups where !g.isEmpty && !meta.appGroups.contains(g) {
+                        meta.appGroups.append(g)
+                    }
+                }
+                if let kcGroups = ent["keychain-access-groups"] as? [String] {
+                    for kg in kcGroups where !kg.isEmpty && !meta.keychainGroups.contains(kg) {
+                        meta.keychainGroups.append(kg)
+                    }
+                }
+                if let appID = ent["application-identifier"] as? String, !appID.isEmpty {
+                    let cleanAppID = normalizeHostBundleID(appID)
+                    if !meta.appIdentifiers.contains(cleanAppID) {
+                        meta.appIdentifiers.append(cleanAppID)
+                    }
+                    if let dot = appID.firstIndex(of: ".") {
+                        let prefix = String(appID[..<dot])
+                        if !prefix.isEmpty && !meta.teamPrefixes.contains(prefix) {
+                            meta.teamPrefixes.append(prefix)
+                        }
+                    }
+                }
+            }
+        }
+        return meta
+    }()
+
+    /// Dynamically discovers the kernel-assigned Team Identifier prefix via Keychain attribute reflection if `embedded.mobileprovision` is absent (e.g. Simulator / dev builds).
+    private static let discoveredTeamPrefixes: [String] = {
+        var prefixes = provisioningMetadata.teamPrefixes
+        if prefixes.isEmpty {
+            let probeQuery: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: keychainTeamProbeService,
+                kSecAttrAccount as String: "probe",
+                kSecReturnAttributes as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne
+            ]
+            var item: CFTypeRef?
+            var status = SecItemCopyMatching(probeQuery as CFDictionary, &item)
+            if status == errSecItemNotFound {
+                let addQuery: [String: Any] = [
+                    kSecClass as String: kSecClassGenericPassword,
+                    kSecAttrService as String: keychainTeamProbeService,
+                    kSecAttrAccount as String: "probe",
+                    kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+                    kSecValueData as String: Data([1]),
+                    kSecReturnAttributes as String: true
+                ]
+                status = SecItemAdd(addQuery as CFDictionary, &item)
+            }
+            if status == errSecSuccess,
+               let attrs = item as? [String: Any],
+               let ag = attrs[kSecAttrAccessGroup as String] as? String,
+               let dot = ag.firstIndex(of: ".") {
+                let prefix = String(ag[..<dot])
+                if !prefix.isEmpty && !prefixes.contains(prefix) {
+                    prefixes.append(prefix)
+                }
+            }
+        }
+        return prefixes
+    }()
+
+    /// Ordered candidate shared Keychain Access Groups valid across BOTH `AlQuran.app` and `AlQuranWidgets.appex` (works even when Sideloadly strips all App Groups!).
+    private static let candidateKeychainAccessGroups: [String?] = {
+        var groups: [String] = []
+        let hostBID: String = {
+            if let bid = Bundle.main.bundleIdentifier, !bid.isEmpty {
+                return normalizeHostBundleID(bid)
+            }
+            return "com.ivanaffriandi.alquran"
+        }()
+
+        for explicit in provisioningMetadata.keychainGroups where !explicit.hasSuffix(".*") && !explicit.contains("$(") {
+            let normalized = normalizeHostBundleID(explicit)
+            if !groups.contains(normalized) { groups.append(normalized) }
+            if !groups.contains(explicit) { groups.append(explicit) }
+        }
+
+        for prefix in discoveredTeamPrefixes {
+            let candidates = [
+                "\(prefix).com.ivanaffriandi.alquran.shared",
+                "\(prefix).com.ivanaffriandi.alquran",
+                "\(prefix).\(hostBID)"
+            ]
+            for c in candidates where !groups.contains(c) {
+                groups.append(c)
+            }
+        }
+
+        for appID in provisioningMetadata.appIdentifiers where !groups.contains(appID) {
+            groups.append(appID)
+        }
+
+        var result: [String?] = groups.map { Optional($0) }
+        result.append(nil) // Process-default keychain fallback
+        return result
+    }()
+
+    /// Discovers provisioned App Groups, Sideloadly middle/suffix `.widgets.<HASH>` normalized App Groups, and the canonical App Group ID.
     static let candidateSuiteNames: [String] = {
         var list: [String] = []
+        for g in provisioningMetadata.appGroups where !list.contains(g) {
+            list.append(g)
+        }
         if let bid = Bundle.main.bundleIdentifier, !bid.isEmpty {
-            let hostID: String
-            if bid.hasSuffix(".widgets") {
-                hostID = String(bid.dropLast(".widgets".count))
-            } else {
-                hostID = bid
-            }
+            let hostID = normalizeHostBundleID(bid)
             let dynamicSuite = "group.\(hostID)"
             if !list.contains(dynamicSuite) {
                 list.append(dynamicSuite)
+            }
+            for prefix in discoveredTeamPrefixes {
+                let teamSuite = "group.\(prefix).\(hostID)"
+                if !list.contains(teamSuite) {
+                    list.append(teamSuite)
+                }
             }
         }
         if !list.contains(canonicalSuiteName) {
@@ -801,15 +966,21 @@ enum QuranWidgetSharedBridge {
         return list
     }()
 
-    static let activeGroupContainerURL: URL? = {
+    static let activeGroupContainerURLs: [URL] = {
         let fm = FileManager.default
+        var urls: [URL] = []
         for suite in candidateSuiteNames {
-            if let url = fm.containerURL(forSecurityApplicationGroupIdentifier: suite) {
-                return url
+            if let url = fm.containerURL(forSecurityApplicationGroupIdentifier: suite),
+               !urls.contains(url) {
+                urls.append(url)
             }
         }
-        return nil
+        return urls
     }()
+
+    static var activeGroupContainerURL: URL? {
+        activeGroupContainerURLs.first
+    }
 
     static let activeSuiteName: String = {
         let fm = FileManager.default
@@ -841,11 +1012,63 @@ enum QuranWidgetSharedBridge {
         return result
     }
 
-    private static var snapshotFileURL: URL? {
-        guard let container = activeGroupContainerURL else { return nil }
-        let dir = container.appendingPathComponent("Library/Application Support", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent(snapshotFileName, isDirectory: false)
+    private static var snapshotFileURLs: [URL] {
+        var urls: [URL] = []
+        for container in activeGroupContainerURLs {
+            let dir = container.appendingPathComponent("Library/Application Support", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            urls.append(dir.appendingPathComponent(snapshotFileName, isDirectory: false))
+        }
+        return urls
+    }
+
+    private static func readKeychainSnapshots() -> [QuranWidgetSyncSnapshot] {
+        var found: [QuranWidgetSyncSnapshot] = []
+        let decoder = JSONDecoder()
+        for accessGroup in candidateKeychainAccessGroups {
+            var query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: keychainService,
+                kSecAttrAccount as String: keychainAccount,
+                kSecReturnData as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne
+            ]
+            if let ag = accessGroup {
+                query[kSecAttrAccessGroup as String] = ag
+            }
+            var item: CFTypeRef?
+            let status = SecItemCopyMatching(query as CFDictionary, &item)
+            if status == errSecSuccess,
+               let data = item as? Data,
+               let snap = try? decoder.decode(QuranWidgetSyncSnapshot.self, from: data) {
+                found.append(snap)
+            }
+        }
+        return found
+    }
+
+    private static func writeKeychainSnapshot(_ encoded: Data) {
+        for accessGroup in candidateKeychainAccessGroups {
+            var query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: keychainService,
+                kSecAttrAccount as String: keychainAccount
+            ]
+            if let ag = accessGroup {
+                query[kSecAttrAccessGroup as String] = ag
+            }
+            let attrsToUpdate: [String: Any] = [
+                kSecValueData as String: encoded,
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+            ]
+            let updateStatus = SecItemUpdate(query as CFDictionary, attrsToUpdate as CFDictionary)
+            if updateStatus == errSecItemNotFound {
+                var addQuery = query
+                addQuery[kSecValueData as String] = encoded
+                addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+                _ = SecItemAdd(addQuery as CFDictionary, nil)
+            }
+        }
     }
 
     static func todayKey(for date: Date = Date()) -> String {
@@ -854,19 +1077,14 @@ enum QuranWidgetSharedBridge {
         return String(format: "%04d-%02d-%02d", comps.year ?? 2026, comps.month ?? 1, comps.day ?? 1)
     }
 
-    static func readSnapshot() -> QuranWidgetSyncSnapshot? {
-        fileLock.lock()
-        defer { fileLock.unlock() }
-        if let url = snapshotFileURL,
-           let data = try? Data(contentsOf: url),
-           let decoded = try? JSONDecoder().decode(QuranWidgetSyncSnapshot.self, from: data) {
-            return decoded
-        }
-        let ud = primaryDefaults
-        guard ud.object(forKey: "widget.language") != nil || ud.object(forKey: "widget.themeRaw") != nil else {
+    private static func decodeLegacyDefaults(_ ud: UserDefaults) -> QuranWidgetSyncSnapshot? {
+        guard ud.object(forKey: "widget.language") != nil
+            || ud.object(forKey: "widget.themeRaw") != nil
+            || ud.object(forKey: "widget.streakDays") != nil else {
             return nil
         }
         var snap = QuranWidgetSyncSnapshot()
+        snap.updatedAt = ud.double(forKey: "widget.updatedAt")
         snap.languageRaw = ud.string(forKey: "widget.language") ?? "en"
         snap.themeRaw = ud.string(forKey: "widget.themeRaw") ?? "ivory"
         snap.appearanceRaw = ud.string(forKey: "widget.appearanceRaw") ?? "system"
@@ -917,18 +1135,76 @@ enum QuranWidgetSharedBridge {
         return snap
     }
 
+    static func readSnapshot() -> QuranWidgetSyncSnapshot? {
+        fileLock.lock()
+        defer { fileLock.unlock() }
+
+        let decoder = JSONDecoder()
+        var candidates: [QuranWidgetSyncSnapshot] = []
+
+        // Channel 1: Provisioned / Sideload-Normalized App Group Container Files (v3 + legacy v2)
+        for container in activeGroupContainerURLs {
+            let dir = container.appendingPathComponent("Library/Application Support", isDirectory: true)
+            for fname in [snapshotFileName, legacySnapshotFileName] {
+                let url = dir.appendingPathComponent(fname, isDirectory: false)
+                if let data = try? Data(contentsOf: url),
+                   let decoded = try? decoder.decode(QuranWidgetSyncSnapshot.self, from: data) {
+                    candidates.append(decoded)
+                }
+            }
+        }
+
+        // Channel 2: Shared Team Keychain (Works across App & Widget Extension EVEN when Sideloadly strips App Groups!)
+        candidates.append(contentsOf: readKeychainSnapshots())
+
+        // Channel 3: Shared & Standard UserDefaults (JSON blob + individual mirrored keys)
+        for ud in allDefaults {
+            if let blob = ud.data(forKey: snapshotDefaultsBlobKey),
+               let decoded = try? decoder.decode(QuranWidgetSyncSnapshot.self, from: blob) {
+                candidates.append(decoded)
+            } else if let legacy = decodeLegacyDefaults(ud) {
+                candidates.append(legacy)
+            }
+        }
+
+        guard !candidates.isEmpty else { return nil }
+
+        // Select the freshest snapshot across all IPC channels; preserve highest valid streak across near-simultaneous snapshots
+        let best = candidates.max { a, b in
+            if abs(a.updatedAt - b.updatedAt) > 1.5 {
+                return a.updatedAt < b.updatedAt
+            }
+            return a.streakDays < b.streakDays
+        }
+        guard var winner = best else { return nil }
+        let maxRecentStreak = candidates
+            .filter { winner.updatedAt - $0.updatedAt < 86400 }
+            .map(\.streakDays)
+            .max() ?? winner.streakDays
+        if winner.streakDays == 0 && maxRecentStreak > 0 {
+            winner.streakDays = maxRecentStreak
+        }
+        return winner
+    }
+
     static func writeSnapshot(_ snapshot: QuranWidgetSyncSnapshot) {
         var snap = snapshot
         snap.updatedAt = Date().timeIntervalSince1970
+        guard let encoded = try? JSONEncoder().encode(snap) else { return }
 
         fileLock.lock()
-        if let url = snapshotFileURL,
-           let encoded = try? JSONEncoder().encode(snap) {
+        // Channel 1: Write atomically to all reachable App Group container files
+        for url in snapshotFileURLs {
             try? encoded.write(to: url, options: .atomic)
         }
+        // Channel 2: Write atomically to Shared Team Keychain (survives App Group stripping in Sideloadly!)
+        writeKeychainSnapshot(encoded)
         fileLock.unlock()
 
+        // Channel 3: Mirror JSON blob + individual keys into all UserDefaults suites
         for ud in allDefaults {
+            ud.set(encoded, forKey: snapshotDefaultsBlobKey)
+            ud.set(snap.updatedAt, forKey: "widget.updatedAt")
             ud.set(snap.languageRaw, forKey: "widget.language")
             ud.set(snap.themeRaw, forKey: "widget.themeRaw")
             ud.set(snap.appearanceRaw, forKey: "widget.appearanceRaw")

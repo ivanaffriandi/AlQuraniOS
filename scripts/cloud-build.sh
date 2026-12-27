@@ -54,6 +54,11 @@ cat > "$APPGROUP_ENT" <<'EOF'
 	<array>
 		<string>group.com.ivanaffriandi.alquran</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.ivanaffriandi.alquran</string>
+		<string>$(AppIdentifierPrefix)com.ivanaffriandi.alquran.shared</string>
+	</array>
 </dict>
 </plist>
 EOF
