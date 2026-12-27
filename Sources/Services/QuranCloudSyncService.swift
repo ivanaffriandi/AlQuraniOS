@@ -738,6 +738,13 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         }
     }
 
+    func clearDeletion(id: String) {
+        guard deletedRecordIDs.removeValue(forKey: id) != nil else { return }
+        if let encoded = try? JSONEncoder().encode(deletedRecordIDs) {
+            UserDefaults.standard.set(encoded, forKey: tombstonesUDKey)
+        }
+    }
+
     func scheduleDebouncedPush() {
         guard !isApplyingRemoteMerge,
               let store = attachedStore,

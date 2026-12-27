@@ -1554,6 +1554,7 @@ private enum JournalNavRoute: Hashable {
     case editor(NoteEditorRoute)
     case highlights
     case moodTracker
+    case recentlyDeleted
     case lockedVault
     case sharedRoute(HomeRoute)
 }
@@ -1834,6 +1835,19 @@ struct BookmarksView: View {
                     .toolbar(.hidden, for: .tabBar)
                     .quranEnableNativeSwipeBack()
 
+                case .recentlyDeleted:
+                    JournalRecentlyDeletedSubpageView(
+                        onBack: {
+                            if !notesNavPath.isEmpty {
+                                notesNavPath.removeLast()
+                            }
+                        }
+                    )
+                    .environmentObject(store)
+                    .toolbar(.hidden, for: .navigationBar)
+                    .toolbar(.hidden, for: .tabBar)
+                    .quranEnableNativeSwipeBack()
+
                 case .lockedVault:
                     LockedJournalVaultSubpageView(
                         onBack: {
@@ -1914,7 +1928,9 @@ struct BookmarksView: View {
             notesNavPath = [.editor(NoteEditorRoute(note: targetNote))]
         }
         .onChange(of: scenePhase) { _, nextPhase in
-            if nextPhase != .active {
+            if nextPhase == .active {
+                store.purgeExpiredTrashedJournalNotes()
+            } else {
                 vault.lockSession()
                 if notesNavPath.contains(.lockedVault) {
                     notesNavPath.removeAll { $0 == .lockedVault }
@@ -1923,6 +1939,7 @@ struct BookmarksView: View {
             }
         }
         .onAppear {
+            store.purgeExpiredTrashedJournalNotes()
             if let targetID = store.pendingOpenNoteID {
                 store.pendingOpenNoteID = nil
                 if let targetNote = store.journalNotes.first(where: { $0.id == targetID }),
@@ -1939,6 +1956,7 @@ struct BookmarksView: View {
             }
             store.isInsideHighlightsSubpage = notesNavPath.contains(.highlights)
             store.isInsideMoodTrackerSubpage = notesNavPath.contains(.moodTracker)
+            store.isInsideJournalTrashSubpage = notesNavPath.contains(.recentlyDeleted)
             store.isInsideLockedVaultSubpage = notesNavPath.contains(.lockedVault)
             store.isInsideJournalSharedSubpage = notesNavPath.contains {
                 if case .sharedRoute = $0 { return true }
@@ -1966,6 +1984,7 @@ struct BookmarksView: View {
             }
             let inHighlights = newPath.contains(.highlights)
             let inMoodTracker = newPath.contains(.moodTracker)
+            let inTrash = newPath.contains(.recentlyDeleted)
             let inVault = newPath.contains(.lockedVault)
             let inShared = newPath.contains {
                 if case .sharedRoute = $0 { return true }
@@ -1974,7 +1993,7 @@ struct BookmarksView: View {
             if !inVault && !editing {
                 vault.lockSession()
             }
-            if editing || inHighlights || inMoodTracker || inVault || inShared {
+            if editing || inHighlights || inMoodTracker || inTrash || inVault || inShared {
                 scrollHideTask?.cancel()
                 isScrollingJournal = false
             }
@@ -1984,6 +2003,7 @@ struct BookmarksView: View {
             if store.isEditingJournalNote != editing { store.isEditingJournalNote = editing }
             if store.isInsideHighlightsSubpage != inHighlights { store.isInsideHighlightsSubpage = inHighlights }
             if store.isInsideMoodTrackerSubpage != inMoodTracker { store.isInsideMoodTrackerSubpage = inMoodTracker }
+            if store.isInsideJournalTrashSubpage != inTrash { store.isInsideJournalTrashSubpage = inTrash }
             if store.isInsideLockedVaultSubpage != inVault { store.isInsideLockedVaultSubpage = inVault }
             if store.isInsideJournalSharedSubpage != inShared { store.isInsideJournalSharedSubpage = inShared }
             if !oldPath.isEmpty && newPath.isEmpty {
@@ -2136,14 +2156,23 @@ struct BookmarksView: View {
                     Button {
                         QuranHaptics.selection()
                         isSearchFocused = false
-                        store.isInsideHighlightsSubpage = true
-                        notesNavPath.append(.highlights)
+                        openRecentlyDeletedPage()
                     } label: {
-                        QuranRoundedBookmarkIcon(size: 16.5, filled: false, strokeWidth: 1.75)
-                            .foregroundStyle(t.primaryInk)
-                            .frame(width: 40, height: 40)
-                            .contentShape(Circle())
-                            .quranGlassOrb(interactive: true)
+                        ZStack(alignment: .topTrailing) {
+                            QuranRoundedIcon(glyph: .trashBin, size: 15.5, strokeWidth: 1.75)
+                                .foregroundStyle(t.primaryInk)
+                                .frame(width: 40, height: 40)
+
+                            if !store.trashedJournalNotes.isEmpty {
+                                Circle()
+                                    .fill(t.accent)
+                                    .frame(width: 5, height: 5)
+                                    .offset(x: -9, y: 9)
+                            }
+                        }
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
+                        .quranGlassOrb(interactive: true)
                     }
                     .buttonStyle(.plain)
                     .transition(
@@ -2152,7 +2181,9 @@ struct BookmarksView: View {
                             removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.84, anchor: .trailing))
                         )
                     )
-                    .accessibilityLabel(L.filterAll(lang))
+                    .accessibilityLabel(
+                        L.m(lang, en: "Recently Deleted", id: "Baru Dihapus", nl: "Recent verwijderd", fr: "Supprimés récemment", de: "Zuletzt gelöscht", zh: "最近删除", ja: "最近削除した項目")
+                    )
 
                     Button {
                         QuranHaptics.selection()
@@ -2329,7 +2360,7 @@ struct BookmarksView: View {
                         lang: lang,
                         isDark: isDarkResolved,
                         liveValenceScrub: $liveMoodValenceScrub,
-                        onOpenMoodTracker: { openMoodTrackerPage() }
+                        onOpenHighlights: { openHighlightsPage() }
                     )
 
                     VStack(spacing: 12) {
@@ -2371,7 +2402,7 @@ struct BookmarksView: View {
                         lang: lang,
                         isDark: isDarkResolved,
                         liveValenceScrub: $liveMoodValenceScrub,
-                        onOpenMoodTracker: { openMoodTrackerPage() }
+                        onOpenHighlights: { openHighlightsPage() }
                     )
                     .padding(.top, pinned.isEmpty ? 0 : 2)
                 }
@@ -2391,6 +2422,25 @@ struct BookmarksView: View {
             withAnimation(.spring(response: 0.44, dampingFraction: 0.76)) {
                 isScrollingJournal = false
             }
+        }
+    }
+
+    private func openHighlightsPage() {
+        isSearchFocused = false
+        showSearchBar = false
+        store.isInsideHighlightsSubpage = true
+        if !notesNavPath.contains(.highlights) {
+            notesNavPath.append(.highlights)
+        }
+    }
+
+    private func openRecentlyDeletedPage() {
+        isSearchFocused = false
+        showSearchBar = false
+        store.purgeExpiredTrashedJournalNotes()
+        store.isInsideJournalTrashSubpage = true
+        if !notesNavPath.contains(.recentlyDeleted) {
+            notesNavPath.append(.recentlyDeleted)
         }
     }
 
@@ -5560,6 +5610,55 @@ private struct NativeJournalEditorView: View {
                 .padding(.top, 6)
                 .zIndex(15)
 
+            if showDeleteConfirm {
+                Color.black.opacity(0.001)
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        QuranHaptics.light()
+                        withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 305, damping: 16.5)) {
+                            showDeleteConfirm = false
+                        }
+                    }
+                    .zIndex(24)
+
+                JournalAnchoredLiquidDeleteBubble(
+                    title: L.m(lang, en: "Move to Trash?", id: "Pindahkan ke Sampah?", nl: "Naar prullenmand?", fr: "Mettre à la corbeille ?", de: "In den Papierkorb?", zh: "移至最近删除？", ja: "ゴミ箱に移動しますか？"),
+                    subtitle: L.m(lang, en: "Auto-deletes after 30 days", id: "Terhapus permanen otomatis 30 hari", nl: "Na 30 dagen definitief gewist", fr: "Suppression auto après 30 jours", de: "Nach 30 Tagen endgültig gelöscht", zh: "30 天后自动永久删除", ja: "30日後に自動で完全削除"),
+                    confirmTitle: L.deleteLabel(lang),
+                    cancelTitle: L.cancelLabel(lang),
+                    tokens: t,
+                    onCancel: {
+                        QuranHaptics.light()
+                        withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 305, damping: 16.5)) {
+                            showDeleteConfirm = false
+                        }
+                    },
+                    onConfirm: {
+                        QuranHaptics.medium()
+                        showDeleteConfirm = false
+                        didDelete = true
+                        dismissAllKeyboards()
+                        store.deleteJournalNote(id: draft.id)
+                        onCloseEditor()
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.top, 52)
+                .padding(.trailing, 16)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.38, anchor: .topTrailing))
+                            .combined(with: .offset(y: -8)),
+                        removal: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.45, anchor: .topTrailing))
+                            .combined(with: .offset(y: -6))
+                    )
+                )
+                .zIndex(25)
+            }
+
             let isRecordingVoice = voiceEngine.isRecording
             let shouldTuckAudioInEditor = isAnyKeyboardOpen || showFormatBar || showStationeryPopover || showVersePicker || isRecordingVoice
             let isInlineMinimizedAudio = audio.hasActiveTrack && !shouldTuckAudioInEditor && isEditorToolbarMinimized && !isRelatedToolbarOptionOpen
@@ -5800,19 +5899,6 @@ private struct NativeJournalEditorView: View {
             }
             .fullScreenCover(item: $fullscreenPhoto) { item in
                 FullscreenPhotoPreview(fileName: item.fileName, caption: item.caption)
-            }
-            .confirmationDialog(
-                L.m(lang, en: "Delete this note?", id: "Hapus catatan ini?", nl: "Deze notitie verwijderen?", fr: "Supprimer cette note ?", de: "Diese Notiz löschen?", zh: "确定删除这篇札记？", ja: "このノートを削除しますか？"),
-                isPresented: $showDeleteConfirm,
-                titleVisibility: .visible
-            ) {
-                Button(L.deleteLabel(lang), role: .destructive) {
-                    didDelete = true
-                    dismissAllKeyboards()
-                    store.deleteJournalNote(id: draft.id)
-                    onCloseEditor()
-                }
-                Button(L.cancelLabel(lang), role: .cancel) {}
             }
     }
 
@@ -6584,9 +6670,12 @@ private struct NativeJournalEditorView: View {
     }
 
     private func deleteNoteAction() {
-        QuranHaptics.light()
+        QuranHaptics.selection()
         if isExisting {
-            showDeleteConfirm = true
+            dismissAllKeyboards()
+            withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 305, damping: 15.8)) {
+                showDeleteConfirm.toggle()
+            }
         } else {
             didDelete = true
             dismissAllKeyboards()
@@ -9377,7 +9466,7 @@ private struct JournalContinuousTimelineCellRail: View {
 
 // MARK: - Continuous Multi-Anchor Mood Spectrum (Center = 0.0 Neutral, Free-Sliding -1.0 ... +1.0, Rich Pekat Depth)
 
-private struct ContinuousMoodSpectrumSample {
+struct ContinuousMoodSpectrumSample {
     let zenith: Color
     let mid: Color
     let glow: Color
@@ -9385,7 +9474,7 @@ private struct ContinuousMoodSpectrumSample {
     let intensity: Double
 }
 
-private enum ContinuousMoodSpectrum {
+enum ContinuousMoodSpectrum {
     private struct RGBStop {
         let pos: Double
         let zr: Double, zg: Double, zb: Double
@@ -9568,7 +9657,7 @@ private struct MoodBloomLayerPalette {
 /// - At `-1.0`: Plump, tightly-cupped 3D spiral rosebud (rolled petal lips wrapped across the dome, concealing the inner stamens)
 /// - At ` 0.0`: Serene, dewy porcelain water-camellia resting gracefully half-unfurled with fanned gossamer silk veins
 /// - At `+1.0`: Lush 4-stage wave-unfurled imperial peony/sakura blossom with true cyclic pinwheel shingling, inter-petal contact shadows, velvet nectar throat, and curved golden-silk stamens tipped with bilobed pollen pearls
-private struct MoodLayeredStateOfMindBloom: View, Animatable {
+struct MoodLayeredStateOfMindBloom: View, Animatable {
     var valence: Double
     var size: CGFloat
     var isDark: Bool = false
@@ -10172,7 +10261,7 @@ private struct DailyMoodLiquidGlassBar: View {
     let lang: AppLanguage
     let isDark: Bool
     @Binding var liveValenceScrub: Double?
-    var onOpenMoodTracker: () -> Void = {}
+    var onOpenHighlights: () -> Void = {}
 
     @State private var isDraggingMood: Bool = false
     @State private var dragVelocityStretch: CGFloat = 0
@@ -10182,25 +10271,7 @@ private struct DailyMoodLiquidGlassBar: View {
     @State private var lastHapticMicroBucket: Int? = nil
     @State private var lastHapticStageIndex: Int? = nil
 
-    // Touch routing guards across persistent morphing shells
-    @State private var didBeginLeftTouch: Bool = false
-    @State private var leftGestureStartedCollapsed: Bool = false
-    @State private var isPressingCollapsedLeftOrb: Bool = false
-
-    // Right-Side Kenyal Slide-to-Open Mood Tracker Pillbar State
-    @State private var isTrackerSlideExpanded: Bool = false
-    @State private var trackerSlideDragX: CGFloat = 0
-    @State private var isDraggingTrackerSlide: Bool = false
-    @State private var didUnlockTrackerSlide: Bool = false
-    @State private var trackerVelocityStretch: CGFloat = 0
-    @State private var trackerEdgeRubberOffset: CGFloat = 0
-    @State private var trackerCompletionBounce: CGFloat = 0
-    @State private var trackerLastHapticNotch: Int = 0
-    @State private var trackerShimmerPhase: CGFloat = -0.85
-    @State private var trackerIdleCollapseTask: Task<Void, Never>? = nil
-    @State private var didBeginRightTouch: Bool = false
-    @State private var rightGestureStartedCollapsed: Bool = false
-    @State private var isPressingCollapsedRightOrb: Bool = false
+    @State private var isPressingHighlightsOrb: Bool = false
 
     private var kenyalGrabSpring: Animation {
         .interpolatingSpring(mass: 0.34, stiffness: 325, damping: 10.2)
@@ -10208,10 +10279,6 @@ private struct DailyMoodLiquidGlassBar: View {
 
     private var kenyalMoodSpring: Animation {
         .interpolatingSpring(mass: 0.36, stiffness: 292, damping: 10.8)
-    }
-
-    private var kenyalMorphSpring: Animation {
-        .interpolatingSpring(mass: 0.36, stiffness: 245, damping: 10.2)
     }
 
     /// 9-stage haptic detent progression across `-1.0 ... +1.0`.
@@ -10228,19 +10295,6 @@ private struct DailyMoodLiquidGlassBar: View {
         return 8
     }
 
-    private static func slideToMoodTrackerPrompt(for lang: AppLanguage) -> String {
-        L.m(
-            lang,
-            en: "Slide to Mood Tracker",
-            id: "Geser ke Mood Tracker",
-            nl: "Schuif naar Stemmingen",
-            fr: "Glisser vers Humeurs",
-            de: "Zu Stimmung schieben",
-            zh: "滑动打开心情追踪",
-            ja: "スライドして気分履歴へ"
-        )
-    }
-
     var body: some View {
         let today = Date()
         let persistedValence = store.dailyMoodValence(for: today)
@@ -10250,696 +10304,299 @@ private struct DailyMoodLiquidGlassBar: View {
         let glassTint: Color? = spectrum.intensity > 0.04
             ? spectrum.accent.opacity((isDark ? 0.22 : 0.16) * spectrum.intensity)
             : nil
-        let trackerTint: Color? = spectrum.intensity > 0.04
-            ? spectrum.accent.opacity((isDark ? 0.18 : 0.13) * spectrum.intensity)
+        let highlightsTint: Color? = spectrum.intensity > 0.04
+            ? spectrum.accent.opacity((isDark ? 0.16 : 0.12) * spectrum.intensity)
             : nil
-        let activeAccent: Color = isNeutral ? tokens.accent : spectrum.accent
         let barH: CGFloat = 40
 
         GeometryReader { outerGeo in
             let totalW = max(180, outerGeo.size.width)
-            let collapsedW: CGFloat = barH
-            let baseGap: CGFloat = 12
-            let expandedW = max(120, totalW - collapsedW - baseGap)
+            let orbW: CGFloat = barH
+            let baseGap: CGFloat = 10
+            let sliderSlotW = max(120, totalW - orbW - baseGap)
 
-            DailyMoodMorphProgressDriver(progress: isTrackerSlideExpanded ? 1.0 : 0.0) { rawP in
-                let clampedP = min(1.0, max(0.0, rawP))
-                let overExpand = max(0.0, rawP - 1.0)
-                let overCollapse = max(0.0, -rawP)
-                let midFlightBulge = sin(clampedP * .pi)
+            HStack(spacing: baseGap) {
+                // =========================================================================
+                // 1. LEFT CAPSULE: Continuous Botanical Mood Slider
+                // =========================================================================
+                let leftPull = max(0, -edgeRubberOffset)
+                let rightPull = max(0, edgeRubberOffset)
+                let leftLeadX: CGFloat = rightPull > 0 ? (rightPull * 0.82) : -leftPull
+                let leftTrailX: CGFloat = rightPull > 0
+                    ? (sliderSlotW + min(1.5, rightPull * 0.20))
+                    : (sliderSlotW - leftPull * 0.22)
+                let leftCapsuleW = max(80, leftTrailX - leftLeadX)
 
-                // Strictly non-overlapping complementary widths: leftSlotW + liveGap + rightSlotW == totalW at every 120Hz frame!
-                let liveGap: CGFloat = max(8.5, baseGap - (overExpand + overCollapse) * 22.0)
-                let leftSlotW: CGFloat = {
-                    if overExpand > 0 {
-                        return max(35.5, collapsedW - overExpand * 30.0)
-                    } else if overCollapse > 0 {
-                        let rightCushion = max(35.5, collapsedW - overCollapse * 30.0)
-                        return max(collapsedW, totalW - rightCushion - liveGap)
-                    } else {
-                        return collapsedW + (expandedW - collapsedW) * (1.0 - clampedP)
-                    }
-                }()
-                let rightSlotW: CGFloat = max(35.5, totalW - leftSlotW - liveGap)
+                let inset: CGFloat = 4
+                let knobSize: CGFloat = 32
+                let localMinCenter = min(leftCapsuleW * 0.5, inset + knobSize * 0.5)
+                let localMaxCenter = max(localMinCenter, leftCapsuleW - inset - knobSize * 0.5)
+                let localMidCenter = (localMinCenter + localMaxCenter) * 0.5
+                let localHalfTravel = max(0, (localMaxCenter - localMinCenter) * 0.5)
+                let baseHalfTravel = max(1, (sliderSlotW - inset * 2 - knobSize) * 0.5)
+                let baseMidCenter = sliderSlotW * 0.5
 
-                HStack(spacing: liveGap) {
-                    // =========================================================================
-                    // 1. PERSISTENT LEFT CAPSULE: Continuous Mood Slider <-> 40×40 Mood Orb
-                    // =========================================================================
-                    let leftPull = max(0, -edgeRubberOffset) * (1.0 - clampedP)
-                    let rightPull = max(0, edgeRubberOffset) * (1.0 - clampedP)
-                    let leftLeadX: CGFloat = rightPull > 0 ? (rightPull * 0.82) : -leftPull
-                    let leftTrailX: CGFloat = rightPull > 0
-                        ? (leftSlotW + min(1.5, rightPull * 0.20))
-                        : (leftSlotW - leftPull * 0.22)
-                    let leftCapsuleW = max(35.5, leftTrailX - leftLeadX)
+                let clampedVal = min(1.0, max(-1.0, activeValence))
+                let knobCenterX = localMidCenter + CGFloat(clampedVal) * localHalfTravel
+                let labelOpacity = min(1.0, max(0.0, (abs(clampedVal) - 0.08) / 0.14))
+                let nuanceText = DailyJournalMood.gentleNuanceLabel(for: clampedVal, lang: lang)
 
-                    let inset: CGFloat = 4
-                    let knobSize: CGFloat = 32
-                    let localMinCenter = min(leftCapsuleW * 0.5, inset + knobSize * 0.5)
-                    let localMaxCenter = max(localMinCenter, leftCapsuleW - inset - knobSize * 0.5)
-                    let localMidCenter = (localMinCenter + localMaxCenter) * 0.5
-                    let localHalfTravel = max(0, (localMaxCenter - localMinCenter) * 0.5)
-                    let baseHalfTravel = max(1, (expandedW - inset * 2 - knobSize) * 0.5)
-                    let baseMidCenter = expandedW * 0.5
+                let leftVerticalScale: CGFloat = 1.0
+                    + (isDraggingMood ? 0.042 : 0.0)
+                    - (leftPull + rightPull) * 0.0055
+                    - dragVelocityStretch * 0.11
+                    + pillReleaseBounce * 0.036
+                let leftThumbUniformScale: CGFloat = (isDraggingMood ? (1.08 + dragVelocityStretch * 0.18) : 1.0) + pillReleaseBounce * 0.055
 
-                    let clampedVal = min(1.0, max(-1.0, activeValence))
-                    let knobCenterX = localMidCenter + CGFloat(clampedVal) * localHalfTravel
-
-                    let leftTrackOpacity = max(0.0, min(1.0, (1.0 - clampedP - 0.18) / 0.52))
-                    let leftKnobDiscOpacity = max(0.0, min(1.0, 1.0 - clampedP * 1.32))
-                    let labelOpacity = min(1.0, max(0.0, (abs(clampedVal) - 0.08) / 0.14)) * leftTrackOpacity
-                    let nuanceText = DailyJournalMood.gentleNuanceLabel(for: clampedVal, lang: lang)
-
-                    let leftVerticalScale: CGFloat = 1.0
-                        + (isDraggingMood ? 0.042 : 0.0)
-                        - (leftPull + rightPull) * 0.0055
-                        - dragVelocityStretch * 0.11
-                        + pillReleaseBounce * 0.036
-                        + overExpand * 0.36
-                        - overCollapse * 0.25
-                        + midFlightBulge * 0.025
-                    let leftPressScale: CGFloat = isPressingCollapsedLeftOrb ? 0.91 : 1.0
-                    let leftThumbUniformScale: CGFloat = (isDraggingMood ? (1.08 + dragVelocityStretch * 0.18) : 1.0) + pillReleaseBounce * 0.055
+                ZStack(alignment: .leading) {
+                    Capsule(style: .continuous)
+                        .fill(Color.clear)
+                        .modifier(MoodChipLiquidGlassModifier(prominentTint: glassTint))
 
                     ZStack(alignment: .leading) {
-                        // Single persistent Native iOS 26/27 Liquid Glass Shell (never destroyed on morph!)
-                        Capsule(style: .continuous)
-                            .fill(Color.clear)
-                            .modifier(MoodChipLiquidGlassModifier(prominentTint: glassTint))
-
-                        // Track internals clipped cleanly inside the morphing capsule bounds (Full-Bleed Unified Glass Wash — Zero Inner Mini-Capsule!)
-                        ZStack(alignment: .leading) {
-                            if abs(clampedVal) > 0.02 && leftTrackOpacity > 0.01 {
-                                let washStrength = min(1.0, abs(clampedVal))
-                                LinearGradient(
-                                    colors: clampedVal >= 0
-                                        ? [
-                                            Color.clear,
-                                            spectrum.glow.opacity((isDark ? 0.11 : 0.09) * washStrength),
-                                            spectrum.accent.opacity((isDark ? 0.24 : 0.18) * washStrength)
-                                        ]
-                                        : [
-                                            spectrum.accent.opacity((isDark ? 0.24 : 0.18) * washStrength),
-                                            spectrum.glow.opacity((isDark ? 0.11 : 0.09) * washStrength),
-                                            Color.clear
-                                        ],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                                .frame(width: leftCapsuleW, height: barH)
-                            }
-
-                            if leftTrackOpacity > 0.01 {
-                                Capsule(style: .continuous)
-                                    .fill(tokens.primaryInk.opacity(isNeutral ? 0.24 : 0.18))
-                                    .frame(width: 1.5, height: 11)
-                                    .position(x: localMidCenter, y: barH * 0.5)
-
-                                HStack {
-                                    MoodLayeredStateOfMindBloom(
-                                        valence: -1.0,
-                                        size: 13.5,
-                                        isDark: isDark
-                                    )
-                                    .opacity(max(0.0, min(0.82, (clampedVal + 0.56) / 0.24)))
-
-                                    Spacer(minLength: 0)
-
-                                    MoodLayeredStateOfMindBloom(
-                                        valence: 1.0,
-                                        size: 14,
-                                        isDark: isDark
-                                    )
-                                    .opacity(max(0.0, min(0.85, (0.56 - clampedVal) / 0.24)))
-                                }
-                                .padding(.horizontal, 13)
-                            }
-
-                            if labelOpacity > 0.01 {
-                                HStack {
-                                    if clampedVal > 0 {
-                                        Text(nuanceText)
-                                            .font(.system(size: 11.5, weight: .semibold))
-                                            .foregroundStyle(tokens.primaryInk.opacity(0.88))
-                                            .lineLimit(1)
-                                            .padding(.leading, 36)
-                                        Spacer(minLength: 0)
-                                    } else {
-                                        Spacer(minLength: 0)
-                                        Text(nuanceText)
-                                            .font(.system(size: 11.5, weight: .semibold))
-                                            .foregroundStyle(tokens.primaryInk.opacity(0.88))
-                                            .lineLimit(1)
-                                            .padding(.trailing, 36)
-                                    }
-                                }
-                                .opacity(labelOpacity)
-                            }
+                        if abs(clampedVal) > 0.02 {
+                            let washStrength = min(1.0, abs(clampedVal))
+                            LinearGradient(
+                                colors: clampedVal >= 0
+                                    ? [
+                                        Color.clear,
+                                        spectrum.glow.opacity((isDark ? 0.11 : 0.09) * washStrength),
+                                        spectrum.accent.opacity((isDark ? 0.24 : 0.18) * washStrength)
+                                    ]
+                                    : [
+                                        spectrum.accent.opacity((isDark ? 0.24 : 0.18) * washStrength),
+                                        spectrum.glow.opacity((isDark ? 0.11 : 0.09) * washStrength),
+                                        Color.clear
+                                    ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .frame(width: leftCapsuleW, height: barH)
                         }
-                        .frame(width: leftCapsuleW, height: barH)
-                        .opacity(leftTrackOpacity)
-                        .clipShape(Capsule(style: .continuous))
-                        .allowsHitTesting(false)
 
-                        // Persistent Mood Thumb: glides smoothly from valence position to exact orb center (20, 20) as white satin disc melts into glass
-                        ZStack {
-                            Circle()
-                                .fill(isDark ? Color.white.opacity(0.95) : Color.white)
-                                .overlay(
-                                    Circle()
-                                        .fill(
-                                            isNeutral
-                                                ? Color.clear
-                                                : spectrum.glow.opacity(isDark ? 0.20 : 0.17)
-                                        )
-                                )
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(
-                                            isDark ? Color.white.opacity(0.48) : Color.black.opacity(0.08),
-                                            lineWidth: 0.75
-                                        )
-                                )
-                                .shadow(
-                                    color: (isNeutral ? Color.black : spectrum.mid).opacity((isDark ? 0.38 : 0.22) * leftKnobDiscOpacity),
-                                    radius: isDraggingMood ? 9 : 4.5,
-                                    x: 0,
-                                    y: 2
-                                )
-                                .opacity(leftKnobDiscOpacity)
-                                .scaleEffect(0.76 + 0.24 * leftKnobDiscOpacity)
+                        Capsule(style: .continuous)
+                            .fill(tokens.primaryInk.opacity(isNeutral ? 0.24 : 0.18))
+                            .frame(width: 1.5, height: 11)
+                            .position(x: localMidCenter, y: barH * 0.5)
 
-                            // Full-bleed 5-layer volumetric State-of-Mind bloom filling the thumb pearl & collapsed 40×40 glass orb
+                        HStack {
                             MoodLayeredStateOfMindBloom(
-                                valence: clampedVal,
-                                size: 28.0 - 4.0 * (1.0 - leftKnobDiscOpacity),
+                                valence: -1.0,
+                                size: 13.5,
                                 isDark: isDark
                             )
+                            .opacity(max(0.0, min(0.82, (clampedVal + 0.56) / 0.24)))
+
+                            Spacer(minLength: 0)
+
+                            MoodLayeredStateOfMindBloom(
+                                valence: 1.0,
+                                size: 14,
+                                isDark: isDark
+                            )
+                            .opacity(max(0.0, min(0.85, (0.56 - clampedVal) / 0.24)))
                         }
-                        .frame(width: knobSize, height: knobSize)
-                        .scaleEffect(
-                            x: leftThumbUniformScale,
-                            y: leftThumbUniformScale / max(0.5, leftVerticalScale)
-                        )
-                        .animation(kenyalGrabSpring, value: isDraggingMood)
-                        .animation(kenyalMoodSpring, value: pillReleaseBounce)
-                        .position(x: knobCenterX, y: barH * 0.5)
-                        .allowsHitTesting(false)
+                        .padding(.horizontal, 13)
+
+                        if labelOpacity > 0.01 {
+                            HStack {
+                                if clampedVal > 0 {
+                                    Text(nuanceText)
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(tokens.primaryInk.opacity(0.88))
+                                        .lineLimit(1)
+                                        .padding(.leading, 36)
+                                    Spacer(minLength: 0)
+                                } else {
+                                    Spacer(minLength: 0)
+                                    Text(nuanceText)
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(tokens.primaryInk.opacity(0.88))
+                                        .lineLimit(1)
+                                        .padding(.trailing, 36)
+                                }
+                            }
+                            .opacity(labelOpacity)
+                        }
                     }
                     .frame(width: leftCapsuleW, height: barH)
-                    .scaleEffect(x: leftPressScale, y: leftVerticalScale * leftPressScale, anchor: .center)
-                    .offset(x: leftLeadX)
-                    .animation(kenyalGrabSpring, value: isDraggingMood)
-                    .animation(kenyalGrabSpring, value: isPressingCollapsedLeftOrb)
-                    .animation(kenyalMoodSpring, value: pillReleaseBounce)
-                    .frame(width: leftSlotW, height: barH, alignment: .leading)
-                    .contentShape(Capsule(style: .continuous))
-                    .gesture(
-                        DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                            .onChanged { value in
-                                if !didBeginLeftTouch {
-                                    didBeginLeftTouch = true
-                                    leftGestureStartedCollapsed = isTrackerSlideExpanded
-                                    if leftGestureStartedCollapsed {
-                                        withAnimation(kenyalGrabSpring) {
-                                            isPressingCollapsedLeftOrb = true
-                                        }
-                                        return
-                                    }
-                                }
-                                guard !leftGestureStartedCollapsed else { return }
+                    .clipShape(Capsule(style: .continuous))
+                    .allowsHitTesting(false)
 
-                                let rawVal = Double((value.location.x - baseMidCenter) / baseHalfTravel)
-                                let nextVal = min(1.0, max(-1.0, rawVal))
-                                let nextStage = Self.moodStageIndex(for: nextVal)
-                                let nextBucket = Int((nextVal * 10.0).rounded())
+                    ZStack {
+                        Circle()
+                            .fill(isDark ? Color.white.opacity(0.95) : Color.white)
+                            .overlay(
+                                Circle()
+                                    .fill(isNeutral ? Color.clear : spectrum.glow.opacity(isDark ? 0.20 : 0.17))
+                            )
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(
+                                        isDark ? Color.white.opacity(0.48) : Color.black.opacity(0.08),
+                                        lineWidth: 0.75
+                                    )
+                            )
+                            .shadow(
+                                color: (isNeutral ? Color.black : spectrum.mid).opacity(isDark ? 0.38 : 0.22),
+                                radius: isDraggingMood ? 9 : 4.5,
+                                x: 0,
+                                y: 2
+                            )
 
-                                if !isDraggingMood {
-                                    isDraggingMood = true
-                                    lastHapticStageIndex = Self.moodStageIndex(for: liveValenceScrub ?? persistedValence)
-                                    lastHapticMicroBucket = Int(((liveValenceScrub ?? persistedValence) * 10.0).rounded())
-                                    QuranHaptics.prepareSlider()
-                                    QuranHaptics.light()
-                                }
-
-                                let speed = abs(value.velocity.width)
-                                let nextStretch = min(0.18, CGFloat(tanh(Double(speed) / 1150.0)) * 0.18)
-                                let nextEdgePull: CGFloat = {
-                                    if rawVal < -1.0 {
-                                        let overPts = CGFloat(abs(rawVal + 1.0)) * baseHalfTravel
-                                        return -min(7.0, log1p(overPts * 0.40) * 2.6)
-                                    } else if rawVal > 1.0 {
-                                        let overPts = CGFloat(rawVal - 1.0) * baseHalfTravel
-                                        return min(6.5, log1p(overPts * 0.40) * 2.5)
-                                    }
-                                    return 0
-                                }()
-
-                                var tx = Transaction()
-                                tx.disablesAnimations = true
-                                withTransaction(tx) {
-                                    liveValenceScrub = nextVal
-                                    dragVelocityStretch = nextStretch
-                                    edgeRubberOffset = nextEdgePull
-                                }
-
-                                if lastHapticStageIndex != nextStage {
-                                    lastHapticStageIndex = nextStage
-                                    lastHapticMicroBucket = nextBucket
-                                    if nextStage == 4 {
-                                        QuranHaptics.selection()
-                                    } else if nextStage == 0 || nextStage == 8 {
-                                        QuranHaptics.themeSliderDetent()
-                                    } else {
-                                        QuranHaptics.slideTrackTick(progress: CGFloat(abs(nextVal)))
-                                    }
-                                } else if lastHapticMicroBucket != nextBucket {
-                                    lastHapticMicroBucket = nextBucket
-                                    QuranHaptics.slideTrackTick(progress: CGFloat(abs(nextVal) * 0.65))
-                                }
-                            }
-                            .onEnded { value in
-                                let wasCollapsed = leftGestureStartedCollapsed
-                                didBeginLeftTouch = false
-                                withAnimation(kenyalGrabSpring) {
-                                    isPressingCollapsedLeftOrb = false
-                                }
-                                let travel = hypot(value.translation.width, value.translation.height)
-                                if wasCollapsed {
-                                    if travel < 26 {
-                                        collapseTrackerSlideBar()
-                                    }
-                                    return
-                                }
-
-                                let nowTs = Date().timeIntervalSinceReferenceDate
-                                let currentKnobX = baseMidCenter + CGFloat(min(1.0, max(-1.0, activeValence))) * baseHalfTravel
-                                let startedNearKnob = abs(value.startLocation.x - currentKnobX) <= knobSize * 0.85
-                                lastHapticMicroBucket = nil
-                                lastHapticStageIndex = nil
-
-                                withAnimation(kenyalMoodSpring) {
-                                    isDraggingMood = false
-                                    dragVelocityStretch = 0
-                                    edgeRubberOffset = 0
-                                    pillReleaseBounce = 1.0
-                                }
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
-                                    withAnimation(kenyalMoodSpring) {
-                                        pillReleaseBounce = 0.0
-                                    }
-                                }
-
-                                if travel < 4.5 && startedNearKnob && (nowTs - lastThumbTapTimestamp) < 0.36 {
-                                    lastThumbTapTimestamp = 0
-                                    QuranHaptics.selection()
-                                    withAnimation(kenyalMoodSpring) {
-                                        liveValenceScrub = nil
-                                        store.clearDailyMood(for: today)
-                                    }
-                                } else {
-                                    if travel < 4.5 && startedNearKnob {
-                                        lastThumbTapTimestamp = nowTs
-                                    } else {
-                                        lastThumbTapTimestamp = 0
-                                    }
-                                    let rawFinal = Double((value.location.x - baseMidCenter) / baseHalfTravel)
-                                    let clampedFinal = min(1.0, max(-1.0, rawFinal))
-                                    let finalVal = abs(clampedFinal) < 0.035 ? 0.0 : clampedFinal
-                                    if abs(finalVal) > 0.82 {
-                                        QuranHaptics.themeSliderDetent()
-                                    } else {
-                                        QuranHaptics.soft()
-                                    }
-                                    withAnimation(kenyalMoodSpring) {
-                                        store.setDailyMoodValence(finalVal, for: today)
-                                        liveValenceScrub = nil
-                                    }
-                                }
-                            }
-                    )
-
-                    // =========================================================================
-                    // 2. PERSISTENT RIGHT CAPSULE: 40×40 Mood Tracker Button <-> Kenyal Slide-to-Open Pillbar
-                    // =========================================================================
-                    let thumbSize: CGFloat = 32
-                    let maxTravel = max(1, expandedW - thumbSize - inset * 2)
-                    let activeDragX = (didUnlockTrackerSlide ? maxTravel : min(maxTravel, max(0, trackerSlideDragX))) * clampedP
-                    let slideProgress = min(1.0, max(0.0, activeDragX / maxTravel))
-                    let promptText = Self.slideToMoodTrackerPrompt(for: lang)
-
-                    let rLeftRubber = max(0, -trackerEdgeRubberOffset) * clampedP
-                    let rRightRubber = max(0, trackerEdgeRubberOffset) * clampedP
-                    let rLeadX: CGFloat = rLeftRubber > 0 ? min(1.5, -rLeftRubber * 0.20) : (rRightRubber * 0.35)
-                    let rightCapsuleW = max(35.5, rightSlotW - abs(rLeadX) + rRightRubber * 0.45)
-
-                    let rightTrackOpacity = max(0.0, min(1.0, (clampedP - 0.30) / 0.54))
-                    let rightKnobDiscOpacity = max(0.0, min(1.0, (clampedP - 0.08) / 0.58))
-                    let knobRestLeadX = min(inset, max(1.5, (rightCapsuleW - thumbSize) * 0.5))
-
-                    let rightVerticalScale: CGFloat = 1.0
-                        + (isDraggingTrackerSlide ? 0.040 : 0.0)
-                        - trackerVelocityStretch * 0.11
-                        + trackerCompletionBounce * 0.045
-                        - overExpand * 0.25
-                        + overCollapse * 0.36
-                        + midFlightBulge * 0.048
-                    let rightPressScale: CGFloat = isPressingCollapsedRightOrb ? 0.90 : 1.0
-                    let rightThumbUniformScale: CGFloat = (isDraggingTrackerSlide ? (1.08 + trackerVelocityStretch * 0.18) : 1.0) + trackerCompletionBounce * 0.055
-
-                    ZStack(alignment: .leading) {
-                        // Single persistent Native iOS 26/27 Liquid Glass Shell (stretches kenyally from 40pt orb -> full slide pillbar!)
-                        Capsule(style: .continuous)
-                            .fill(Color.clear)
-                            .modifier(MoodChipLiquidGlassModifier(prominentTint: trackerTint))
-
-                        // Unfurling Slide Track Internals (Seamless Full-Bleed Glass Illumination — Zero Inner Mini-Capsule!)
-                        ZStack(alignment: .leading) {
-                            if slideProgress > 0.01 {
-                                LinearGradient(
-                                    colors: [
-                                        activeAccent.opacity((isDark ? 0.08 : 0.06) * Double(slideProgress)),
-                                        activeAccent.opacity((isDark ? 0.24 : 0.17) * Double(slideProgress))
-                                    ],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                                .frame(width: rightCapsuleW, height: barH)
-                            }
-
-                            HStack(spacing: 5) {
-                                Text(promptText)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .tracking(-0.1)
-                                    .foregroundStyle(tokens.primaryInk.opacity(isDark ? 0.86 : 0.78))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.84)
-                                    .overlay {
-                                        GeometryReader { lGeo in
-                                            let lw = max(48, lGeo.size.width)
-                                            LinearGradient(
-                                                stops: [
-                                                    .init(color: .clear, location: 0.0),
-                                                    .init(color: isDark ? Color.white.opacity(0.92) : tokens.primaryInk, location: 0.50),
-                                                    .init(color: .clear, location: 1.0)
-                                                ],
-                                                startPoint: .leading,
-                                                endPoint: .trailing
-                                            )
-                                            .frame(width: lw * 0.52)
-                                            .offset(x: trackerShimmerPhase * lw)
-                                        }
-                                        .mask {
-                                            Text(promptText)
-                                                .font(.system(size: 12, weight: .semibold))
-                                                .tracking(-0.1)
-                                                .lineLimit(1)
-                                                .minimumScaleFactor(0.84)
-                                        }
-                                    }
-
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(activeAccent.opacity(0.82))
-                            }
-                            .padding(.leading, thumbSize + 10)
-                            .padding(.trailing, 14)
-                            .frame(width: expandedW, height: barH, alignment: .center)
-                            .offset(x: (1.0 - clampedP) * 10.0)
-                            .opacity(rightTrackOpacity * max(0, 1.0 - slideProgress * 1.65))
-                        }
-                        .frame(width: rightCapsuleW, height: barH, alignment: .leading)
-                        .clipShape(Capsule(style: .continuous))
-                        .allowsHitTesting(false)
-
-                        // Concentric 32×32 Leading Knob: sits centered at (20, 20) inside the 40×40 Mood Tracker button when collapsed,
-                        // rides the stretching leading edge leftward across the screen, blooms its white satin disc, and morphs chart.bar -> arrow.right!
-                        ZStack {
-                            Circle()
-                                .fill(isDark ? Color.white.opacity(0.96) : Color.white)
-                                .overlay(
-                                    Circle()
-                                        .fill(isNeutral ? Color.clear : spectrum.glow.opacity(isDark ? 0.16 : 0.13))
-                                )
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(
-                                            isDark ? Color.white.opacity(0.46) : Color.black.opacity(0.08),
-                                            lineWidth: 0.75
-                                        )
-                                )
-                                .shadow(
-                                    color: (isNeutral ? Color.black : spectrum.mid).opacity((isDark ? 0.34 : 0.18) * rightKnobDiscOpacity),
-                                    radius: isDraggingTrackerSlide ? 8 : 4,
-                                    x: 0,
-                                    y: 2
-                                )
-                                .opacity(rightKnobDiscOpacity)
-                                .scaleEffect(0.74 + 0.26 * rightKnobDiscOpacity)
-
-                            // Collapsed cute & cohesive native iOS monoline Mood Tracker icon inside 40×40 glass orb
-                            Image(systemName: "face.smiling")
-                                .font(.system(size: 15.5, weight: .medium))
-                                .foregroundStyle(isNeutral ? tokens.primaryInk.opacity(0.84) : spectrum.accent)
-                                .opacity(max(0, 1.0 - clampedP * 2.15))
-                                .scaleEffect(1.0 - clampedP * 0.24)
-
-                            // Expanded slide-to-open arrow icon (blooms smoothly on top of white satin knob disc)
-                            Image(systemName: "arrow.right")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(
-                                    isNeutral
-                                        ? (isDark ? Color(white: 0.14) : tokens.primaryInk)
-                                        : (isDark ? spectrum.mid : spectrum.accent)
-                                )
-                                .opacity(min(1.0, max(0, (clampedP - 0.28) / 0.50)))
-                                .scaleEffect(0.72 + 0.28 * min(1.0, max(0, (clampedP - 0.20) / 0.62)))
-                                .offset(x: slideProgress * 1.2 - (1.0 - clampedP) * 2.5)
-                        }
-                        .frame(width: thumbSize, height: thumbSize)
-                        .scaleEffect(
-                            x: rightThumbUniformScale,
-                            y: rightThumbUniformScale / max(0.5, rightVerticalScale)
+                        MoodLayeredStateOfMindBloom(
+                            valence: clampedVal,
+                            size: 28.0,
+                            isDark: isDark
                         )
-                        .animation(kenyalGrabSpring, value: isDraggingTrackerSlide)
-                        .animation(kenyalMoodSpring, value: trackerCompletionBounce)
-                        .offset(x: knobRestLeadX + activeDragX)
-                        .allowsHitTesting(false)
                     }
-                    .frame(width: rightCapsuleW, height: barH)
-                    .scaleEffect(x: rightPressScale, y: rightVerticalScale * rightPressScale, anchor: .center)
-                    .offset(x: max(0, rLeadX))
-                    .animation(kenyalGrabSpring, value: isDraggingTrackerSlide)
-                    .animation(kenyalGrabSpring, value: isPressingCollapsedRightOrb)
-                    .animation(kenyalMoodSpring, value: trackerCompletionBounce)
-                    .frame(width: rightSlotW, height: barH, alignment: .leading)
-                    .contentShape(Capsule(style: .continuous))
-                    .accessibilityLabel(
-                        L.m(
-                            lang,
-                            en: "Mood Tracker",
-                            id: "Mood Tracker",
-                            nl: "Stemmingen",
-                            fr: "Suivi d’humeur",
-                            de: "Stimmungsverlauf",
-                            zh: "心情追踪",
-                            ja: "気分トラッカー"
-                        )
+                    .frame(width: knobSize, height: knobSize)
+                    .scaleEffect(
+                        x: leftThumbUniformScale,
+                        y: leftThumbUniformScale / max(0.5, leftVerticalScale)
                     )
-                    .gesture(
-                        DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                            .onChanged { value in
-                                if !didBeginRightTouch {
-                                    didBeginRightTouch = true
-                                    rightGestureStartedCollapsed = !isTrackerSlideExpanded
-                                    if rightGestureStartedCollapsed {
-                                        withAnimation(kenyalGrabSpring) {
-                                            isPressingCollapsedRightOrb = true
-                                        }
-                                        return
-                                    }
-                                }
-                                guard !rightGestureStartedCollapsed, !didUnlockTrackerSlide else { return }
-                                cancelTrackerIdleTimer()
-
-                                if !isDraggingTrackerSlide {
-                                    isDraggingTrackerSlide = true
-                                    QuranHaptics.prepareSlider()
-                                    QuranHaptics.slideTrackTick(progress: 0.14)
-                                }
-
-                                let rawTx = value.location.x - inset - thumbSize * 0.5
-                                let clamped = min(maxTravel, max(0, rawTx))
-                                let speed = abs(value.velocity.width)
-                                let stretch = min(0.18, CGFloat(tanh(Double(speed) / 1180.0)) * 0.18)
-                                let rubber: CGFloat = {
-                                    if rawTx < 0 {
-                                        return -min(5.5, log1p(abs(rawTx) * 0.36) * 2.1)
-                                    } else if rawTx > maxTravel {
-                                        return min(6.0, log1p((rawTx - maxTravel) * 0.36) * 2.2)
-                                    }
-                                    return 0
-                                }()
-
-                                var tx = Transaction()
-                                tx.disablesAnimations = true
-                                withTransaction(tx) {
-                                    trackerSlideDragX = clamped
-                                    trackerVelocityStretch = stretch
-                                    trackerEdgeRubberOffset = rubber
-                                }
-
-                                let pct = clamped / maxTravel
-                                let notch = min(10, max(0, Int((pct * 10.0).rounded())))
-                                if notch != trackerLastHapticNotch {
-                                    trackerLastHapticNotch = notch
-                                    if notch > 0 {
-                                        QuranHaptics.slideTrackTick(progress: pct)
-                                    }
-                                }
-
-                                if pct >= 0.90 {
-                                    completeTrackerSlideUnlock(maxTravel: maxTravel)
-                                }
-                            }
-                            .onEnded { value in
-                                let wasCollapsed = rightGestureStartedCollapsed
-                                didBeginRightTouch = false
-                                withAnimation(kenyalGrabSpring) {
-                                    isPressingCollapsedRightOrb = false
-                                }
-                                let travel = hypot(value.translation.width, value.translation.height)
-
-                                if wasCollapsed {
-                                    if travel < 26 {
-                                        openTrackerSlideBar()
-                                    }
-                                    return
-                                }
-
-                                guard !didUnlockTrackerSlide else { return }
-                                let startOnKnob = value.startLocation.x <= (inset + thumbSize + 10)
-                                let currentPct = trackerSlideDragX / maxTravel
-                                let projectedPct = (trackerSlideDragX + (value.predictedEndTranslation.width - value.translation.width)) / maxTravel
-
-                                if travel < 5.0 && startOnKnob {
-                                    // Gentle tap on the leading knob folds the pillbar kenyally back into the 40×40 circular orb
-                                    isDraggingTrackerSlide = false
-                                    collapseTrackerSlideBar()
-                                } else if currentPct >= 0.74 || (currentPct >= 0.46 && projectedPct >= 0.88) {
-                                    completeTrackerSlideUnlock(maxTravel: maxTravel)
-                                } else {
-                                    trackerLastHapticNotch = 0
-                                    QuranHaptics.soft()
-                                    withAnimation(kenyalMoodSpring) {
-                                        isDraggingTrackerSlide = false
-                                        trackerSlideDragX = 0
-                                        trackerVelocityStretch = 0
-                                        trackerEdgeRubberOffset = 0
-                                        trackerCompletionBounce = 0.7
-                                    }
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
-                                        withAnimation(kenyalMoodSpring) {
-                                            trackerCompletionBounce = 0
-                                        }
-                                    }
-                                    scheduleTrackerIdleCollapse(after: 4.0)
-                                }
-                            }
-                    )
+                    .animation(kenyalGrabSpring, value: isDraggingMood)
+                    .animation(kenyalMoodSpring, value: pillReleaseBounce)
+                    .position(x: knobCenterX, y: barH * 0.5)
+                    .allowsHitTesting(false)
                 }
+                .frame(width: leftCapsuleW, height: barH)
+                .scaleEffect(x: 1.0, y: leftVerticalScale, anchor: .center)
+                .offset(x: leftLeadX)
+                .animation(kenyalGrabSpring, value: isDraggingMood)
+                .animation(kenyalMoodSpring, value: pillReleaseBounce)
+                .frame(width: sliderSlotW, height: barH, alignment: .leading)
+                .contentShape(Capsule(style: .continuous))
+                .gesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                        .onChanged { value in
+                            let rawVal = Double((value.location.x - baseMidCenter) / baseHalfTravel)
+                            let nextVal = min(1.0, max(-1.0, rawVal))
+                            let nextStage = Self.moodStageIndex(for: nextVal)
+                            let nextBucket = Int((nextVal * 10.0).rounded())
+
+                            if !isDraggingMood {
+                                isDraggingMood = true
+                                lastHapticStageIndex = Self.moodStageIndex(for: liveValenceScrub ?? persistedValence)
+                                lastHapticMicroBucket = Int(((liveValenceScrub ?? persistedValence) * 10.0).rounded())
+                                QuranHaptics.prepareSlider()
+                                QuranHaptics.light()
+                            }
+
+                            let speed = abs(value.velocity.width)
+                            let nextStretch = min(0.18, CGFloat(tanh(Double(speed) / 1150.0)) * 0.18)
+                            let nextEdgePull: CGFloat = {
+                                if rawVal < -1.0 {
+                                    let overPts = CGFloat(abs(rawVal + 1.0)) * baseHalfTravel
+                                    return -min(7.0, log1p(overPts * 0.40) * 2.6)
+                                } else if rawVal > 1.0 {
+                                    let overPts = CGFloat(rawVal - 1.0) * baseHalfTravel
+                                    return min(6.5, log1p(overPts * 0.40) * 2.5)
+                                }
+                                return 0
+                            }()
+
+                            var tx = Transaction()
+                            tx.disablesAnimations = true
+                            withTransaction(tx) {
+                                liveValenceScrub = nextVal
+                                dragVelocityStretch = nextStretch
+                                edgeRubberOffset = nextEdgePull
+                            }
+
+                            if lastHapticStageIndex != nextStage {
+                                lastHapticStageIndex = nextStage
+                                lastHapticMicroBucket = nextBucket
+                                if nextStage == 4 {
+                                    QuranHaptics.selection()
+                                } else if nextStage == 0 || nextStage == 8 {
+                                    QuranHaptics.themeSliderDetent()
+                                } else {
+                                    QuranHaptics.slideTrackTick(progress: CGFloat(abs(nextVal)))
+                                }
+                            } else if lastHapticMicroBucket != nextBucket {
+                                lastHapticMicroBucket = nextBucket
+                                QuranHaptics.slideTrackTick(progress: CGFloat(abs(nextVal) * 0.65))
+                            }
+                        }
+                        .onEnded { value in
+                            let travel = hypot(value.translation.width, value.translation.height)
+                            let nowTs = Date().timeIntervalSinceReferenceDate
+                            let currentKnobX = baseMidCenter + CGFloat(min(1.0, max(-1.0, activeValence))) * baseHalfTravel
+                            let startedNearKnob = abs(value.startLocation.x - currentKnobX) <= knobSize * 0.85
+                            lastHapticMicroBucket = nil
+                            lastHapticStageIndex = nil
+
+                            withAnimation(kenyalMoodSpring) {
+                                isDraggingMood = false
+                                dragVelocityStretch = 0
+                                edgeRubberOffset = 0
+                                pillReleaseBounce = 1.0
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
+                                withAnimation(kenyalMoodSpring) {
+                                    pillReleaseBounce = 0.0
+                                }
+                            }
+
+                            if travel < 4.5 && startedNearKnob && (nowTs - lastThumbTapTimestamp) < 0.36 {
+                                lastThumbTapTimestamp = 0
+                                QuranHaptics.selection()
+                                withAnimation(kenyalMoodSpring) {
+                                    liveValenceScrub = nil
+                                    store.clearDailyMood(for: today)
+                                }
+                            } else {
+                                if travel < 4.5 && startedNearKnob {
+                                    lastThumbTapTimestamp = nowTs
+                                } else {
+                                    lastThumbTapTimestamp = 0
+                                }
+                                let rawFinal = Double((value.location.x - baseMidCenter) / baseHalfTravel)
+                                let clampedFinal = min(1.0, max(-1.0, rawFinal))
+                                let finalVal = abs(clampedFinal) < 0.035 ? 0.0 : clampedFinal
+                                if abs(finalVal) > 0.82 {
+                                    QuranHaptics.themeSliderDetent()
+                                } else {
+                                    QuranHaptics.soft()
+                                }
+                                withAnimation(kenyalMoodSpring) {
+                                    store.setDailyMoodValence(finalVal, for: today)
+                                    liveValenceScrub = nil
+                                }
+                            }
+                        }
+                )
+
+                // =========================================================================
+                // 2. RIGHT ORB: Native Liquid Glass Highlights Button (Next to Mood Slider!)
+                // =========================================================================
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(kenyalGrabSpring) {
+                        isPressingHighlightsOrb = true
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        withAnimation(kenyalMoodSpring) {
+                            isPressingHighlightsOrb = false
+                        }
+                    }
+                    onOpenHighlights()
+                } label: {
+                    QuranRoundedBookmarkIcon(size: 16.5, filled: false, strokeWidth: 1.75)
+                        .foregroundStyle(isNeutral ? tokens.primaryInk : spectrum.accent)
+                        .frame(width: orbW, height: barH)
+                        .contentShape(Circle())
+                        .modifier(MoodChipLiquidGlassModifier(prominentTint: highlightsTint))
+                }
+                .buttonStyle(.plain)
+                .scaleEffect(isPressingHighlightsOrb ? 0.90 : 1.0)
+                .animation(kenyalGrabSpring, value: isPressingHighlightsOrb)
+                .accessibilityLabel(L.filterAll(lang))
             }
         }
         .frame(maxWidth: .infinity)
         .frame(height: barH)
-        .onDisappear {
-            cancelTrackerIdleTimer()
-        }
-    }
-
-    private func cancelTrackerIdleTimer() {
-        trackerIdleCollapseTask?.cancel()
-        trackerIdleCollapseTask = nil
-    }
-
-    private func scheduleTrackerIdleCollapse(after seconds: Double = 4.2) {
-        cancelTrackerIdleTimer()
-        trackerIdleCollapseTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            guard !Task.isCancelled, isTrackerSlideExpanded, !isDraggingTrackerSlide, !didUnlockTrackerSlide else { return }
-            withAnimation(kenyalMorphSpring) {
-                isTrackerSlideExpanded = false
-                trackerSlideDragX = 0
-                trackerVelocityStretch = 0
-                trackerEdgeRubberOffset = 0
-            }
-        }
-    }
-
-    private func openTrackerSlideBar() {
-        QuranHaptics.prepareSlider()
-        QuranHaptics.selection()
-        didUnlockTrackerSlide = false
-        isDraggingTrackerSlide = false
-        trackerSlideDragX = 0
-        trackerVelocityStretch = 0
-        trackerEdgeRubberOffset = 0
-        trackerCompletionBounce = 0
-        trackerLastHapticNotch = 0
-        trackerShimmerPhase = -0.85
-
-        withAnimation(kenyalMorphSpring) {
-            isTrackerSlideExpanded = true
-        }
-        withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) {
-            trackerShimmerPhase = 1.35
-        }
-        scheduleTrackerIdleCollapse(after: 4.5)
-    }
-
-    private func collapseTrackerSlideBar() {
-        cancelTrackerIdleTimer()
-        QuranHaptics.light()
-        withAnimation(kenyalMorphSpring) {
-            isTrackerSlideExpanded = false
-            isDraggingTrackerSlide = false
-            didUnlockTrackerSlide = false
-            trackerSlideDragX = 0
-            trackerVelocityStretch = 0
-            trackerEdgeRubberOffset = 0
-            trackerCompletionBounce = 0
-        }
-    }
-
-    private func completeTrackerSlideUnlock(maxTravel: CGFloat) {
-        guard !didUnlockTrackerSlide else { return }
-        cancelTrackerIdleTimer()
-        didUnlockTrackerSlide = true
-        QuranHaptics.slideUnlockSuccess()
-
-        withAnimation(kenyalGrabSpring) {
-            isDraggingTrackerSlide = false
-            trackerSlideDragX = maxTravel
-            trackerVelocityStretch = 0
-            trackerEdgeRubberOffset = 0
-            trackerCompletionBounce = 1.0
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-            onOpenMoodTracker()
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
-            var tx = Transaction()
-            tx.disablesAnimations = true
-            withTransaction(tx) {
-                isTrackerSlideExpanded = false
-                didUnlockTrackerSlide = false
-                trackerSlideDragX = 0
-                trackerCompletionBounce = 0
-            }
-        }
     }
 }
 
@@ -11022,7 +10679,7 @@ private enum MoodTrackerRangeOption: String, CaseIterable, Identifiable {
     }
 }
 
-private struct JournalMoodTrackerSubpageView: View {
+struct JournalMoodTrackerSubpageView: View {
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var repository: QuranRepository
     @Environment(\.quranTheme) private var theme
@@ -13485,5 +13142,406 @@ private struct JournalTopPillTitleTextField: UIViewRepresentable {
             textField.resignFirstResponder()
             return true
         }
+    }
+}
+
+// MARK: - Proximate Viscous ("Liquid Kenyal") Delete Confirmation Droplet (Anchored Right Next to Delete Button!)
+
+private struct JournalAnchoredLiquidDeleteBubble: View {
+    let title: String
+    let subtitle: String?
+    let confirmTitle: String
+    let cancelTitle: String
+    let tokens: QuranThemeTokens
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    private var destructiveRed: Color { Color(red: 0.90, green: 0.23, blue: 0.22) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2.5) {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(tokens.primaryInk)
+                    .lineLimit(1)
+
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundStyle(tokens.secondaryInk)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            HStack(spacing: 7) {
+                Button(action: onCancel) {
+                    Text(cancelTitle)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(tokens.primaryInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 32)
+                        .background(tokens.insetSurface, in: Capsule(style: .continuous))
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(tokens.hairline, lineWidth: 0.75)
+                        )
+                }
+                .buttonStyle(.plain)
+                .quranLiquidPress(intensity: 1.08)
+
+                Button(action: onConfirm) {
+                    HStack(spacing: 5) {
+                        QuranRoundedIcon(glyph: .trashBin, size: 12.5, strokeWidth: 1.85)
+                        Text(confirmTitle)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.84)
+                    }
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 32)
+                    .background(destructiveRed, in: Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .quranLiquidPress(intensity: 1.08)
+            }
+        }
+        .padding(12)
+        .frame(width: 228)
+        .quranGlassCard(cornerRadius: 21)
+    }
+}
+
+// MARK: - Full-Page Native iOS 26 / 27 Recently Deleted Journal Trash Subpage (30-Day Auto-Purge)
+
+private struct JournalRecentlyDeletedSubpageView: View {
+    @EnvironmentObject private var store: QuranStore
+    @Environment(\.quranTheme) private var theme
+
+    let onBack: () -> Void
+
+    @State private var showEmptyAllConfirm: Bool = false
+    @State private var confirmingPermanentNoteID: UUID? = nil
+
+    private var destructiveRed: Color { Color(red: 0.90, green: 0.23, blue: 0.22) }
+
+    private var kenyalBubbleSpring: Animation {
+        .interpolatingSpring(mass: 0.36, stiffness: 305, damping: 15.8)
+    }
+
+    var body: some View {
+        let t = theme.tokens
+        let lang = store.language
+        let items = store.trashedJournalNotes
+
+        ZStack(alignment: .top) {
+            QuranLiquidCanvas()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Deleted journal entries stay here for 30 days before they are permanently removed.",
+                            id: "Catatan yang dihapus tersimpan di sini selama 30 hari sebelum terhapus permanen otomatis.",
+                            nl: "Verwijderde notities blijven hier 30 dagen bewaard voordat ze definitief worden gewist.",
+                            fr: "Les notes supprimées restent ici 30 jours avant leur suppression définitive.",
+                            de: "Gelöschte Notizen bleiben hier 30 Tage lang, bevor sie endgültig entfernt werden.",
+                            zh: "删除的札记将在最近删除中保留 30 天，随后自动永久移除。",
+                            ja: "削除したノートは30日間ここに保管された後、自動的に完全削除されます。"
+                        )
+                    )
+                    .font(.system(size: 12.5, weight: .regular))
+                    .foregroundStyle(t.secondaryInk)
+                    .padding(.horizontal, 4)
+
+                    if items.isEmpty {
+                        VStack(spacing: 11) {
+                            QuranRoundedIcon(glyph: .trashBin, size: 25, strokeWidth: 1.65)
+                                .foregroundStyle(t.secondaryInk.opacity(0.60))
+
+                            Text(
+                                L.m(
+                                    lang,
+                                    en: "Trash Is Empty",
+                                    id: "Tempat Sampah Kosong",
+                                    nl: "Prullenmand is leeg",
+                                    fr: "La corbeille est vide",
+                                    de: "Papierkorb ist leer",
+                                    zh: "最近删除为空",
+                                    ja: "ゴミ箱は空です"
+                                )
+                            )
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 48)
+                        .quranEditorialSurface(cornerRadius: 20)
+                    } else {
+                        LazyVStack(spacing: 11) {
+                            ForEach(items) { note in
+                                trashedNoteCard(note, tokens: t, lang: lang)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .quranSmartBottomClearance(hasNavbar: false)
+                .quranAdaptiveCanvasColumn()
+            }
+            .ignoresSafeArea(edges: .bottom)
+            .quranSubpageScrollTopClearance()
+            .quranStatusBarScrollBlur()
+
+            // Floating Top Native iOS 26 / 27 Liquid Glass Header
+            QuranGlassCluster(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button {
+                        QuranHaptics.light()
+                        onBack()
+                    } label: {
+                        QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
+                            .foregroundStyle(t.primaryInk)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Circle())
+                            .quranGlassOrb(interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L.back(lang))
+
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Recently Deleted",
+                            id: "Baru Dihapus",
+                            nl: "Recent verwijderd",
+                            fr: "Supprimés récemment",
+                            de: "Zuletzt gelöscht",
+                            zh: "最近删除",
+                            ja: "最近削除した項目"
+                        )
+                    )
+                    .font(.system(size: 15, weight: .semibold))
+                    .tracking(-0.15)
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+                    .padding(.horizontal, 15)
+                    .frame(height: 40)
+                    .quranGlassCapsule(interactive: false)
+
+                    Spacer(minLength: 4)
+
+                    if !items.isEmpty {
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(kenyalBubbleSpring) {
+                                confirmingPermanentNoteID = nil
+                                showEmptyAllConfirm.toggle()
+                            }
+                        } label: {
+                            Text(L.m(lang, en: "Empty", id: "Kosongkan", nl: "Leeg", fr: "Vider", de: "Leeren", zh: "清空", ja: "空にする"))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(destructiveRed)
+                                .padding(.horizontal, 14)
+                                .frame(height: 40)
+                                .contentShape(Capsule(style: .continuous))
+                                .quranGlassCapsule(interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .quranSubpageFloatingHeaderAnchor()
+            .quranAdaptiveCanvasColumn()
+            .zIndex(20)
+
+            if showEmptyAllConfirm {
+                Color.black.opacity(0.001)
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        QuranHaptics.light()
+                        withAnimation(kenyalBubbleSpring) {
+                            showEmptyAllConfirm = false
+                        }
+                    }
+                    .zIndex(24)
+
+                JournalAnchoredLiquidDeleteBubble(
+                    title: L.m(lang, en: "Empty Trash?", id: "Kosongkan Sampah?", nl: "Prullenmand legen?", fr: "Vider la corbeille ?", de: "Papierkorb leeren?", zh: "清空最近删除？", ja: "ゴミ箱を空にしますか？"),
+                    subtitle: L.m(lang, en: "Permanently deletes \(items.count) notes", id: "Hapus permanen \(items.count) catatan", nl: "\(items.count) notities definitief wissen", fr: "Supprime \(items.count) notes", de: "\(items.count) Notizen endgültig löschen", zh: "永久删除 \(items.count) 篇札记", ja: "\(items.count)件のノートを完全削除"),
+                    confirmTitle: L.m(lang, en: "Delete All", id: "Hapus Semua", nl: "Wis alles", fr: "Tout vider", de: "Alle löschen", zh: "全部删除", ja: "すべて削除"),
+                    cancelTitle: L.cancelLabel(lang),
+                    tokens: t,
+                    onCancel: {
+                        QuranHaptics.light()
+                        withAnimation(kenyalBubbleSpring) {
+                            showEmptyAllConfirm = false
+                        }
+                    },
+                    onConfirm: {
+                        QuranHaptics.medium()
+                        withAnimation(kenyalBubbleSpring) {
+                            showEmptyAllConfirm = false
+                            store.emptyJournalTrash()
+                        }
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.top, 52)
+                .padding(.trailing, 18)
+                .transition(
+                    .asymmetric(
+                        insertion: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.38, anchor: .topTrailing))
+                            .combined(with: .offset(y: -8)),
+                        removal: AnyTransition(.blurReplace)
+                            .combined(with: .scale(scale: 0.45, anchor: .topTrailing))
+                            .combined(with: .offset(y: -6))
+                    )
+                )
+                .zIndex(25)
+            }
+        }
+        .onAppear {
+            store.purgeExpiredTrashedJournalNotes()
+        }
+    }
+
+    @ViewBuilder
+    private func trashedNoteCard(_ note: QuranJournalNote, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let daysLeft = note.remainingTrashDays()
+        let isConfirmingThis = (confirmingPermanentNoteID == note.id)
+        let previewBody = note.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        let dateStr = QuranCachedDateFormatter.mediumDate(from: note.createdAt, localeID: lang.localeIdentifier)
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(note.displayTitle)
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+
+                Spacer(minLength: 6)
+
+                Text(
+                    L.m(
+                        lang,
+                        en: "\(daysLeft)d left",
+                        id: "\(daysLeft) hr lagi",
+                        nl: "\(daysLeft)d over",
+                        fr: "\(daysLeft) j",
+                        de: "noch \(daysLeft)T",
+                        zh: "剩 \(daysLeft) 天",
+                        ja: "残り\(daysLeft)日"
+                    )
+                )
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundStyle(daysLeft <= 5 ? destructiveRed : t.secondaryInk)
+                .padding(.horizontal, 8)
+                .frame(height: 20)
+                .background(t.insetSurface, in: Capsule(style: .continuous))
+            }
+
+            if !previewBody.isEmpty && previewBody != note.displayTitle {
+                Text(previewBody)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            HStack(alignment: .center, spacing: 8) {
+                Text(dateStr)
+                    .font(.system(size: 11.5).monospacedDigit())
+                    .foregroundStyle(t.secondaryInk.opacity(0.85))
+                    .lineLimit(1)
+
+                Spacer(minLength: 6)
+
+                if isConfirmingThis {
+                    // Proximate inline kenyal Liquid Glass confirm pill morphing right out of the tapped Delete button!
+                    HStack(spacing: 6) {
+                        Button {
+                            QuranHaptics.light()
+                            withAnimation(kenyalBubbleSpring) {
+                                confirmingPermanentNoteID = nil
+                            }
+                        } label: {
+                            Text(L.cancelLabel(lang))
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .padding(.horizontal, 11)
+                                .frame(height: 28)
+                                .background(t.insetSurface, in: Capsule(style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            QuranHaptics.medium()
+                            withAnimation(kenyalBubbleSpring) {
+                                confirmingPermanentNoteID = nil
+                                store.permanentlyDeleteTrashedJournalNote(id: note.id)
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                QuranRoundedIcon(glyph: .trashBin, size: 11.5, strokeWidth: 1.85)
+                                Text(L.m(lang, en: "Delete Forever", id: "Hapus Permanen", nl: "Definitief", fr: "Définitif", de: "Endgültig", zh: "永久删除", ja: "完全削除"))
+                                    .font(.system(size: 11.5, weight: .semibold))
+                            }
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 12)
+                            .frame(height: 28)
+                            .background(destructiveRed, in: Capsule(style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(3)
+                    .quranGlassCapsule(interactive: false)
+                    .transition(
+                        .asymmetric(
+                            insertion: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.55, anchor: .trailing)),
+                            removal: AnyTransition(.blurReplace).combined(with: .scale(scale: 0.65, anchor: .trailing))
+                        )
+                    )
+                } else {
+                    Button {
+                        withAnimation(QuranLiquidSpring.viscous) {
+                            store.restoreTrashedJournalNote(id: note.id)
+                        }
+                    } label: {
+                        Text(L.m(lang, en: "Restore", id: "Pulihkan", nl: "Herstel", fr: "Restaurer", de: "Wiederherstellen", zh: "恢复", ja: "復元"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(t.accent)
+                            .padding(.horizontal, 12)
+                            .frame(height: 28)
+                            .background(t.accent.opacity(0.12), in: Capsule(style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .quranLiquidPress(intensity: 1.08)
+
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(kenyalBubbleSpring) {
+                            confirmingPermanentNoteID = note.id
+                        }
+                    } label: {
+                        QuranRoundedIcon(glyph: .trashBin, size: 13, strokeWidth: 1.8)
+                            .foregroundStyle(destructiveRed)
+                            .frame(width: 28, height: 28)
+                            .background(destructiveRed.opacity(0.12), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .quranLiquidPress(intensity: 1.10)
+                    .accessibilityLabel(L.deleteLabel(lang))
+                }
+            }
+        }
+        .padding(14)
+        .quranEditorialSurface(cornerRadius: 18)
     }
 }

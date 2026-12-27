@@ -4731,12 +4731,12 @@ struct QuranHorizontalWheelPicker<Value: Hashable>: View {
 
                 // 3D Cylindrical Horizontal Drum Viewport
                 ZStack {
-                    // Precision Inter-Notch Dial Tick Marks
+                    // Precision Inter-Notch Dial Tick Marks (kept strictly outside the center selection lens!)
                     ForEach(0..<max(0, options.count - 1), id: \.self) { tickIdx in
                         let tickTheta = (CGFloat(tickIdx) + 0.5 - scrollPos) * slotAngle
-                        if abs(tickTheta) < 1.36 {
+                        let xOff = sin(tickTheta) * drumRadius
+                        if abs(tickTheta) < 1.36 && abs(xOff) > (centerLensW * 0.53) {
                             let depth = max(0, cos(tickTheta))
-                            let xOff = sin(tickTheta) * drumRadius
                             Capsule(style: .continuous)
                                 .fill(t.secondaryInk.opacity(Double(pow(depth, 1.5)) * (isDark ? 0.34 : 0.24)))
                                 .frame(width: 1.0, height: 6.0 + 3.5 * depth)

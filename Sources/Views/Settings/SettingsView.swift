@@ -5,6 +5,7 @@ import MessageUI
 
 enum SettingsSubpage: String, Hashable, Identifiable {
     case allSettings
+    case moodTracker
     case journalLock
     case appearance
     case themeAtelier
@@ -28,6 +29,8 @@ enum SettingsSubpage: String, Hashable, Identifiable {
         switch self {
         case .allSettings:
             return L.settingsTitle(lang)
+        case .moodTracker:
+            return L.m(lang, en: "Moods", id: "Suasana Hati", nl: "Stemmingen", fr: "Humeurs", de: "Stimmungen", zh: "心情记录", ja: "気分の記録")
         case .journalLock:
             return L.m(lang, en: "Journal Lock", id: "Kunci Jurnal", nl: "Dagboekslot", fr: "Verrou du journal", de: "Journal-Sperre", zh: "札记密码锁", ja: "ジャーナルロック")
         case .appearance:
@@ -438,16 +441,16 @@ struct SettingsView: View {
                                             endRadius: 220
                                         )
 
-                                        // Living Astronomical Pinpoint Twinkling Stars ("Kelap-Kelip Bintang")
-                                        QuranTwinklingStarfieldView(
-                                            starCount: 34,
-                                            animated: true,
-                                            brightnessScale: 1.0
-                                        )
-
                                         // Fine honed nocturnal mineral grain
-                                        QuranTactileGrainOverlay(isDark: true, intensity: 0.65)
+                                        QuranTactileGrainOverlay(isDark: true, intensity: 0.60)
                                             .blendMode(.overlay)
+
+                                        // Living Astronomical Pinpoint Twinkling Stars ("Kelap-Kelip Bintang" — crisp & undimmed above grain!)
+                                        QuranTwinklingStarfieldView(
+                                            starCount: 44,
+                                            animated: true,
+                                            brightnessScale: 1.12
+                                        )
 
                                         // Unclipped card-level lunar aura radiating seamlessly behind the 54pt 3D Moon sphere
                                         GeometryReader { cardGeo in
@@ -473,8 +476,16 @@ struct SettingsView: View {
                                     .shadow(color: Color.black.opacity(isDarkResolved ? 0.34 : 0.14), radius: 14, x: 0, y: 6)
                                 }
 
-                                // 2. Inline Interactive Native iOS Habit Summary (SwiftCharts + Prayer Progress + Highlights)
-                                HabitJourneySummaryPageView(isInlineEmbedded: true)
+                                // 2. Inline Interactive Native iOS Habit & Mood Summary (SwiftCharts + Prayer Progress + Mood Strip + Highlights)
+                                HabitJourneySummaryPageView(
+                                    isInlineEmbedded: true,
+                                    onOpenMoodTracker: {
+                                        store.isInsideSettingsSubpage = true
+                                        if settingsPath.last != .moodTracker {
+                                            settingsPath.append(.moodTracker)
+                                        }
+                                    }
+                                )
                             }
                             .padding(.horizontal, 18)
                             .quranSmartBottomClearance(hasNavbar: true)
@@ -632,6 +643,19 @@ struct SettingsView: View {
             .navigationDestination(for: SettingsSubpage.self) { subpage in
                 Group {
                     switch subpage {
+                    case .moodTracker:
+                        JournalMoodTrackerSubpageView(
+                            onBack: {
+                                if !settingsPath.isEmpty {
+                                    settingsPath.removeLast()
+                                }
+                                store.isInsideSettingsSubpage = !settingsPath.isEmpty
+                            },
+                            onOpenNote: { targetNote in
+                                store.pendingOpenNoteID = targetNote.id
+                                store.selectedTab = .bookmarks
+                            }
+                        )
                     case .journalLock:
                         JournalLockSettingsPageView()
                     case .themeAtelier:
@@ -865,7 +889,7 @@ private struct SettingsSubpageHostView: View {
                         aboutCard(lang: lang)
                     case .developerPreview:
                         developerPreviewCard(lang: lang)
-                    case .journalLock, .themeAtelier, .tajwidGuide, .prayerTone, .reminderTone, .hijriCalendar:
+                    case .moodTracker, .journalLock, .themeAtelier, .tajwidGuide, .prayerTone, .reminderTone, .hijriCalendar:
                         EmptyView()
                     }
                 }

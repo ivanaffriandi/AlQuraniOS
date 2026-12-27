@@ -94,12 +94,13 @@ final class QuranHifzVoiceService: ObservableObject {
     private var lastMatchUptime: TimeInterval = 0
     private var emaSecondsPerWord: Double = 0.55
 
-    private let audioEngine = AVAudioEngine()
+    private var audioEngine: AVAudioEngine? = nil
     private let tapBridge = HifzAudioTapBridge()
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest? = nil
     private var recognitionTask: SFSpeechRecognitionTask? = nil
     private var speechRecognizer: SFSpeechRecognizer? = nil
     private var sessionRolloverTask: Task<Void, Never>? = nil
+    private var interruptionObserver: NSObjectProtocol? = nil
     private var isRollingOverSession: Bool = false
     private var sessionGeneration: UInt64 = 0
 
@@ -252,29 +253,35 @@ final class QuranHifzVoiceService: ObservableObject {
         )
 
         do {
-            try startAudioEngineAndRecognition(recognizer: recognizer)
+            try await startAudioEngineAndRecognitionWithSettleRetry(recognizer: recognizer)
             isListening = true
             QuranHaptics.soft()
         } catch {
             stopListening()
             statusErrorMessage = L.m(
                 language,
-                en: "Unable to start microphone session",
-                id: "Tidak dapat memulai mikrofon",
-                nl: "Kan microfoon niet starten",
-                fr: "Impossible de démarrer le micro",
-                de: "Mikrofon konnte nicht gestartet werden",
-                zh: "无法启动麦克风",
-                ja: "マイクを開始できません"
+                en: "Microphone busy — tap mic again",
+                id: "Mikrofon sibuk — ketuk ikon mik lagi",
+                nl: "Microfoon bezet — tik opnieuw",
+                fr: "Micro occupé — réessayez",
+                de: "Mikrofon belegt — erneut tippen",
+                zh: "麦克风正忙，请再次轻点",
+                ja: "マイク準備中・もう一度タップ"
             )
         }
     }
 
     func stopListening() {
         sessionGeneration &+= 1
+        let stopGen = sessionGeneration
         sessionRolloverTask?.cancel()
         sessionRolloverTask = nil
         isRollingOverSession = false
+
+        if let obs = interruptionObserver {
+            NotificationCenter.default.removeObserver(obs)
+            interruptionObserver = nil
+        }
 
         tapBridge.setRequest(nil)
         recognitionRequest?.endAudio()
@@ -282,10 +289,14 @@ final class QuranHifzVoiceService: ObservableObject {
         recognitionTask?.cancel()
         recognitionTask = nil
 
-        if audioEngine.isRunning {
-            audioEngine.stop()
+        if let engine = audioEngine {
+            engine.inputNode.removeTap(onBus: 0)
+            if engine.isRunning {
+                engine.stop()
+            }
+            engine.reset()
         }
-        audioEngine.inputNode.removeTap(onBus: 0)
+        audioEngine = nil
 
         let wasListening = isListening
         isListening = false
@@ -294,60 +305,136 @@ final class QuranHifzVoiceService: ObservableObject {
         meter.reset()
 
         if wasListening {
-            Task.detached(priority: .utility) {
-                let session = AVAudioSession.sharedInstance()
-                try? session.setCategory(.playback, mode: .spokenAudio, options: [.allowAirPlay, .allowBluetoothA2DP])
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                guard let self,
+                      !self.isListening,
+                      !self.isAuthorizing,
+                      self.sessionGeneration == stopGen else { return }
+                Task.detached(priority: .utility) {
+                    let session = AVAudioSession.sharedInstance()
+                    try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                    try? session.setCategory(.playback, mode: .spokenAudio, options: [.allowAirPlay, .allowBluetoothA2DP])
+                }
             }
         }
     }
 
     // MARK: - Audio Engine & Rolling SFSpeechRecognizer Pipeline
 
+    private func startAudioEngineAndRecognitionWithSettleRetry(recognizer: SFSpeechRecognizer) async throws {
+        do {
+            try startAudioEngineAndRecognition(recognizer: recognizer)
+        } catch {
+            // If QuranAudioPlayer or iOS CoreAudio route was still releasing hardware, wait 90ms and retry cleanly once.
+            try? await Task.sleep(nanoseconds: 90_000_000)
+            try startAudioEngineAndRecognition(recognizer: recognizer)
+        }
+    }
+
+    private static func activateRecordingAudioSession() throws {
+        let session = AVAudioSession.sharedInstance()
+        // Deactivate any lingering `.playback`-only session cleanly before switching to input-capable category
+        if session.category == .playback {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        }
+
+        // Tier 1: Proven iPhone Voice-Note playAndRecord configuration (speaker + Bluetooth HFP)
+        do {
+            try session.setCategory(
+                .playAndRecord,
+                mode: .default,
+                options: [.defaultToSpeaker, .allowBluetoothHFP]
+            )
+            try session.setActive(true)
+            if session.isInputAvailable { return }
+        } catch {
+            // Fall through to Tier 2 pure `.record` category
+        }
+
+        // Tier 2: Pure `.record` session (works even when output route rejects `.defaultToSpeaker`)
+        do {
+            try session.setCategory(.record, mode: .measurement, options: [.allowBluetoothHFP])
+            try session.setActive(true)
+            return
+        } catch {
+            // Tier 3: Minimal `.record` default mode with zero route option flags
+            try session.setCategory(.record, mode: .default, options: [])
+            try session.setActive(true)
+        }
+    }
+
     private func startAudioEngineAndRecognition(recognizer: SFSpeechRecognizer) throws {
         sessionGeneration &+= 1
         let gen = sessionGeneration
 
-        if audioEngine.isRunning {
-            audioEngine.stop()
+        if let prev = audioEngine {
+            prev.inputNode.removeTap(onBus: 0)
+            if prev.isRunning {
+                prev.stop()
+            }
+            prev.reset()
+            audioEngine = nil
         }
-        audioEngine.inputNode.removeTap(onBus: 0)
 
-        let audioSession = AVAudioSession.sharedInstance()
-        try audioSession.setCategory(
-            .playAndRecord,
-            mode: .measurement,
-            options: [.duckOthers, .defaultToSpeaker, .allowBluetooth]
-        )
-        try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
+        // CRITICAL: Configure & activate AVAudioSession FIRST before instantiating AVAudioEngine!
+        // Accessing `AVAudioEngine.inputNode` while AVAudioSession is still `.playback` locks the input unit to 0 channels/0Hz!
+        try Self.activateRecordingAudioSession()
 
-        let inputNode = audioEngine.inputNode
-        let recordingFormat = inputNode.outputFormat(forBus: 0)
-        guard recordingFormat.sampleRate > 0 && recordingFormat.channelCount > 0 else {
-            throw NSError(domain: "QuranHifzVoiceService", code: -2, userInfo: nil)
-        }
+        let engine = AVAudioEngine()
+        let inputNode = engine.inputNode
+        inputNode.removeTap(onBus: 0)
+
+        let outFormat = inputNode.outputFormat(forBus: 0)
+        let hwFormat = inputNode.inputFormat(forBus: 0)
+        let tapFormat: AVAudioFormat? = {
+            if outFormat.sampleRate > 0 && outFormat.channelCount > 0 {
+                return outFormat
+            }
+            if hwFormat.sampleRate > 0 && hwFormat.channelCount > 0 {
+                return hwFormat
+            }
+            return nil // Passing nil tells AVAudioEngine to bind directly to the live hardware bus format
+        }()
 
         beginNewRecognitionTask(recognizer: recognizer, generation: gen)
 
         let bridge = self.tapBridge
-        inputNode.installTap(onBus: 0, bufferSize: 512, format: recordingFormat) { [weak self] buffer, _ in
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: tapFormat) { [weak self] buffer, _ in
             let now = ProcessInfo.processInfo.systemUptime
             let shouldPush = bridge.appendBufferAndSampleShouldMeter(buffer, now: now)
 
-            guard shouldPush,
-                  let channelData = buffer.floatChannelData?[0] else { return }
+            guard shouldPush else { return }
             let frameLen = Int(buffer.frameLength)
             guard frameLen > 0 else { return }
-            var sumSquares: Float = 0
-            let step = max(1, frameLen / 128)
-            var count = 0
-            var i = 0
-            while i < frameLen {
-                let s = channelData[i]
-                sumSquares += s * s
-                count += 1
-                i += step
+
+            var rms: Float = 0.000_1
+            if let channelData = buffer.floatChannelData?[0] {
+                var sumSquares: Float = 0
+                let step = max(1, frameLen / 128)
+                var count = 0
+                var i = 0
+                while i < frameLen {
+                    let s = channelData[i]
+                    sumSquares += s * s
+                    count += 1
+                    i += step
+                }
+                rms = sqrt(sumSquares / Float(max(1, count)))
+            } else if let int16Data = buffer.int16ChannelData?[0] {
+                var sumSquares: Float = 0
+                let step = max(1, frameLen / 128)
+                var count = 0
+                var i = 0
+                while i < frameLen {
+                    let s = Float(int16Data[i]) / 32768.0
+                    sumSquares += s * s
+                    count += 1
+                    i += step
+                }
+                rms = sqrt(sumSquares / Float(max(1, count)))
             }
-            let rms = sqrt(sumSquares / Float(max(1, count)))
+
             let db = 20.0 * log10(max(rms, 0.000_02))
             let normalized = CGFloat(min(1.0, max(0.06, (db + 52.0) / 38.0)))
 
@@ -357,8 +444,25 @@ final class QuranHifzVoiceService: ObservableObject {
             }
         }
 
-        audioEngine.prepare()
-        try audioEngine.start()
+        engine.prepare()
+        try engine.start()
+        self.audioEngine = engine
+
+        if let obs = interruptionObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            if rawType == AVAudioSession.InterruptionType.began.rawValue {
+                Task { @MainActor [weak self] in
+                    self?.stopListening()
+                }
+            }
+        }
     }
 
     private func beginNewRecognitionTask(recognizer: SFSpeechRecognizer, generation: UInt64) {
@@ -373,9 +477,6 @@ final class QuranHifzVoiceService: ObservableObject {
         }
         // Contextual hint words from the current & next verse dramatically boost Qur'anic Arabic accuracy!
         req.contextualStrings = buildContextualVocabularyHints()
-        if recognizer.supportsOnDeviceRecognition {
-            req.requiresOnDeviceRecognition = true
-        }
 
         self.consumedASRTokenCount = 0
         self.recognitionRequest = req
@@ -393,7 +494,6 @@ final class QuranHifzVoiceService: ObservableObject {
                         self.restartRecognitionStreamPreservingEngine()
                     }
                 } else if error != nil && !self.isRollingOverSession {
-                    // If on-device model threw an availability error, seamlessly retry with hybrid recognition
                     self.restartRecognitionStreamPreservingEngine(allowServerFallback: true)
                 }
             }

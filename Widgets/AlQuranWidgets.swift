@@ -3896,20 +3896,6 @@ private struct LunarStreakWidgetView: View {
                             .foregroundStyle(secondaryInk)
 
                         Spacer()
-
-                        Button(intent: LogWidgetPageReadIntent()) {
-                            Text(AppLanguage.m(lang, en: "+1 Page", id: "+1 Hal", nl: "+1 Pag.", fr: "+1 Page", de: "+1 Seite", zh: "+1 页", ja: "+1 頁"))
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(primaryInk)
-                                .padding(.horizontal, 10)
-                                .frame(height: 24)
-                                .background(
-                                    isGlass ? Color.primary.opacity(0.16) : Color.white.opacity(0.16),
-                                    in: Capsule()
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .invalidatableContent()
                     }
 
                     GeometryReader { barGeo in

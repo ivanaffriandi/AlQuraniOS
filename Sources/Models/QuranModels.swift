@@ -1371,6 +1371,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     var isLocked: Bool
     var createdAt: Date
     var updatedAt: Date
+    var deletedAt: Date?
 
     init(
         id: UUID = UUID(),
@@ -1386,7 +1387,8 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         isPinned: Bool = false,
         isLocked: Bool = false,
         createdAt: Date = Date(),
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        deletedAt: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -1402,6 +1404,13 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         self.isLocked = isLocked
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.deletedAt = deletedAt
+    }
+
+    func remainingTrashDays(from now: Date = Date()) -> Int {
+        let elapsed = max(0.0, now.timeIntervalSince(deletedAt ?? now))
+        let daysElapsed = Int(floor(elapsed / 86_400.0))
+        return max(1, 30 - daysElapsed)
     }
 
     func checklistTitle(for blockID: UUID) -> String {
@@ -1515,7 +1524,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, body, tags, tint, paperStyle, atmosphere, quotedVerses, blocks, checklistTitles, isPinned, isLocked, createdAt, updatedAt
+        case id, title, body, tags, tint, paperStyle, atmosphere, quotedVerses, blocks, checklistTitles, isPinned, isLocked, createdAt, updatedAt, deletedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -1541,6 +1550,7 @@ struct QuranJournalNote: Codable, Identifiable, Equatable, Sendable {
         let now = Date()
         self.createdAt = (try? c.decode(Date.self, forKey: .createdAt)) ?? now
         self.updatedAt = (try? c.decode(Date.self, forKey: .updatedAt)) ?? self.createdAt
+        self.deletedAt = try? c.decodeIfPresent(Date.self, forKey: .deletedAt)
     }
 }
 
@@ -2130,9 +2140,9 @@ enum ArabicFontChoice: String, CaseIterable, Identifiable, Codable, Sendable {
 
     func title(for language: AppLanguage) -> String {
         switch self {
-        case .amiriQuran: return "Amiri Mushaf"
-        case .scheherazade: return "Scheherazade Naskh"
-        case .systemNaskh: return "Damascus Naskh"
+        case .amiriQuran: return "Amiri"
+        case .scheherazade: return "Scheherazade"
+        case .systemNaskh: return "Damascus"
         }
     }
 

@@ -208,7 +208,22 @@ enum QuranHorizonOptics {
 private enum SurahCelestialRasterCache {
     private static let lock = NSLock()
     private static var moonCache: [Int: CGImage] = [:]
+    private static var rotatingMoonCache: [Int: CGImage] = [:]
     private static var sunCache: [Int: CGImage] = [:]
+    static let rotationStepCount: Int = 48
+
+    private static let didRegisterMemoryWarning: Bool = {
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: nil
+        ) { _ in
+            lock.lock()
+            rotatingMoonCache.removeAll(keepingCapacity: false)
+            lock.unlock()
+        }
+        return true
+    }()
 
     @inline(__always)
     static func hash2D(_ ix: Int, _ iy: Int) -> Double {
@@ -484,6 +499,294 @@ private enum SurahCelestialRasterCache {
         lock.lock()
         if moonCache.count > 20 { moonCache.removeAll() }
         moonCache[key] = cgImg
+        lock.unlock()
+        return cgImg
+    }
+
+    // MARK: - Full-Globe Seamless 360° Equirectangular Selenographic Map for True 3D Spherical Rotation
+
+    private struct EquirectangularLunarGlobe {
+        let lonW: Int
+        let latH: Int
+        let albedo: [Float]
+        let basalt: [Float]
+        let dHdLon: [Float]
+        let dHdLat: [Float]
+    }
+
+    private static let fullLunarGlobe: EquirectangularLunarGlobe = {
+        let lonW = 288
+        let latH = 144
+        let total = lonW * latH
+        var albedoArr = [Float](repeating: 0, count: total)
+        var basaltArr = [Float](repeating: 0, count: total)
+        var heightArr = [Float](repeating: 0, count: total)
+
+        // Near-side + Far-side LRO Maria & Basins (latDeg, lonDeg in -180..180, rLat, rLon, depth)
+        let globeMaria: [(lat: Double, lon: Double, rLat: Double, rLon: Double, depth: Double)] = [
+            ( 33.0,  -17.0, 22.0, 26.0, 0.54), // Mare Imbrium
+            ( 27.5,   18.5, 19.0, 21.5, 0.56), // Mare Serenitatis
+            (  8.8,   30.5, 19.5, 24.0, 0.55), // Mare Tranquillitatis
+            ( 17.0,   58.5, 13.5, 15.5, 0.58), // Mare Crisium
+            ( -4.5,   50.5, 18.0, 17.5, 0.48), // Mare Foecunditatis
+            (-15.2,   34.5, 13.0, 14.0, 0.47), // Mare Nectaris
+            ( 18.5,  -45.0, 29.5, 26.0, 0.52), // Oceanus Procellarum N
+            ( -5.0,  -42.0, 24.0, 22.0, 0.50), // Oceanus Procellarum S
+            (-20.5,  -15.5, 19.5, 20.5, 0.48), // Mare Nubium
+            (-24.2,  -39.0, 13.5, 14.5, 0.52), // Mare Humorum
+            ( 56.5,   -2.0, 10.5, 40.0, 0.40), // Mare Frigoris
+            (-19.4,  -92.8, 16.5, 18.0, 0.54), // Mare Orientale (West Limb)
+            ( 27.3,  147.9, 15.0, 17.0, 0.52), // Mare Moscoviense (Far Side)
+            (-20.4,  129.1, 13.0, 15.0, 0.55), // Tsiolkovskiy Dark Mare Floor (Far Side)
+            (-53.0, -169.0, 28.0, 38.0, 0.44), // South Pole-Aitken Basin
+            ( -8.2,   87.5, 14.0, 15.5, 0.48), // Mare Smythii (East Limb)
+            ( 14.6,   99.2, 13.5, 15.0, 0.46)  // Mare Marginis / Humboldtianum
+        ]
+
+        let globeCraters: [(lat: Double, lon: Double, rad: Double, depth: Double, rim: Double, rayReach: Double, rayStr: Double)] = [
+            (-43.3,  -11.2, 4.4, 0.92, 0.30, 64.0, 0.32), // Tycho
+            (  9.6,  -20.1, 4.8, 0.94, 0.28, 38.0, 0.28), // Copernicus
+            (  8.1,  -38.0, 3.2, 0.78, 0.26, 24.0, 0.22), // Kepler
+            ( 23.7,  -47.4, 3.0, 0.82, 0.34, 22.0, 0.32), // Aristarchus
+            ( 51.6,   -9.3, 4.6, 0.86, 0.20,  0.0, 0.00), // Plato
+            (-58.4,  -14.4, 7.6, 0.92, 0.18,  0.0, 0.00), // Clavius
+            (-11.4,   26.4, 4.5, 0.86, 0.22,  0.0, 0.00), // Theophilus
+            ( 35.9,  102.8, 3.8, 0.84, 0.32, 42.0, 0.28), // Giordano Bruno Rays
+            (  1.4, -128.7, 8.8, 0.88, 0.24,  0.0, 0.00), // Hertzsprung Basin
+            ( -4.5, -157.4, 7.4, 0.86, 0.22,  0.0, 0.00)  // Korolev Basin
+        ]
+
+        @inline(__always)
+        func wrapLonDiff(_ a: Double, _ b: Double) -> Double {
+            var d = a - b
+            while d > 180.0 { d -= 360.0 }
+            while d < -180.0 { d += 360.0 }
+            return d
+        }
+
+        for iy in 0..<latH {
+            let latRad = ((Double(iy) + 0.5) / Double(latH) - 0.5) * .pi // -pi/2 .. +pi/2 (north up via -ny)
+            let latDeg = -latRad * 180.0 / .pi
+            let cosLat = max(0.08, cos(latRad))
+
+            for ix in 0..<lonW {
+                let lonRad = ((Double(ix) + 0.5) / Double(lonW) * 2.0 - 1.0) * .pi // -pi .. +pi
+                let lonDeg = lonRad * 180.0 / .pi
+
+                // Seamless 3D unit-sphere coordinates so -180°/+180° has ZERO seam!
+                let sx3 = cos(latRad) * sin(lonRad)
+                let sy3 = sin(latRad)
+                let sz3 = cos(latRad) * cos(lonRad)
+
+                let warpA = fbm(sx3 * 3.1 + 4.2, sy3 * 3.1 + sz3 * 2.3, octaves: 3) - 0.5
+                let warpB = fbm(sz3 * 2.7 - sx3 * 2.4, sy3 * 3.3 + 8.7, octaves: 3) - 0.5
+                let wLat = latDeg + warpA * 13.5
+                let wLon = lonDeg + (warpB * 16.0) / max(0.35, cosLat)
+
+                let regolith = fbm(sx3 * 4.5 + sz3 * 3.2 + 11.0, sy3 * 4.5 + 5.0, octaves: 4)
+                let fine = fbm(sx3 * 12.0 - sz3 * 9.0 + 23.0, sy3 * 12.0 + 17.0, octaves: 3)
+                var albedo = 0.84 + 0.16 * regolith + 0.08 * (fine - 0.5)
+                var elev = 0.24 * regolith + 0.11 * fine
+
+                var mareMask = 0.0
+                for m in globeMaria {
+                    let dLat = (wLat - m.lat) / m.rLat
+                    let dLon = wrapLonDiff(wLon, m.lon) / m.rLon
+                    let dist = hypot(dLat, dLon)
+                    if dist < 1.34 {
+                        let f = max(0.0, min(1.0, (1.28 - dist) / 0.82))
+                        mareMask += f * f * (3.0 - 2.0 * f) * m.depth * (1.0 - mareMask * 0.55)
+                    }
+                }
+                mareMask = min(0.68, mareMask)
+                let mareFlow = fbm(sx3 * 7.5 + 31.0, sy3 * 7.5 + sz3 * 6.0 + 47.0, octaves: 3)
+                // Deep, unmistakable dark lunar basaltic maria contrast so surface rotation is clearly visible!
+                albedo -= mareMask * (1.04 + 0.22 * (0.5 - mareFlow))
+                elev -= mareMask * 0.46
+
+                let highlandW = max(0.16, 1.0 - mareMask * 1.40)
+                let cellA = cellular3D(sx3 * 8.2 + 1.3, sy3 * 8.2 - 0.7, sz3 * 8.2 + 2.1)
+                if cellA < 0.34 {
+                    let u = cellA / 0.34
+                    let rim = exp(-pow((u - 0.92) / 0.13, 2.0)) * 0.22
+                    elev += (-(1.0 - u * u) * 0.34 + rim) * highlandW
+                    albedo += rim * 0.23 * highlandW
+                }
+                let cellB = cellular3D(sx3 * 18.5 - 3.1, sy3 * 18.5 + 2.4, sz3 * 18.5 - 1.7)
+                if cellB < 0.32 {
+                    let u = cellB / 0.32
+                    let rim = exp(-pow((u - 0.90) / 0.15, 2.0)) * 0.13
+                    elev += (-(1.0 - u * u) * 0.20 + rim) * highlandW
+                    albedo += rim * 0.15 * highlandW
+                }
+
+                for c in globeCraters {
+                    let dLat = latDeg - c.lat
+                    let dLon = wrapLonDiff(lonDeg, c.lon) * cos(c.lat * .pi / 180.0)
+                    let dist = hypot(dLat, dLon)
+                    if dist < c.rad * 1.38 {
+                        let u = dist / c.rad
+                        if u < 1.0 { elev -= (1.0 - u * u) * 0.58 * c.depth }
+                        let rimRing = exp(-pow((u - 0.96) / 0.14, 2.0))
+                        elev += rimRing * 0.34 * c.depth
+                        albedo += rimRing * c.rim
+                    }
+                    if c.rayReach > 0 && dist < c.rayReach && dist > c.rad * 0.55 {
+                        let ang = atan2(dLat, dLon)
+                        let rayN = fbm(cos(ang) * 14.0 + c.lat, sin(ang) * 14.0 + c.lon, octaves: 3)
+                        let streak = max(0.0, rayN - 0.45) * 2.4
+                        albedo += c.rayStr * streak * pow(max(0.0, 1.0 - dist / c.rayReach), 1.45)
+                    }
+                }
+
+                let idx = iy * lonW + ix
+                albedoArr[idx] = Float(max(0.11, min(1.0, albedo)))
+                basaltArr[idx] = Float(min(1.0, mareMask * 1.90))
+                heightArr[idx] = Float(elev)
+            }
+        }
+
+        var gradLon = [Float](repeating: 0, count: total)
+        var gradLat = [Float](repeating: 0, count: total)
+        for iy in 0..<latH {
+            let yPrev = max(0, iy - 1)
+            let yNext = min(latH - 1, iy + 1)
+            for ix in 0..<lonW {
+                let xPrev = (ix - 1 + lonW) % lonW
+                let xNext = (ix + 1) % lonW
+                let idx = iy * lonW + ix
+                gradLon[idx] = (heightArr[iy * lonW + xNext] - heightArr[iy * lonW + xPrev]) * 0.5
+                gradLat[idx] = (heightArr[yNext * lonW + ix] - heightArr[yPrev * lonW + ix]) * 0.5
+            }
+        }
+
+        return EquirectangularLunarGlobe(
+            lonW: lonW,
+            latH: latH,
+            albedo: albedoArr,
+            basalt: basaltArr,
+            dHdLon: gradLon,
+            dHdLat: gradLat
+        )
+    }()
+
+    static func rotatingMoonPhaseImage(illumination: Double, isWaxing: Bool, rotationStep: Int) -> CGImage? {
+        _ = didRegisterMemoryWarning
+        let f = min(1.0, max(0.12, illumination))
+        let q = Int((f * 24.0).rounded())
+        let step = ((rotationStep % rotationStepCount) + rotationStepCount) % rotationStepCount
+        let key = (q * 2 + (isWaxing ? 1 : 0)) * 128 + step
+
+        lock.lock()
+        if let hit = rotatingMoonCache[key] {
+            lock.unlock()
+            return hit
+        }
+        lock.unlock()
+
+        let globe = fullLunarGlobe
+        let dim = 148
+        var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
+
+        let cosP = Float(max(-0.88, min(1.0, 2.0 * f - 1.0)))
+        let sinP = sqrt(max(0.0, 1.0 - cosP * cosP))
+        let lx: Float = (isWaxing ? 1.0 : -1.0) * sinP
+        let ly: Float = -0.08 * sinP
+        let lz: Float = cosP
+        let lInv = 1.0 / max(0.0001, sqrt(lx * lx + ly * ly + lz * lz))
+        let sx = lx * lInv, sy = ly * lInv, sz = lz * lInv
+
+        let lonShift = (Float(step) / Float(rotationStepCount)) * (2.0 * .pi)
+        let bumpGain: Float = 2.45
+        let invR: Float = 2.0 / Float(dim)
+        let twoPi: Float = 2.0 * .pi
+
+        for py in 0..<dim {
+            let ny = (Float(py) + 0.5) * invR - 1.0
+            for px in 0..<dim {
+                let nx = (Float(px) + 0.5) * invR - 1.0
+                let r2 = nx * nx + ny * ny
+                if r2 > 1.0 { continue }
+                let r = sqrt(r2)
+                let nz = sqrt(max(0.0005, 1.0 - r2))
+
+                // Map 3D view-sphere point (nx, ny, nz) to rotated selenographic (lon, lat)
+                let latRad = asin(max(-1.0, min(1.0, ny)))
+                var lonRad = atan2(nx, nz) + lonShift
+                if lonRad > .pi { lonRad -= twoPi }
+                if lonRad < -.pi { lonRad += twoPi }
+
+                let u = (lonRad / twoPi + 0.5) * Float(globe.lonW) - 0.5
+                let v = (latRad / .pi + 0.5) * Float(globe.latH) - 0.5
+
+                let x0 = ((Int(floor(u)) % globe.lonW) + globe.lonW) % globe.lonW
+                let x1 = (x0 + 1) % globe.lonW
+                let y0 = max(0, min(globe.latH - 1, Int(floor(v))))
+                let y1 = min(globe.latH - 1, y0 + 1)
+                let tx = u - floor(u)
+                let ty = v - floor(v)
+
+                let i00 = y0 * globe.lonW + x0
+                let i10 = y0 * globe.lonW + x1
+                let i01 = y1 * globe.lonW + x0
+                let i11 = y1 * globe.lonW + x1
+
+                let alb = (globe.albedo[i00] * (1 - tx) + globe.albedo[i10] * tx) * (1 - ty)
+                        + (globe.albedo[i01] * (1 - tx) + globe.albedo[i11] * tx) * ty
+                let basalt = (globe.basalt[i00] * (1 - tx) + globe.basalt[i10] * tx) * (1 - ty)
+                           + (globe.basalt[i01] * (1 - tx) + globe.basalt[i11] * tx) * ty
+                let dLon = (globe.dHdLon[i00] * (1 - tx) + globe.dHdLon[i10] * tx) * (1 - ty)
+                         + (globe.dHdLon[i01] * (1 - tx) + globe.dHdLon[i11] * tx) * ty
+                let dLat = (globe.dHdLat[i00] * (1 - tx) + globe.dHdLat[i10] * tx) * (1 - ty)
+                         + (globe.dHdLat[i01] * (1 - tx) + globe.dHdLat[i11] * tx) * ty
+
+                // Tangent basis on view sphere for 3D crater relief normal perturbation
+                let atten = min(1.0, nz * 1.45) * bumpGain
+                var pnx = nx - (dLon * nz) * atten
+                var pny = ny - dLat * atten
+                var pnz = nz + (dLon * nx) * atten
+                let nInv = 1.0 / max(0.0001, sqrt(pnx * pnx + pny * pny + pnz * pnz))
+                pnx *= nInv; pny *= nInv; pnz *= nInv
+
+                let macroDot = nx * sx + ny * sy + nz * sz
+                let microDot = pnx * sx + pny * sy + pnz * sz
+                let term = max(0.0, min(1.0, (macroDot + 0.060) / 0.135))
+                let smoothTerm = term * term * (3.0 - 2.0 * term)
+                let mu0 = max(0.0, microDot)
+                let lommel = (mu0 / max(0.001, mu0 + 0.44 * pnz + 0.032)) * 1.58
+                let relief = max(0.16, min(1.36, 0.78 + (microDot - macroDot) * 2.30))
+                let lit = alb * lommel * relief * smoothTerm
+                // Crisp subtle earthshine so unlit lunar maria texture remains faintly discernible in 3D rotation!
+                let earthshine = alb * (0.095 + 0.055 * nz) * (1.0 - smoothTerm)
+
+                let cr = min(1.0, max(0.0, Double(lit) * (1.020 - 0.060 * Double(basalt)) + Double(earthshine) * 0.78))
+                let cg = min(1.0, max(0.0, Double(lit) * (0.994 - 0.036 * Double(basalt)) + Double(earthshine) * 0.90))
+                let cb = min(1.0, max(0.0, Double(lit) * (0.944 + 0.038 * Double(basalt)) + Double(earthshine) * 1.16))
+
+                let edgeAA = max(0.0, min(1.0, (1.0 - Double(r)) * Double(dim) * 0.54))
+                let aByte = UInt8(max(0, min(255, Int((edgeAA * 255.0).rounded()))))
+                let af = Double(aByte) / 255.0
+                let idx = (py * dim + px) * 4
+                pixels[idx + 0] = UInt8((cr * af * 255.0).rounded())
+                pixels[idx + 1] = UInt8((cg * af * 255.0).rounded())
+                pixels[idx + 2] = UInt8((cb * af * 255.0).rounded())
+                pixels[idx + 3] = aByte
+            }
+        }
+
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let cgImg = CGImage(
+                  width: dim, height: dim, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: dim * 4,
+                  space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+              ) else { return nil }
+
+        lock.lock()
+        if rotatingMoonCache.count > 160 {
+            rotatingMoonCache.removeAll(keepingCapacity: true)
+        }
+        rotatingMoonCache[key] = cgImg
         lock.unlock()
         return cgImg
     }
@@ -1162,21 +1465,8 @@ struct QuranSurahAtmosphereBackground: View {
     var showReadabilityVeil: Bool = true
 
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
+    @ObservedObject private var perfPolicy = PerformancePolicyManager.shared
     @Environment(\.scenePhase) private var scenePhase
-    @State private var isThermalResting: Bool = false
-    @State private var restTask: Task<Void, Never>? = nil
-
-    private func wakeAmbientWindow() {
-        restTask?.cancel()
-        if isThermalResting {
-            isThermalResting = false
-        }
-        restTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 5_500_000_000)
-            guard !Task.isCancelled else { return }
-            isThermalResting = true
-        }
-    }
 
     var body: some View {
         let clampedNum = max(1, min(114, surahNumber))
@@ -1188,7 +1478,7 @@ struct QuranSurahAtmosphereBackground: View {
             || chrome.activeDrawerCount > 0
             || chrome.isAnyScrollActive
             || scenePhase != .active
-            || isThermalResting
+            || !perfPolicy.allowsContinuousAmbientShaders
 
         ZStack {
             if isStaticSnapshot {
@@ -1205,7 +1495,7 @@ struct QuranSurahAtmosphereBackground: View {
                     )
                 }
             } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: effectivePaused)) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: effectivePaused)) { timeline in
                     let phase = timeline.date.timeIntervalSinceReferenceDate
                     Canvas { ctx, sz in
                         drawSurahMasterScene(
@@ -1218,26 +1508,6 @@ struct QuranSurahAtmosphereBackground: View {
                             isDark: isDark
                         )
                     }
-                }
-                .onAppear {
-                    if !isPaused { wakeAmbientWindow() }
-                }
-                .onChange(of: surahNumber) { _, _ in
-                    if !isPaused { wakeAmbientWindow() }
-                }
-                .onChange(of: isDark) { _, _ in
-                    if !isPaused { wakeAmbientWindow() }
-                }
-                .onChange(of: isPaused) { _, nextPaused in
-                    if nextPaused {
-                        restTask?.cancel()
-                    } else {
-                        wakeAmbientWindow()
-                    }
-                }
-                .onDisappear {
-                    restTask?.cancel()
-                    restTask = nil
                 }
             }
 
@@ -1718,7 +1988,7 @@ struct QuranSurahAtmosphereBackground: View {
         }
     }
 
-    /// Draws the authentic 3D Lommel-Seeliger Selenographic Moon (`CGImage` LRO Maria & 3D Terminator Craters).
+    /// Draws the authentic 3D Lommel-Seeliger Rotating Selenographic Moon (`CGImage` LRO Maria & 3D Terminator Craters).
     private func drawPhotographicSelenographicMoon(
         ctx: inout GraphicsContext,
         center: CGPoint,
@@ -1730,15 +2000,17 @@ struct QuranSurahAtmosphereBackground: View {
     ) {
         let breath = CGFloat(1.0 + 0.025 * sin(phase * 0.48))
         let haloR = diameter * 1.85 * breath
-        let illumBoost = 0.45 + 0.55 * illumination
+        // Ensure surface maria & crater rotation is richly visible even on thin crescent Surahs!
+        let visibleIllum = max(0.30, illumination)
+        let illumBoost = 0.48 + 0.52 * visibleIllum
 
         ctx.fill(
             Path(ellipseIn: CGRect(x: center.x - haloR, y: center.y - haloR, width: haloR * 2, height: haloR * 2)),
             with: .radialGradient(
                 Gradient(stops: [
-                    .init(color: Color(red: 1.0, green: 0.98, blue: 0.92).opacity(0.32 * illumBoost), location: 0.0),
-                    .init(color: p.horizonGlow.opacity(0.16 * illumBoost), location: 0.36),
-                    .init(color: Color(red: 0.72, green: 0.82, blue: 0.98).opacity(0.05 * illumBoost), location: 0.68),
+                    .init(color: Color(red: 1.0, green: 0.98, blue: 0.92).opacity(0.34 * illumBoost), location: 0.0),
+                    .init(color: p.horizonGlow.opacity(0.17 * illumBoost), location: 0.36),
+                    .init(color: Color(red: 0.72, green: 0.82, blue: 0.98).opacity(0.06 * illumBoost), location: 0.68),
                     .init(color: .clear, location: 1.0)
                 ]),
                 center: center,
@@ -1747,10 +2019,33 @@ struct QuranSurahAtmosphereBackground: View {
             )
         )
 
-        if let cgMoon = SurahCelestialRasterCache.moonPhaseImage(illumination: illumination, isWaxing: isWaxing) {
-            let resolved = ctx.resolve(Image(decorative: cgMoon, scale: 2.0))
-            let rect = CGRect(x: center.x - diameter * 0.5, y: center.y - diameter * 0.5, width: diameter, height: diameter)
-            ctx.draw(resolved, in: rect)
+        // Calm, continuous 34-second 3D spherical rotation with sub-frame alpha cross-blend (zero stepping!)
+        let steps = Double(SurahCelestialRasterCache.rotationStepCount)
+        let rawStep = fmod(max(0.0, phase / 34.0), 1.0) * steps
+        let step0 = Int(floor(rawStep)) % SurahCelestialRasterCache.rotationStepCount
+        let step1 = (step0 + 1) % SurahCelestialRasterCache.rotationStepCount
+        let subFrac = rawStep - floor(rawStep)
+        let rect = CGRect(x: center.x - diameter * 0.5, y: center.y - diameter * 0.5, width: diameter, height: diameter)
+
+        if let cg0 = SurahCelestialRasterCache.rotatingMoonPhaseImage(
+            illumination: visibleIllum,
+            isWaxing: isWaxing,
+            rotationStep: step0
+        ) {
+            let resolved0 = ctx.resolve(Image(decorative: cg0, scale: 2.0))
+            ctx.draw(resolved0, in: rect)
+
+            if subFrac > 0.02,
+               let cg1 = SurahCelestialRasterCache.rotatingMoonPhaseImage(
+                   illumination: visibleIllum,
+                   isWaxing: isWaxing,
+                   rotationStep: step1
+               ) {
+                var blendCtx = ctx
+                blendCtx.opacity = subFrac
+                let resolved1 = blendCtx.resolve(Image(decorative: cg1, scale: 2.0))
+                blendCtx.draw(resolved1, in: rect)
+            }
         }
     }
 
@@ -1801,27 +2096,44 @@ struct QuranSurahAtmosphereBackground: View {
 
             let x = w * CGFloat(0.03 + h1 * 0.94)
             let y = h * CGFloat(0.04 + h2 * skyLimit)
-            let r: CGFloat = mag > 0.90 ? 1.15 : (mag > 0.68 ? 0.80 : 0.48)
-            let scintillation = 0.70 + 0.30 * sin(phase * (0.9 + mag * 0.8) + fi * 2.17 + seed)
-            let alpha = (0.24 + mag * 0.72) * scintillation
+            let baseR: CGFloat = mag > 0.88 ? 1.32 : (mag > 0.62 ? 0.92 : 0.56)
+            let freq = 1.05 + mag * 1.65
+            let waveA = 0.5 + 0.5 * sin(phase * freq + fi * 2.39996 + seed)
+            let waveB = 0.5 + 0.5 * cos(phase * (freq * 1.68) - fi * 1.37)
+            let scintillation = 0.12 + 0.88 * pow(waveA * 0.72 + waveB * 0.28, 1.95)
+            let r = baseR * CGFloat(0.82 + 0.28 * scintillation)
+            let alpha = min(1.0, (0.28 + mag * 0.76) * scintillation)
 
             let starTint: Color = {
-                if i % 5 == 0 { return Color(red: 0.82, green: 0.90, blue: 1.0) }
+                if i % 5 == 0 { return Color(red: 0.82, green: 0.91, blue: 1.0) }
                 if i % 7 == 0 { return Color(red: 1.0, green: 0.93, blue: 0.80) }
                 return .white
             }()
 
-            if mag > 0.86 {
-                let halo = r * 3.8
+            if mag > 0.78 {
+                let halo = r * CGFloat(3.4 + scintillation * 1.6)
                 ctx.fill(
                     Path(ellipseIn: CGRect(x: x - halo, y: y - halo, width: halo * 2, height: halo * 2)),
                     with: .radialGradient(
-                        Gradient(colors: [starTint.opacity(alpha * 0.38), .clear]),
+                        Gradient(colors: [starTint.opacity(alpha * 0.44), .clear]),
                         center: CGPoint(x: x, y: y),
                         startRadius: 0.1,
                         endRadius: halo
                     )
                 )
+                if mag > 0.88 && scintillation > 0.72 {
+                    let glintR = r * CGFloat(3.2 + scintillation * 1.8)
+                    var glint = Path()
+                    glint.move(to: CGPoint(x: x - glintR, y: y))
+                    glint.addLine(to: CGPoint(x: x + glintR, y: y))
+                    glint.move(to: CGPoint(x: x, y: y - glintR))
+                    glint.addLine(to: CGPoint(x: x, y: y + glintR))
+                    ctx.stroke(
+                        glint,
+                        with: .color(starTint.opacity(min(0.55, (scintillation - 0.65) * 1.25))),
+                        style: StrokeStyle(lineWidth: 0.55, lineCap: .round)
+                    )
+                }
             }
             ctx.fill(
                 Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
@@ -2175,9 +2487,17 @@ struct QuranSurahAtmosphereBackground: View {
         guard w > 16, h > 16 else { return }
 
         let isEffectiveDark = isDark || bp.celestial.isNocturnal
+        // Serene 46-second physical sunrise -> golden zenith -> sunset arc for Sun Surahs!
+        let solarCycleU: Double = fmod(max(0.0, phase / 46.0 + seed * 0.13), 1.0)
+        let solarArcSin: Double = sin(solarCycleU * .pi) // 0 at sunrise horizon -> 1 at peak zenith -> 0 at sunset horizon
+        let solarElevationEase: Double = pow(max(0.0, solarArcSin), 0.78)
+
         let lightU: Double = {
             switch bp.celestial {
-            case .sun(_, let az, _, _): return Double(az)
+            case .sun(_, let az, _, _):
+                let sweepSpan = 0.22
+                let clampedCenter = min(0.84, max(0.26, Double(az)))
+                return clampedCenter + (solarCycleU - 0.5) * sweepSpan
             case .moon(_, _, _, let az, _): return Double(az)
             case .stars(_, _, let az, _, _): return Double(az)
             case .none: return bp.focalU
@@ -2231,30 +2551,34 @@ struct QuranSurahAtmosphereBackground: View {
         // 2. Thematic Qur'anic Celestial Stage (Real Sun, Real 3D Selenographic Moon, or Deep-Cosmos Starfield!)
         var hasBrightCelestialReflection = false
         switch bp.celestial {
-        case .sun(let elev, let az, let scale, let warmth):
+        case .sun(let elev, _, let scale, let warmth):
             hasBrightCelestialReflection = true
-            let sunPt = CGPoint(
-                x: w * az + CGFloat(sin(phase * 0.30 + seed)) * 3.0,
-                y: h * elev + CGFloat(cos(phase * 0.36 + seed)) * 1.6
-            )
+            // Calm, physical horizon-to-zenith-to-horizon transit behind the foreground mountain/sea ridges:
+            let discRadius = min(w, h) * 0.088 * scale
+            let belowHorizonY = horizonY + discRadius * 0.78
+            let zenithY = h * min(0.23, max(0.16, elev * 0.85))
+            let liveSunY = belowHorizonY - (belowHorizonY - zenithY) * CGFloat(solarElevationEase)
+            let liveWarmth = min(1.0, warmth + (1.0 - solarElevationEase) * 0.52)
+            let sunPt = CGPoint(x: w * CGFloat(lightU), y: liveSunY)
             drawPhotographicSkySun(
                 ctx: &ctx, center: sunPt, w: w, h: h, horizonY: horizonY,
-                scale: scale, warmth: warmth, p: p, isDark: isDark, phase: phase
+                scale: scale, warmth: liveWarmth, p: p, isDark: isDark, phase: phase
             )
 
         case .moon(let illum, let waxing, let elev, let az, let scale):
             hasBrightCelestialReflection = true
-            // Crisp pinpoint background stars behind the Selenographic Moon
+            // Crisp pinpoint twinkling background stars behind the 3D Rotating Selenographic Moon
             drawAstrophotographyCosmos(
                 ctx: &ctx, w: w, h: h, maxYFrac: bp.horizonYFrac,
-                starCount: 28, hasGuidingStar: false, guidingAzimuth: az, guidingElevation: elev,
+                starCount: 34, hasGuidingStar: false, guidingAzimuth: az, guidingElevation: elev,
                 milkyWayTilt: -0.20, p: p, seed: seed + 2.3, phase: phase
             )
+            let clampedMoonAz = min(0.86, max(0.62, az))
             let moonPt = CGPoint(
-                x: w * az,
-                y: h * elev + CGFloat(sin(phase * 0.40 + seed)) * 1.5
+                x: w * clampedMoonAz,
+                y: h * min(0.32, max(0.22, elev)) + CGFloat(sin(phase * 0.35 + seed)) * 1.4
             )
-            let moonDiameter = min(w, h) * 0.30 * scale
+            let moonDiameter = min(w, h) * 0.35 * max(0.95, scale)
             drawPhotographicSelenographicMoon(
                 ctx: &ctx, center: moonPt, diameter: moonDiameter,
                 illumination: illum, isWaxing: waxing, p: p, phase: phase

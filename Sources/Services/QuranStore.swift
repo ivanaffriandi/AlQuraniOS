@@ -285,14 +285,15 @@ final class QuranStore: ObservableObject {
     @Published var isInsideHighlightsSubpage: Bool = false
     @Published var isInsideMoodTrackerSubpage: Bool = false
     @Published var isInsideLockedVaultSubpage: Bool = false
+    @Published var isInsideJournalTrashSubpage: Bool = false
     @Published var isInsideJournalSharedSubpage: Bool = false
     @Published var isInsideSettingsSubpage: Bool = false
 
-    /// True whenever a full-screen subpage (Reader, Prayer Times, Fasting, Adhkar, Journal Editor, Highlights, Mood Tracker, Locked Vault, or Settings Subpage) is active across ANY tab!
+    /// True whenever a full-screen subpage (Reader, Prayer Times, Fasting, Adhkar, Journal Editor, Highlights, Mood Tracker, Trash, Locked Vault, or Settings Subpage) is active across ANY tab!
     var isInsideFullSubscreen: Bool {
         (selectedTab == .read && !navigationPath.isEmpty)
             || (selectedTab == .search && !agendaNavigationPath.isEmpty)
-            || (selectedTab == .bookmarks && (isEditingJournalNote || isInsideHighlightsSubpage || isInsideMoodTrackerSubpage || isInsideLockedVaultSubpage || isInsideJournalSharedSubpage))
+            || (selectedTab == .bookmarks && (isEditingJournalNote || isInsideHighlightsSubpage || isInsideMoodTrackerSubpage || isInsideLockedVaultSubpage || isInsideJournalTrashSubpage || isInsideJournalSharedSubpage))
             || (selectedTab == .settings && isInsideSettingsSubpage)
     }
 
@@ -721,6 +722,11 @@ final class QuranStore: ObservableObject {
             scheduleWidgetSync()
         }
     }
+    @Published var trashedJournalNotes: [QuranJournalNote] {
+        didSet {
+            persistCodable(trashedJournalNotes, key: Keys.trashedJournalNotes)
+        }
+    }
     @Published var dailyMoodByDate: [String: DailyJournalMood] {
         didSet {
             persistCodable(dailyMoodByDate, key: Keys.dailyMoodByDate)
@@ -781,6 +787,7 @@ final class QuranStore: ObservableObject {
         static let lastStreakDate = "alquran.lastStreakDate"
         static let activeHabitDateKeys = "alquran.activeHabitDateKeys"
         static let journalNotes = "alquran.journalNotes"
+        static let trashedJournalNotes = "alquran.trashedJournalNotes"
         static let dailyMoodByDate = "alquran.dailyMoodByDate"
         static let dailyMoodValenceByDate = "alquran.dailyMoodValenceByDate"
         static let userDisplayName = "alquran.userDisplayName"
@@ -839,6 +846,7 @@ final class QuranStore: ObservableObject {
         self.reminderAlertSoundRaw = ud.object(forKey: Keys.reminderAlertSoundRaw) as? String ?? PrayerAlertSound.tasbihWood.rawValue
         self.recentSearchQueries = Self.loadCodable([String].self, key: Keys.recentSearches) ?? []
         self.journalNotes = Self.loadCodable([QuranJournalNote].self, key: Keys.journalNotes) ?? []
+        self.trashedJournalNotes = Self.loadCodable([QuranJournalNote].self, key: Keys.trashedJournalNotes) ?? []
         self.dailyMoodByDate = Self.loadCodable([String: DailyJournalMood].self, key: Keys.dailyMoodByDate) ?? [:]
         self.dailyMoodValenceByDate = Self.loadCodable([String: Double].self, key: Keys.dailyMoodValenceByDate) ?? [:]
         self.userDisplayName = ud.string(forKey: Keys.userDisplayName) ?? ""
@@ -1031,6 +1039,7 @@ final class QuranStore: ObservableObject {
         self.lastWelcomedOccasionKey = ud.string(forKey: Keys.lastWelcomedOccasionKey) ?? ""
         // Ingest any pending interactive Home Screen widget actions FIRST before pushing fresh app snapshot!
         ingestInteractiveWidgetUpdates(triggerReload: false)
+        purgeExpiredTrashedJournalNotes()
         recalculateUnifiedHabitStreak()
         syncWidgetSharedDefaults()
     }
@@ -2776,18 +2785,114 @@ final class QuranStore: ObservableObject {
         }
     }
 
+    static let journalTrashRetentionSeconds: TimeInterval = 30.0 * 86_400.0
+
+    /// Moves a Journal note into the 30-day Recently Deleted Trash (preserving attached photos & voice notes until permanent purge).
     func deleteJournalNote(id: UUID) {
         QuranCloudSyncService.shared.recordDeletion(id: "note:\(id.uuidString)")
         if let existing = journalNotes.first(where: { $0.id == id }) {
-            for fileName in existing.photoFileNames {
-                JournalPhotoStorage.delete(named: fileName)
-            }
-            for voiceFile in existing.voiceNoteFileNames {
-                JournalVoiceNoteStorage.delete(named: voiceFile)
-            }
+            var trashed = existing
+            trashed.isPinned = false
+            trashed.deletedAt = Date()
+            trashedJournalNotes.removeAll { $0.id == id }
+            trashedJournalNotes.insert(trashed, at: 0)
         }
         journalNotes.removeAll { $0.id == id }
         QuranHaptics.light()
+        showSavedFeedback(
+            L.m(
+                language,
+                en: "Moved to Trash",
+                id: "Dipindahkan ke Sampah",
+                nl: "Verplaatst naar prullenmand",
+                fr: "Déplacé dans la corbeille",
+                de: "In den Papierkorb bewegt",
+                zh: "已移至最近删除",
+                ja: "ゴミ箱に移動しました"
+            )
+        )
+    }
+
+    func restoreTrashedJournalNote(id: UUID) {
+        guard let idx = trashedJournalNotes.firstIndex(where: { $0.id == id }) else { return }
+        var restored = trashedJournalNotes.remove(at: idx)
+        restored.deletedAt = nil
+        restored.updatedAt = Date()
+        QuranCloudSyncService.shared.clearDeletion(id: "note:\(id.uuidString)")
+        journalNotes.removeAll { $0.id == id }
+        journalNotes.insert(restored, at: 0)
+        journalNotes.sort {
+            if $0.isPinned != $1.isPinned { return $0.isPinned && !$1.isPinned }
+            return $0.createdAt > $1.createdAt
+        }
+        QuranHaptics.success()
+        showSavedFeedback(
+            L.m(
+                language,
+                en: "Note restored",
+                id: "Catatan dipulihkan",
+                nl: "Notitie hersteld",
+                fr: "Note restaurée",
+                de: "Notiz wiederhergestellt",
+                zh: "札记已恢复",
+                ja: "ノートを復元しました"
+            )
+        )
+    }
+
+    func permanentlyDeleteTrashedJournalNote(id: UUID) {
+        QuranCloudSyncService.shared.recordDeletion(id: "note:\(id.uuidString)")
+        if let target = trashedJournalNotes.first(where: { $0.id == id }) {
+            for fileName in target.photoFileNames {
+                JournalPhotoStorage.delete(named: fileName)
+            }
+            for voiceFile in target.voiceNoteFileNames {
+                JournalVoiceNoteStorage.delete(named: voiceFile)
+            }
+        }
+        trashedJournalNotes.removeAll { $0.id == id }
+        QuranHaptics.light()
+    }
+
+    func emptyJournalTrash() {
+        for note in trashedJournalNotes {
+            QuranCloudSyncService.shared.recordDeletion(id: "note:\(note.id.uuidString)")
+            for fileName in note.photoFileNames {
+                JournalPhotoStorage.delete(named: fileName)
+            }
+            for voiceFile in note.voiceNoteFileNames {
+                JournalVoiceNoteStorage.delete(named: voiceFile)
+            }
+        }
+        trashedJournalNotes.removeAll()
+        QuranHaptics.light()
+    }
+
+    func purgeExpiredTrashedJournalNotes(now: Date = Date()) {
+        guard !trashedJournalNotes.isEmpty else { return }
+        var kept: [QuranJournalNote] = []
+        kept.reserveCapacity(trashedJournalNotes.count)
+        var didPurgeAny = false
+
+        for note in trashedJournalNotes {
+            let deletedDate = note.deletedAt ?? note.updatedAt
+            if now.timeIntervalSince(deletedDate) >= Self.journalTrashRetentionSeconds {
+                didPurgeAny = true
+                QuranCloudSyncService.shared.recordDeletion(id: "note:\(note.id.uuidString)")
+                for fileName in note.photoFileNames {
+                    JournalPhotoStorage.delete(named: fileName)
+                }
+                for voiceFile in note.voiceNoteFileNames {
+                    JournalVoiceNoteStorage.delete(named: voiceFile)
+                }
+            } else {
+                kept.append(note)
+            }
+        }
+
+        if didPurgeAny {
+            trashedJournalNotes = kept
+        }
     }
 
     func togglePinJournalNote(id: UUID) {

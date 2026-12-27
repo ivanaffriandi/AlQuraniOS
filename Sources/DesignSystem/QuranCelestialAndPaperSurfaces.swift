@@ -153,15 +153,15 @@ struct QuranTwinklingStarfieldView: View {
                     let x = hx * Double(size.width)
                     let y = hy * Double(size.height)
 
-                    // Natural atmospheric scintillation: slow calm wave + subtle secondary shimmer harmonic
-                    let freq = 0.55 + hFreq * 1.15
+                    // Natural atmospheric scintillation: unmistakable pinpoint shimmer across differing stellar frequencies
+                    let freq = 0.85 + hFreq * 1.75
                     let phase = Double(i) * 2.39996
                     let wave1 = 0.5 + 0.5 * sin(t * freq + phase)
                     let wave2 = 0.5 + 0.5 * cos(t * (freq * 1.73) - phase * 0.6)
-                    let twinkle = 0.24 + 0.76 * pow(wave1 * 0.72 + wave2 * 0.28, 1.85)
+                    let twinkle = 0.08 + 0.92 * pow(wave1 * 0.72 + wave2 * 0.28, 2.25)
 
-                    let baseAlpha = (0.28 + pow(hMag, 1.35) * 0.72) * twinkle * brightnessScale
-                    let r = 0.52 + pow(hMag, 1.7) * 1.18
+                    let baseAlpha = (0.28 + pow(hMag, 1.25) * 0.76) * twinkle * brightnessScale
+                    let r = (0.56 + pow(hMag, 1.65) * 1.28) * (0.82 + 0.26 * twinkle)
 
                     // Authentic Planckian stellar color temperatures (warm Arcturus gold, pure Vega white, cool Rigel blue)
                     let starColor: Color = hTemp < 0.28
@@ -393,15 +393,15 @@ struct QuranPhotorealisticMoonDisc: View {
             p.addArc(center: CGPoint(x: cx, y: cy), radius: r, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
             let steps = 36
             for s in 0...steps {
-                let theta = (-.pi * 0.5) + (CGFloat(s) / CGFloat(steps)) * .pi
-                p.addLine(to: CGPoint(x: cx + k * r * cos(theta), y: cy + r * sin(theta)))
+                let theta: CGFloat = (-.pi * 0.5) + (CGFloat(s) / CGFloat(steps)) * .pi
+                p.addLine(to: CGPoint(x: cx + k * r * CoreGraphics.cos(theta), y: cy + r * CoreGraphics.sin(theta)))
             }
         } else {
             p.addArc(center: CGPoint(x: cx, y: cy), radius: r, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
             let steps = 36
             for s in 0...steps {
-                let theta = (.pi * 0.5) - (CGFloat(s) / CGFloat(steps)) * .pi
-                p.addLine(to: CGPoint(x: cx - k * r * cos(theta), y: cy + r * sin(theta)))
+                let theta: CGFloat = (.pi * 0.5) - (CGFloat(s) / CGFloat(steps)) * .pi
+                p.addLine(to: CGPoint(x: cx - k * r * CoreGraphics.cos(theta), y: cy + r * CoreGraphics.sin(theta)))
             }
         }
         p.closeSubpath()

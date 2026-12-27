@@ -1675,7 +1675,7 @@ struct ReadingSettingsSheet: View {
                                     QuranHorizontalWheelOption(value: $0, label: $0.title(for: lang))
                                 },
                                 selection: $store.arabicFontChoice,
-                                density: .wideLabel,
+                                density: .label,
                                 height: 35
                             )
                         }
@@ -1950,9 +1950,9 @@ struct ReadingSettingsSheet: View {
         case .off:
             return L.m(lang, en: "Off", id: "Mati", nl: "Uit", fr: "Off", de: "Aus", zh: "关闭", ja: "オフ")
         case .sequential:
-            return L.m(lang, en: "Swipe Words", id: "Usap Kata", nl: "Veeg woorden", fr: "Par mot", de: "Wortweise", zh: "逐词滑动", ja: "単語スワイプ")
+            return L.m(lang, en: "Swipe", id: "Usap", nl: "Veeg", fr: "Glisser", de: "Wischen", zh: "滑动", ja: "スワイプ")
         case .randomCloze:
-            return L.m(lang, en: "Random Words", id: "Kata Acak", nl: "Willekeurig", fr: "Aléatoire", de: "Zufällig", zh: "随机隐词", ja: "ランダム")
+            return L.m(lang, en: "Random", id: "Acak", nl: "Willekeurig", fr: "Aléatoire", de: "Zufällig", zh: "随机", ja: "ランダム")
         }
     }
 

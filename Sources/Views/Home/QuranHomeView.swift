@@ -41,6 +41,8 @@ struct QuranHomeView: View {
     @State private var currentTimeZone: TimeZone = .current
     @State private var isPrayerSlimPill: Bool = false
     @State private var isHeroCardOffscreen: Bool = false
+    @State private var heroSlotRect: CGRect = .zero
+    @State private var searchOrbRect: CGRect = .zero
     @State private var dailyTafsirTarget: TafsirSheetTarget? = nil
     @State private var isEditingWidgets: Bool = false
     @State private var jiggleInactivityTask: Task<Void, Never>? = nil
@@ -114,8 +116,37 @@ struct QuranHomeView: View {
         return rows
     }
 
+    private static func smoothStep(_ edge0: CGFloat, _ edge1: CGFloat, _ x: CGFloat) -> CGFloat {
+        let t = min(1.0, max(0.0, (x - edge0) / max(0.0001, edge1 - edge0)))
+        return t * t * (3.0 - 2.0 * t)
+    }
+
+    private var heroMorphProgress: CGFloat {
+        guard !isSearchExpanded,
+              heroSlotRect.width > 60,
+              heroSlotRect.height > 60 else { return 0.0 }
+        let startY: CGFloat = 66.0
+        let span: CGFloat = max(116.0, heroSlotRect.height * 0.94)
+        return min(1.0, max(0.0, (startY - heroSlotRect.minY) / span))
+    }
+
+    private func openLastReadFromHeroAction() {
+        QuranHaptics.soft()
+        let last = store.lastRead
+        let s = repository.surah(last?.surahNumber ?? 1)
+        let totalAyahs = max(1, s?.ayahCount ?? 7)
+        let targetAyahNum = last?.ayahNumber ?? 1
+        if last != nil, targetAyahNum >= totalAyahs,
+           let nextS = repository.nextSurah(after: s?.number ?? 1) {
+            store.openSurah(nextS.number, ayah: 1, page: nextS.startPage)
+        } else {
+            store.openLastRead()
+        }
+    }
+
     var body: some View {
         let inRamadan = store.isHijriRamadan()
+        let morphP = heroMorphProgress
 
         NavigationStack(path: $store.navigationPath) {
             ZStack(alignment: .top) {
@@ -141,6 +172,15 @@ struct QuranHomeView: View {
                                     }
 
                                     lastReadHeroCard
+                                        .opacity(morphP > 0.002 ? 0.0 : 1.0)
+                                        .allowsHitTesting(morphP <= 0.002)
+                                        .onGeometryChange(for: CGRect.self) { geo in
+                                            geo.frame(in: .named("readRootSpace"))
+                                        } action: { nextRect in
+                                            if nextRect.width > 40 && nextRect != heroSlotRect {
+                                                heroSlotRect = nextRect
+                                            }
+                                        }
 
                                     if !store.homeWidgetSlots.isEmpty || isEditingWidgets || showEmptyCanvasAddWidgetPrompt {
                                         iosWidgetStackGridSection
@@ -246,7 +286,14 @@ struct QuranHomeView: View {
                     .padding(.top, 6)
                     .quranAdaptiveCanvasColumn()
                     .zIndex(20)
+
+                // Continuous 120Hz Reversible Liquid Glass Morphing Vessel (Last Surah Card <-> Circular Orb Left of Search!)
+                if morphP > 0.002 && morphP < 0.996 && !isSearchExpanded {
+                    floatingHeroMorphVessel(progress: morphP)
+                        .zIndex(21)
+                }
             }
+            .coordinateSpace(name: "readRootSpace")
             .quranRootTabBarVisibility()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: HomeRoute.self) { route in
@@ -436,19 +483,52 @@ struct QuranHomeView: View {
 
                     Spacer(minLength: 2)
 
-                    // Unified Smart Search & Specific Verse Jump Orb (Expands fluidly into the full top Liquid Glass Search Bar!)
-                    Button {
-                        openInlineSearch()
-                    } label: {
-                        QuranRoundedIcon(glyph: .searchLens, size: iconSz, strokeWidth: 1.8)
-                            .foregroundStyle(t.primaryInk)
-                            .matchedGeometryEffect(id: "searchLensGlyph", in: searchMorphNamespace)
-                            .frame(width: orbSize, height: orbSize)
-                            .contentShape(Circle())
-                            .modifier(SearchGlassMorphOrbModifier(glassID: "home-search-glass", namespace: searchMorphNamespace))
+                    // Trailing Cluster: [ Morphing Last-Surah Orb Slot (Left of Search) ] + [ Smart Search Orb ]
+                    let morphP = heroMorphProgress
+                    let slotOpen = Self.smoothStep(0.08, 0.84, morphP)
+
+                    HStack(alignment: .center, spacing: 0) {
+                        if morphP >= 0.996 {
+                            Button {
+                                QuranHaptics.selection()
+                                openLastReadFromHeroAction()
+                            } label: {
+                                QuranRoundedIcon(glyph: .mushafBook, size: iconSz, strokeWidth: 1.8)
+                                    .foregroundStyle(t.primaryInk)
+                                    .frame(width: orbSize, height: orbSize)
+                                    .contentShape(Circle())
+                                    .quranGlassOrb(interactive: true)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.trailing, 8)
+                            .accessibilityLabel(L.lastRead(lang))
+                        } else if slotOpen > 0.001 {
+                            Color.clear
+                                .frame(width: (orbSize + 8.0) * slotOpen, height: orbSize)
+                                .allowsHitTesting(false)
+                        }
+
+                        // Unified Smart Search & Specific Verse Jump Orb (Expands fluidly into the full top Liquid Glass Search Bar!)
+                        Button {
+                            openInlineSearch()
+                        } label: {
+                            QuranRoundedIcon(glyph: .searchLens, size: iconSz, strokeWidth: 1.8)
+                                .foregroundStyle(t.primaryInk)
+                                .matchedGeometryEffect(id: "searchLensGlyph", in: searchMorphNamespace)
+                                .frame(width: orbSize, height: orbSize)
+                                .contentShape(Circle())
+                                .modifier(SearchGlassMorphOrbModifier(glassID: "home-search-glass", namespace: searchMorphNamespace))
+                        }
+                        .buttonStyle(.plain)
+                        .onGeometryChange(for: CGRect.self) { geo in
+                            geo.frame(in: .named("readRootSpace"))
+                        } action: { nextRect in
+                            if nextRect.width > 10 && nextRect != searchOrbRect {
+                                searchOrbRect = nextRect
+                            }
+                        }
+                        .accessibilityLabel(L.smartSearchAndJumpTitle(lang))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L.smartSearchAndJumpTitle(lang))
                 }
             }
             .animation(QuranLiquidSpring.islandMorph, value: isSearchExpanded)
@@ -1551,6 +1631,124 @@ struct QuranHomeView: View {
             y: 6
         )
         .animation(QuranLiquidSpring.viscous, value: surah?.number ?? 1)
+    }
+
+    /// Continuous 120Hz reversible Liquid Glass morphing vessel interpolating smoothly between
+    /// the full Last Surah celestial card and the circular button immediately to the left of Search.
+    @ViewBuilder
+    private func floatingHeroMorphVessel(progress rawP: CGFloat) -> some View {
+        let t = theme.tokens
+        let lang = store.language
+        let orbSize: CGFloat = isPrayerSlimPill ? 36 : 40
+        let iconSz: CGFloat = isPrayerSlimPill ? 14 : 15
+
+        let heroW = max(200, heroSlotRect.width)
+        let heroH = max(110, heroSlotRect.height)
+
+        let fallbackTargetMidX = heroSlotRect.maxX - orbSize - 8.0 - orbSize * 0.5
+        let fallbackTargetMidY: CGFloat = 6.0 + orbSize * 0.5
+        let targetMidX: CGFloat = searchOrbRect.width > 10
+            ? (searchOrbRect.minX - 8.0 - orbSize * 0.5)
+            : fallbackTargetMidX
+        let targetMidY: CGFloat = searchOrbRect.height > 10
+            ? searchOrbRect.midY
+            : fallbackTargetMidY
+
+        let s = rawP * rawP * (3.0 - 2.0 * rawP)
+        let wCurve = pow(s, 0.92)
+        let hCurve = pow(s, 0.72)
+        let midTension = sin(s * .pi)
+
+        let liveW = max(orbSize, heroW + (orbSize - heroW) * wCurve)
+        let liveH = max(orbSize, heroH + (orbSize - heroH) * hCurve - midTension * 2.5)
+        let liveCornerRadius = min(min(liveW, liveH) * 0.5, 22.0 + (orbSize * 0.5 - 22.0) * pow(s, 0.62))
+
+        let xEase = Self.smoothStep(0.05, 0.98, rawP)
+        let yEase = Self.smoothStep(0.0, 0.95, rawP)
+        let arcLiftY = -sin(s * .pi) * 5.5
+
+        let liveMidX = heroSlotRect.midX + (targetMidX - heroSlotRect.midX) * xEase
+        let liveMidY = heroSlotRect.midY + (targetMidY - heroSlotRect.midY) * yEase + arcLiftY
+
+        let cardOpacity = Double(1.0 - Self.smoothStep(0.10, 0.56, rawP))
+        let cardBlur = Self.smoothStep(0.03, 0.54, rawP) * 9.0
+        let glassShellOpacity = Double(Self.smoothStep(0.08, 0.36, rawP))
+
+        // Mid-flight capsule Surah glimpse (peaks smoothly around p ≈ 0.46 as card condenses into a pillbar, then folds into the orb icon)
+        let pillBell = sin(Self.smoothStep(0.18, 0.74, rawP) * .pi)
+        let pillOpacity = Double(max(0, pillBell)) * (liveW > 118 ? 1.0 : 0.0)
+        let orbIconOpacity = Double(Self.smoothStep(0.56, 0.92, rawP))
+        let orbIconScale = 0.72 + 0.28 * Self.smoothStep(0.54, 0.96, rawP)
+
+        let last = store.lastRead
+        let surahObj = repository.surah(last?.surahNumber ?? 1)
+        let pillSurahTitle = store.isTranslationOnlyActive
+            ? (surahObj?.meaning(for: lang) ?? "Al-Fatihah")
+            : (surahObj?.name ?? "Al-Fatihah")
+        let pillCoord = "\(surahObj?.number ?? 1):\(last?.ayahNumber ?? 1)"
+
+        Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .allowsHitTesting(false)
+            .overlay(alignment: .topLeading) {
+                Button {
+                    QuranHaptics.selection()
+                    openLastReadFromHeroAction()
+                } label: {
+                    ZStack {
+                        if glassShellOpacity > 0.01 {
+                            Color.clear
+                                .quranGlassCard(cornerRadius: liveCornerRadius)
+                                .opacity(glassShellOpacity)
+                        }
+
+                        if cardOpacity > 0.01 {
+                            lastReadHeroCard
+                                .frame(width: heroW, height: heroH)
+                                .scaleEffect(
+                                    x: max(0.20, liveW / heroW),
+                                    y: max(0.20, liveH / heroH),
+                                    anchor: .center
+                                )
+                                .blur(radius: cardBlur)
+                                .opacity(cardOpacity)
+                                .allowsHitTesting(false)
+                        }
+
+                        if pillOpacity > 0.02 {
+                            HStack(spacing: 6) {
+                                QuranRoundedIcon(glyph: .mushafBook, size: 13.5, strokeWidth: 1.8)
+                                    .foregroundStyle(t.accent)
+                                Text(pillSurahTitle)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(t.primaryInk)
+                                    .lineLimit(1)
+                                Text(pillCoord)
+                                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(t.secondaryInk)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 12)
+                            .opacity(pillOpacity)
+                        }
+
+                        if orbIconOpacity > 0.01 {
+                            QuranRoundedIcon(glyph: .mushafBook, size: iconSz, strokeWidth: 1.8)
+                                .foregroundStyle(t.primaryInk)
+                                .scaleEffect(orbIconScale)
+                                .opacity(orbIconOpacity)
+                        }
+                    }
+                    .frame(width: liveW, height: liveH)
+                    .clipShape(RoundedRectangle(cornerRadius: liveCornerRadius, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: liveCornerRadius, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .offset(
+                    x: liveMidX - liveW * 0.5,
+                    y: liveMidY - liveH * 0.5
+                )
+            }
     }
 
     // MARK: - Native iOS Home Screen Widgets (Touch & Hold Jiggle Mode with `−` Delete & `+` Add Gallery!)
@@ -3811,6 +4009,7 @@ struct QuranSharedHomeRouteDestination: View {
 
 struct HabitJourneySummaryPageView: View {
     var isInlineEmbedded: Bool = false
+    var onOpenMoodTracker: (() -> Void)? = nil
 
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
@@ -3926,6 +4125,7 @@ struct HabitJourneySummaryPageView: View {
     @State private var selectedMetric: ChartMetric = .reading
     @State private var selectedSlotIndex: Int? = nil
     @State private var focusedPrayerID: String? = nil
+    @State private var inspectedMoodDayKey: String? = nil
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -4274,7 +4474,10 @@ struct HabitJourneySummaryPageView: View {
             // 3. Clean Minimalist 5-Time Prayer Progress Card
             minimalistPrayerBreakdownCard(snap: snap, tokens: t, lang: lang)
 
-            // 4. Native iOS Inset-Grouped Highlights Card (Zero Duplicate Input Forms!)
+            // 3B. Interactive Mood Tracker Summary Card (7-Day Botanical Strip + Period Spectrum Balance)
+            moodTrackerSummaryCard(tokens: t, lang: lang, isDark: isDark)
+
+            // 4. Native iOS Inset-Grouped Highlights Card (Unified Icon Colors!)
             nativeHighlightsGroupedCard(snap: snap, tokens: t, lang: lang, isDark: isDark)
         }
     }
@@ -4752,6 +4955,278 @@ struct HabitJourneySummaryPageView: View {
         .quranEditorialSurface(cornerRadius: 20, clipsContent: false)
     }
 
+    // MARK: - Section 2B: Interactive Mood Tracker Summary Card on Me Page
+
+    @ViewBuilder
+    private func moodTrackerSummaryCard(
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage,
+        isDark: Bool
+    ) -> some View {
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: Date())
+        let allRecorded = store.sortedRecordedMoodValences
+        let byKey: [String: Double] = Dictionary(uniqueKeysWithValues: allRecorded.map { ($0.key, $0.valence) })
+
+        let recent7Days: [(key: String, date: Date, valence: Double?)] = (0..<7).reversed().compactMap { offset in
+            guard let d = cal.date(byAdding: .day, value: -offset, to: todayStart) else { return nil }
+            let k = QuranStore.dateKey(for: d)
+            return (k, d, byKey[k])
+        }
+
+        let periodLogged: [(key: String, date: Date, valence: Double)] = {
+            if let span = selectedPeriod.daySpan,
+               let cutoff = cal.date(byAdding: .day, value: -(span - 1), to: todayStart) {
+                return allRecorded.filter { $0.date >= cutoff && $0.date <= todayStart }
+            }
+            return allRecorded
+        }()
+
+        let inspectedItem = recent7Days.first(where: { $0.key == inspectedMoodDayKey })
+        let headlineValence: Double? = {
+            if let item = inspectedItem {
+                return item.valence
+            }
+            if let todayVal = byKey[QuranStore.dateKey(for: todayStart)] {
+                return todayVal
+            }
+            guard !periodLogged.isEmpty else { return nil }
+            return periodLogged.map(\.valence).reduce(0, +) / Double(periodLogged.count)
+        }()
+
+        let brightCount = periodLogged.filter { $0.valence >= 0.25 }.count
+        let balancedCount = periodLogged.filter { $0.valence > -0.25 && $0.valence < 0.25 }.count
+        let quietCount = periodLogged.filter { $0.valence <= -0.25 }.count
+        let totalLogged = periodLogged.count
+
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(alignment: .center) {
+                Text(
+                    L.m(
+                        lang,
+                        en: "Mood Summary",
+                        id: "Ringkasan Mood",
+                        nl: "Stemmingsoverzicht",
+                        fr: "Résumé d’humeur",
+                        de: "Stimmungsübersicht",
+                        zh: "心情概览",
+                        ja: "気分サマリー"
+                    )
+                )
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(t.primaryInk)
+
+                Spacer()
+
+                Button {
+                    QuranHaptics.selection()
+                    if let onOpenMoodTracker {
+                        onOpenMoodTracker()
+                    } else {
+                        store.selectedTab = .bookmarks
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(
+                            totalLogged > 0
+                                ? L.m(lang, en: "\(totalLogged) days", id: "\(totalLogged) hari", nl: "\(totalLogged) dgn", fr: "\(totalLogged) j.", de: "\(totalLogged) Tage", zh: "\(totalLogged) 天", ja: "\(totalLogged)日")
+                                : L.m(lang, en: "Open Moods", id: "Buka Mood", nl: "Openen", fr: "Ouvrir", de: "Öffnen", zh: "查看", ja: "開く")
+                        )
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .foregroundStyle(t.secondaryInk)
+                }
+                .buttonStyle(.plain)
+            }
+
+            // Headline Current / Inspected Botanical Bloom + Nuance
+            HStack(spacing: 11) {
+                ZStack {
+                    Circle()
+                        .fill(t.insetSurface)
+                        .frame(width: 38, height: 38)
+
+                    if let v = headlineValence {
+                        MoodLayeredStateOfMindBloom(valence: v, size: 27, isDark: isDark)
+                    } else {
+                        MoodLayeredStateOfMindBloom(valence: 0.0, size: 24, isDark: isDark)
+                            .opacity(0.45)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(
+                        headlineValence.map { DailyJournalMood.gentleNuanceLabel(for: $0, lang: lang) }
+                            ?? L.m(lang, en: "No mood logged yet", id: "Belum ada catatan mood", nl: "Nog geen stemming", fr: "Aucune humeur notée", de: "Noch keine Stimmung", zh: "暂无心情记录", ja: "まだ記録がありません")
+                    )
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(t.primaryInk)
+                    .lineLimit(1)
+
+                    Text(
+                        inspectedItem.map {
+                            QuranCachedDateFormatter.string(from: $0.date, format: "EEEE, d MMM", localeID: lang.localeIdentifier)
+                        } ?? (
+                            byKey[QuranStore.dateKey(for: todayStart)] != nil
+                                ? L.today(lang)
+                                : snapDateCaption(totalLogged: totalLogged, lang: lang)
+                        )
+                    )
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+            }
+
+            // Interactive 7-Day Botanical Flower Strip
+            HStack(spacing: 0) {
+                ForEach(recent7Days, id: \.key) { day in
+                    let isSelected = (inspectedMoodDayKey == day.key)
+                    let isToday = cal.isDateInToday(day.date)
+                    let shortDay = QuranCachedDateFormatter.string(
+                        from: day.date,
+                        format: "EEEEE",
+                        localeID: lang.localeIdentifier
+                    ).uppercased()
+
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(QuranLiquidSpring.morph) {
+                            inspectedMoodDayKey = isSelected ? nil : day.key
+                        }
+                    } label: {
+                        VStack(spacing: 5) {
+                            ZStack {
+                                Circle()
+                                    .fill(isSelected ? t.accent.opacity(0.14) : t.insetSurface.opacity(0.75))
+                                    .frame(width: 32, height: 32)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(
+                                                isSelected ? t.accent.opacity(0.55) : (isToday ? t.strongHairline : Color.clear),
+                                                lineWidth: isSelected ? 1.1 : 0.75
+                                            )
+                                    )
+
+                                if let v = day.valence {
+                                    MoodLayeredStateOfMindBloom(valence: v, size: 22, isDark: isDark)
+                                } else {
+                                    Circle()
+                                        .fill(t.secondaryInk.opacity(0.22))
+                                        .frame(width: 4.5, height: 4.5)
+                                }
+                            }
+
+                            Text(shortDay)
+                                .font(.system(size: 10, weight: (isSelected || isToday) ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? t.accent : (isToday ? t.primaryInk : t.secondaryInk))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            // Proportional Period Spectrum Balance Strip (when >= 1 mood is logged)
+            if totalLogged > 0 {
+                let brightSp = ContinuousMoodSpectrum.sample(valence: 0.78, isDark: isDark).accent
+                let calmSp = ContinuousMoodSpectrum.sample(valence: 0.0, isDark: isDark).accent
+                let quietSp = ContinuousMoodSpectrum.sample(valence: -0.62, isDark: isDark).accent
+
+                VStack(spacing: 6) {
+                    GeometryReader { geo in
+                        let w = max(20, geo.size.width)
+                        let fBright = CGFloat(brightCount) / CGFloat(totalLogged)
+                        let fBal = CGFloat(balancedCount) / CGFloat(totalLogged)
+                        let fQuiet = CGFloat(quietCount) / CGFloat(totalLogged)
+
+                        HStack(spacing: 2.5) {
+                            if brightCount > 0 {
+                                Capsule(style: .continuous)
+                                    .fill(brightSp)
+                                    .frame(width: max(8, w * fBright - 2))
+                            }
+                            if balancedCount > 0 {
+                                Capsule(style: .continuous)
+                                    .fill(calmSp)
+                                    .frame(width: max(8, w * fBal - 2))
+                            }
+                            if quietCount > 0 {
+                                Capsule(style: .continuous)
+                                    .fill(quietSp)
+                                    .frame(width: max(8, w * fQuiet - 2))
+                            }
+                        }
+                    }
+                    .frame(height: 6)
+
+                    HStack(spacing: 12) {
+                        moodLegendDot(
+                            color: brightSp,
+                            label: "\(DailyJournalMood.gentleNuanceLabel(for: 0.78, lang: lang)) \(brightCount)",
+                            tokens: t
+                        )
+                        moodLegendDot(
+                            color: calmSp,
+                            label: "\(DailyJournalMood.gentleNuanceLabel(for: 0.0, lang: lang)) \(balancedCount)",
+                            tokens: t
+                        )
+                        moodLegendDot(
+                            color: quietSp,
+                            label: "\(DailyJournalMood.gentleNuanceLabel(for: -0.62, lang: lang)) \(quietCount)",
+                            tokens: t
+                        )
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .quranEditorialSurface(cornerRadius: 20, clipsContent: false)
+    }
+
+    private func snapDateCaption(totalLogged: Int, lang: AppLanguage) -> String {
+        if totalLogged > 0 {
+            return L.m(
+                lang,
+                en: "Period average · \(selectedPeriod.title(for: lang))",
+                id: "Rata-rata periode · \(selectedPeriod.title(for: lang))",
+                nl: "Gemiddelde · \(selectedPeriod.title(for: lang))",
+                fr: "Moyenne · \(selectedPeriod.title(for: lang))",
+                de: "Durchschnitt · \(selectedPeriod.title(for: lang))",
+                zh: "周期均值 · \(selectedPeriod.title(for: lang))",
+                ja: "期間平均 · \(selectedPeriod.title(for: lang))"
+            )
+        }
+        return L.m(
+            lang,
+            en: "Slide the mood bar in Journal anytime",
+            id: "Geser bar mood di halaman Jurnal kapan saja",
+            nl: "Gebruik de stemmingsbalk in Dagboek",
+            fr: "Glissez la barre d’humeur dans Journal",
+            de: "Stimmungsregler im Journal nutzen",
+            zh: "可在札记页随时滑动记录今日心情",
+            ja: "ジャーナルの気分バーから記録できます"
+        )
+    }
+
+    private func moodLegendDot(color: Color, label: String, tokens t: QuranThemeTokens) -> some View {
+        HStack(spacing: 4.5) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+            Text(label)
+                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(t.secondaryInk)
+                .lineLimit(1)
+        }
+    }
+
     // MARK: - Section 3: Native iOS Inset-Grouped Highlights List
 
     @ViewBuilder
@@ -4764,6 +5239,7 @@ struct HabitJourneySummaryPageView: View {
         let allTimePages = store.readPagesAllTime.union(store.readPagesToday).count
         let qadhaLeft = max(0, store.qadhaTargetDays - store.qadhaCompletedDays)
         let adhkarDoneToday = store.adhkarCountsToday.values.filter { $0 > 0 }.count
+        let unifiedTint = t.accent
 
         let fastingSubtitle: String = {
             if qadhaLeft > 0 {
@@ -4802,7 +5278,7 @@ struct HabitJourneySummaryPageView: View {
             nativeHighlightRow(
                 customTabGlyph: .mushafBook,
                 icon: "book",
-                iconTint: t.accent,
+                iconTint: unifiedTint,
                 title: L.m(lang, en: "Khatam Progress", id: "Progres Khatam", nl: "Khatam-voortgang", fr: "Progression Khatam", de: "Khatam-Fortschritt", zh: "通读进度", ja: "ハタム進捗"),
                 subtitle: "\(allTimePages) / 604 \(L.pagesFull(lang).lowercased())",
                 value: store.khatamPercentText,
@@ -4818,8 +5294,8 @@ struct HabitJourneySummaryPageView: View {
                 .padding(.leading, 56)
 
             nativeHighlightRow(
-                icon: "moon.stars.fill",
-                iconTint: t.softGold,
+                icon: "moon.stars",
+                iconTint: unifiedTint,
                 title: L.m(lang, en: "Fasting & Qadha", id: "Puasa & Qadha", nl: "Vasten & Qadha", fr: "Jeûne & Qadha", de: "Fasten & Qadha", zh: "斋戒与补斋", ja: "断食とカダー"),
                 subtitle: fastingSubtitle,
                 value: "\(snap.fastedDaysCount) \(L.daysUnit(lang).lowercased())",
@@ -4836,7 +5312,7 @@ struct HabitJourneySummaryPageView: View {
 
             nativeHighlightRow(
                 icon: "circle.dotted",
-                iconTint: t.accent,
+                iconTint: unifiedTint,
                 title: L.m(lang, en: "Adhkar & Tasbih", id: "Dzikir & Tasbih", nl: "Adhkar & Tasbih", fr: "Adhkar & Tasbih", de: "Adhkar & Tasbih", zh: "赞词与念珠", ja: "ズィクルとタスビーフ"),
                 subtitle: "\(L.tasbihTitle(lang)) \(store.tasbihCount)" + (snap.charityDaysCount > 0 ? " · \(L.m(lang, en: "Charity", id: "Sedekah", nl: "Sadaqah", fr: "Sadaqa", de: "Sadaqa", zh: "施舍", ja: "喜捨")) \(snap.charityDaysCount)x" : ""),
                 value: L.m(lang, en: "\(adhkarDoneToday) today", id: "\(adhkarDoneToday) hari ini", nl: "\(adhkarDoneToday) vandaag", fr: "\(adhkarDoneToday) auj.", de: "\(adhkarDoneToday) heute", zh: "今日 \(adhkarDoneToday)", ja: "今日 \(adhkarDoneToday)"),
@@ -4852,8 +5328,8 @@ struct HabitJourneySummaryPageView: View {
                 .padding(.leading, 56)
 
             nativeHighlightRow(
-                icon: "bookmark.fill",
-                iconTint: t.softGold,
+                icon: "bookmark",
+                iconTint: unifiedTint,
                 title: L.m(lang, en: "Notes & Highlights", id: "Catatan & Sorotan", nl: "Notities & markeringen", fr: "Notes & surlignages", de: "Notizen & Markierungen", zh: "札记与高亮", ja: "ノートとハイライト"),
                 subtitle: journalSubtitle,
                 value: "\(snap.journalNotesCount)",
