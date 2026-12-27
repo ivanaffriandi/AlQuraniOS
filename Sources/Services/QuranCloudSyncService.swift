@@ -174,13 +174,13 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
                 forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
                 object: NSUbiquitousKeyValueStore.default,
                 queue: .main
-            ) { [weak self] _ in
+            ) { _ in
                 Task { @MainActor in
-                    guard let self else { return }
-                    if self.attachedStore?.hasCompletedOnboarding == true {
-                        self.pullAndMergeFromCloud()
+                    let svc = QuranCloudSyncService.shared
+                    if svc.attachedStore?.hasCompletedOnboarding == true {
+                        svc.pullAndMergeFromCloud()
                     } else {
-                        self.probeCloudBackupForRecovery()
+                        svc.probeCloudBackupForRecovery()
                     }
                 }
             }
@@ -191,13 +191,14 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
                 forName: .NSUbiquityIdentityDidChange,
                 object: nil,
                 queue: .main
-            ) { [weak self] _ in
+            ) { _ in
                 Task { @MainActor in
-                    self?.refreshICloudAvailability()
-                    if self?.attachedStore?.hasCompletedOnboarding == true {
-                        self?.pullAndMergeFromCloud()
+                    let svc = QuranCloudSyncService.shared
+                    svc.refreshICloudAvailability()
+                    if svc.attachedStore?.hasCompletedOnboarding == true {
+                        svc.pullAndMergeFromCloud()
                     } else {
-                        self?.probeCloudBackupForRecovery()
+                        svc.probeCloudBackupForRecovery()
                     }
                 }
             }
@@ -740,8 +741,7 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
     func scheduleDebouncedPush() {
         guard !isApplyingRemoteMerge,
               let store = attachedStore,
-              store.hasCompletedOnboarding,
-              store.iCloudSyncEnabled else { return }
+              store.hasCompletedOnboarding else { return }
 
         pushDebounceTask?.cancel()
         pushDebounceTask = Task { @MainActor [weak self] in
@@ -806,17 +806,25 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         }
     }
 
+    private static func localAutoVaultFileURL() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let dir = base.appendingPathComponent("LocalVaultBackups", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("AlQuran_AutoVault_Latest.qbackup")
+    }
+
     func pushNow() {
         guard !isApplyingRemoteMerge,
               let store = attachedStore,
-              store.hasCompletedOnboarding,
-              store.iCloudSyncEnabled else { return }
+              store.hasCompletedOnboarding else { return }
 
         refreshICloudAvailability()
-        guard Self.hasNativeKVSEntitlement, isICloudAccountSignedIn else { return }
+        let canPushICloud = store.iCloudSyncEnabled && Self.hasNativeKVSEntitlement && isICloudAccountSignedIn
 
         // Lightweight O(1) value-type snapshot on MainActor; all JSON encoding, photo/audio disk reads,
-        // Base64 conversion, zlib compression, and Ubiquity writes execute off the main thread!
+        // Base64 conversion, zlib compression, local rolling `.qbackup` vault write, and Ubiquity writes execute off the main thread!
         let envelope = buildEnvelope(from: store)
         let notes = store.journalNotes
         let deviceName = UIDevice.current.name
@@ -825,23 +833,25 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
         let envKey = envelopeKVSKey
         let nKey = notesKVSKey
         let backupFileName = ubiquityFullBackupFileName
-        let hasUbiquity = Self.hasNativeUbiquityContainerEntitlement
+        let hasUbiquity = canPushICloud && Self.hasNativeUbiquityContainerEntitlement
+        let localVaultURL = Self.localAutoVaultFileURL()
 
         Task.detached(priority: .utility) {
+            let fullArchive = Self.assembleFullBackupArchive(
+                envelope: envelope,
+                notes: notes,
+                deviceName: deviceName,
+                photosDirURL: photosDir,
+                voicesDirURL: voicesDir
+            )
+            let encodedFullArchive = Self.encodeBackupArchive(fullArchive)
+            if let encodedFullArchive {
+                try? encodedFullArchive.write(to: localVaultURL, options: .atomic)
+            }
+
+            guard canPushICloud else { return }
             let envData = try? JSONEncoder().encode(envelope)
             let notesData = try? JSONEncoder().encode(notes)
-
-            var encodedFullArchive: Data? = nil
-            if hasUbiquity && FileManager.default.ubiquityIdentityToken != nil {
-                let fullArchive = Self.assembleFullBackupArchive(
-                    envelope: envelope,
-                    notes: notes,
-                    deviceName: deviceName,
-                    photosDirURL: photosDir,
-                    voicesDirURL: voicesDir
-                )
-                encodedFullArchive = Self.encodeBackupArchive(fullArchive)
-            }
 
             if hasUbiquity,
                FileManager.default.ubiquityIdentityToken != nil,

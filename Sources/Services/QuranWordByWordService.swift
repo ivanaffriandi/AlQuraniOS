@@ -149,6 +149,16 @@ final class QuranWordByWordService: ObservableObject {
 
         let langParam = language.quranComLanguageCode
         let fetched = await Task.detached(priority: .utility) { () -> [Int: [QuranWordItem]]? in
+            // Tier 1: Single-request Cloudflare Edge KV / Cache (`alquran-edge.ivanaffriandi.workers.dev`)
+            if let edgeWords = await QuranEdgeClient.shared.fetchChapterWordByWord(languageCode: langParam, surah: surah),
+               !edgeWords.isEmpty {
+                if let encoded = try? JSONEncoder().encode(edgeWords) {
+                    try? encoded.write(to: diskURL, options: .atomic)
+                }
+                return edgeWords
+            }
+
+            // Tier 2 (Auto-Failover CDN #2): Direct Quran.com v4 Chapter Words API
             do {
                 var combined: [Int: [QuranWordItem]] = [:]
                 var page = 1

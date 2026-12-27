@@ -30,7 +30,46 @@ private struct LoadedQuranPayload: Sendable {
     let surahsByNumber: [Int: Surah]
     let juzSummaries: [QuranJuzInfo]
     let pagesByNumber: [Int: MushafPageData]
-    let searchEntries: [SearchIndexEntry]
+}
+
+private final class LazyFallbackSearchCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cachedEntries: [SearchIndexEntry]? = nil
+
+    func entries(for surahs: [Surah]) -> [SearchIndexEntry] {
+        lock.lock()
+        if let cachedEntries {
+            lock.unlock()
+            return cachedEntries
+        }
+        lock.unlock()
+
+        var built: [SearchIndexEntry] = []
+        built.reserveCapacity(6236)
+        for surah in surahs {
+            let normSurah = QuranTextNormalizer.normalizeLatin("\(surah.name) \(surah.meaningEN) \(surah.meaningID)")
+            for ayah in surah.ayahs {
+                built.append(
+                    SearchIndexEntry(
+                        surahNumber: surah.number,
+                        surahName: surah.name,
+                        surahArabic: surah.arabicName,
+                        normalizedSurah: normSurah,
+                        ayah: ayah,
+                        normalizedArabic: QuranTextNormalizer.normalizeArabic(ayah.arabic),
+                        normalizedEN: QuranTextNormalizer.normalizeLatin(ayah.translationEN),
+                        normalizedID: QuranTextNormalizer.normalizeLatin(ayah.translationID),
+                        normalizedTransliteration: QuranTextNormalizer.normalizeLatin(ayah.transliteration)
+                    )
+                )
+            }
+        }
+
+        lock.lock()
+        cachedEntries = built
+        lock.unlock()
+        return built
+    }
 }
 
 @MainActor
@@ -45,7 +84,7 @@ final class QuranRepository: ObservableObject {
 
     private var surahsByNumber: [Int: Surah] = [:]
     private var pagesByNumber: [Int: MushafPageData] = [:]
-    private var searchEntries: [SearchIndexEntry] = []
+    private let fallbackSearchCache = LazyFallbackSearchCache()
 
     static let bismillahArabic = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
     static let popularShortcuts: [(label: String, surah: Int, ayah: Int)] = [
@@ -75,9 +114,9 @@ final class QuranRepository: ObservableObject {
             self.surahsByNumber = payload.surahsByNumber
             self.juzSummaries = payload.juzSummaries
             self.pagesByNumber = payload.pagesByNumber
-            self.searchEntries = payload.searchEntries
             self.isLoaded = true
             self.loadError = nil
+            QuranSQLiteFTS5Engine.shared.prepareIndexInBackground(surahs: payload.surahs)
         } catch {
             self.loadError = "Unable to load Quran data."
         }
@@ -419,19 +458,30 @@ final class QuranRepository: ObservableObject {
         }
 
         let scoped = extractScopedSurahAndKeyword(trimmed)
-        let entriesSnapshot = self.searchEntries
+        let surahsSnapshot = self.surahs
+        let surahsMapSnapshot = self.surahsByNumber
+        let fallbackCache = self.fallbackSearchCache
         return await Task.detached(priority: .userInitiated) {
             if let scoped {
-                let inSurah = Self.executeSearch(
+                let inSurah = Self.executeHybridSearch(
                     trimmed: scoped.keyword,
-                    entries: entriesSnapshot,
+                    surahs: surahsSnapshot,
+                    surahsByNumber: surahsMapSnapshot,
+                    fallbackCache: fallbackCache,
                     language: language,
                     limit: limit,
                     restrictSurahNumber: scoped.surahNumber
                 )
                 if !inSurah.isEmpty { return inSurah }
             }
-            return Self.executeSearch(trimmed: trimmed, entries: entriesSnapshot, language: language, limit: limit)
+            return Self.executeHybridSearch(
+                trimmed: trimmed,
+                surahs: surahsSnapshot,
+                surahsByNumber: surahsMapSnapshot,
+                fallbackCache: fallbackCache,
+                language: language,
+                limit: limit
+            )
         }.value
     }
 
@@ -450,16 +500,92 @@ final class QuranRepository: ObservableObject {
         }
 
         if let scoped = extractScopedSurahAndKeyword(trimmed) {
-            let inSurah = Self.executeSearch(
+            let inSurah = Self.executeHybridSearch(
                 trimmed: scoped.keyword,
-                entries: searchEntries,
+                surahs: surahs,
+                surahsByNumber: surahsByNumber,
+                fallbackCache: fallbackSearchCache,
                 language: language,
                 limit: limit,
                 restrictSurahNumber: scoped.surahNumber
             )
             if !inSurah.isEmpty { return inSurah }
         }
-        return Self.executeSearch(trimmed: trimmed, entries: searchEntries, language: language, limit: limit)
+        return Self.executeHybridSearch(
+            trimmed: trimmed,
+            surahs: surahs,
+            surahsByNumber: surahsByNumber,
+            fallbackCache: fallbackSearchCache,
+            language: language,
+            limit: limit
+        )
+    }
+
+    nonisolated private static func executeHybridSearch(
+        trimmed: String,
+        surahs: [Surah],
+        surahsByNumber: [Int: Surah],
+        fallbackCache: LazyFallbackSearchCache,
+        language: AppLanguage,
+        limit: Int,
+        restrictSurahNumber: Int? = nil
+    ) -> [QuranSearchHit] {
+        let isArabicQuery = trimmed.unicodeScalars.contains { $0.value >= 0x0600 && $0.value <= 0x06FF }
+
+        // Primary Tier: Sub-millisecond C-API SQLite3 FTS5 Inverted Index with BM25 ranking
+        if let ftsHits = QuranSQLiteFTS5Engine.shared.search(
+            trimmedQuery: trimmed,
+            isArabicQuery: isArabicQuery,
+            language: language,
+            limit: limit,
+            restrictSurahNumber: restrictSurahNumber
+        ), !ftsHits.isEmpty {
+            var resolved: [QuranSearchHit] = []
+            resolved.reserveCapacity(ftsHits.count)
+            for hit in ftsHits {
+                guard let s = surahsByNumber[hit.surahNumber],
+                      hit.ayahNumber >= 1,
+                      hit.ayahNumber <= s.ayahs.count else { continue }
+                let a = s.ayahs[hit.ayahNumber - 1]
+                let label: String
+                switch hit.kind {
+                case .arabic: label = L.matchArabic(language)
+                case .translation: label = L.matchTranslation(language)
+                case .transliteration: label = L.matchTranslit(language)
+                case .surah: label = L.matchSurah(language)
+                }
+                resolved.append(
+                    QuranSearchHit(
+                        id: "\(s.number):\(a.number)",
+                        surahNumber: s.number,
+                        surahName: s.name,
+                        surahArabic: s.arabicName,
+                        ayahNumber: a.number,
+                        globalNumber: a.globalNumber,
+                        arabic: a.arabic,
+                        translationEN: a.translationEN,
+                        translationID: a.translationID,
+                        transliteration: a.transliteration,
+                        page: a.page,
+                        juz: a.juz,
+                        matchLabel: label
+                    )
+                )
+            }
+            if !resolved.isEmpty {
+                return resolved
+            }
+        }
+
+        // Secondary Tier: Multilingual CJK / Infix Substring Fallback
+        let entries = fallbackCache.entries(for: surahs)
+        return executeSearch(
+            trimmed: trimmed,
+            entries: entries,
+            language: language,
+            limit: limit,
+            restrictSurahNumber: restrictSurahNumber
+        )
     }
 
     nonisolated private static func executeSearch(
@@ -628,19 +754,26 @@ final class QuranRepository: ObservableObject {
     }
 
     nonisolated private static func loadAndIndex() throws -> LoadedQuranPayload {
-        let candidates: [URL?] = [
-            Bundle.main.url(forResource: "quran", withExtension: "json"),
-            Bundle.main.url(forResource: "quran", withExtension: "json", subdirectory: "Data")
-        ]
-        guard let url = candidates.compactMap({ $0 }).first else {
-            throw NSError(domain: "QuranRepository", code: 404, userInfo: [NSLocalizedDescriptionKey: "quran.json missing"])
+        // Primary Engine: Memory-Mapped Binary Mushaf Pack (`quran.qpack` via `mmap`, 0 JSON decode overhead)
+        // Fallback Engine: `quran.json` if `quran.qpack` is absent
+        let allSurahs: [Surah]
+        if let binarySurahs = QuranBinaryPackReader.loadBundledSurahs(), binarySurahs.count == 114 {
+            allSurahs = binarySurahs
+        } else {
+            let candidates: [URL?] = [
+                Bundle.main.url(forResource: "quran", withExtension: "json"),
+                Bundle.main.url(forResource: "quran", withExtension: "json", subdirectory: "Data")
+            ]
+            guard let url = candidates.compactMap({ $0 }).first else {
+                throw NSError(domain: "QuranRepository", code: 404, userInfo: [NSLocalizedDescriptionKey: "quran.qpack / quran.json missing"])
+            }
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            let db = try JSONDecoder().decode(QuranDatabase.self, from: data)
+            allSurahs = db.surahs
         }
 
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
-        let db = try JSONDecoder().decode(QuranDatabase.self, from: data)
-
         var surahStartOffsets: [Int: Int] = Dictionary(minimumCapacity: 114)
-        for s in db.surahs {
+        for s in allSurahs {
             if let firstGlobal = s.ayahs.first?.globalNumber {
                 surahStartOffsets[s.number] = firstGlobal
             }
@@ -676,12 +809,9 @@ final class QuranRepository: ObservableObject {
         var juzFirst: [Int: (Surah, Ayah)] = [:]
         var juzCounts: [Int: Int] = [:]
         var pageBuckets: [Int: [(Surah, Ayah)]] = Dictionary(minimumCapacity: 604)
-        var entries: [SearchIndexEntry] = []
-        entries.reserveCapacity(6236)
 
-        for surah in db.surahs {
+        for surah in allSurahs {
             surahsByNum[surah.number] = surah
-            let normSurah = QuranTextNormalizer.normalizeLatin("\(surah.name) \(surah.meaningEN) \(surah.meaningID)")
 
             for ayah in surah.ayahs {
                 if juzFirst[ayah.juz] == nil {
@@ -689,20 +819,6 @@ final class QuranRepository: ObservableObject {
                 }
                 juzCounts[ayah.juz, default: 0] += 1
                 pageBuckets[ayah.page, default: []].append((surah, ayah))
-
-                entries.append(
-                    SearchIndexEntry(
-                        surahNumber: surah.number,
-                        surahName: surah.name,
-                        surahArabic: surah.arabicName,
-                        normalizedSurah: normSurah,
-                        ayah: ayah,
-                        normalizedArabic: QuranTextNormalizer.normalizeArabic(ayah.arabic),
-                        normalizedEN: QuranTextNormalizer.normalizeLatin(ayah.translationEN),
-                        normalizedID: QuranTextNormalizer.normalizeLatin(ayah.translationID),
-                        normalizedTransliteration: QuranTextNormalizer.normalizeLatin(ayah.transliteration)
-                    )
-                )
             }
         }
 
@@ -770,14 +886,13 @@ final class QuranRepository: ObservableObject {
         }
 
         return LoadedQuranPayload(
-            surahs: db.surahs,
-            makkiyahSurahs: db.surahs.filter(\.isMakkiyah),
-            madaniyahSurahs: db.surahs.filter { !$0.isMakkiyah },
-            sajdahSurahs: db.surahs.filter(\.hasSajda),
+            surahs: allSurahs,
+            makkiyahSurahs: allSurahs.filter(\.isMakkiyah),
+            madaniyahSurahs: allSurahs.filter { !$0.isMakkiyah },
+            sajdahSurahs: allSurahs.filter(\.hasSajda),
             surahsByNumber: surahsByNum,
             juzSummaries: juzSummaries,
-            pagesByNumber: pagesByNum,
-            searchEntries: entries
+            pagesByNumber: pagesByNum
         )
     }
 }

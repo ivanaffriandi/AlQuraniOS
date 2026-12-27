@@ -1092,7 +1092,7 @@ final class QuranAudioPlayer: ObservableObject {
         await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: targetReciter, surah: surah.number)
         if Task.isCancelled { return false }
 
-        var targets: [(ayah: Int, remote: URL, local: URL)] = []
+        var targets: [(ayah: Int, primaryRemote: URL, fallbackRemote: URL, local: URL)] = []
         targets.reserveCapacity(total)
         let fm = FileManager.default
         var alreadyHave = 0
@@ -1101,12 +1101,13 @@ final class QuranAudioPlayer: ObservableObject {
             let local = localOfflineURL(reciter: targetReciter, surah: surah.number, ayah: ayahNum)
             if fm.fileExists(atPath: local.path) {
                 alreadyHave += 1
-            } else if let remote = QuranWordSyncEngine.shared.alignedRemoteAudioURL(
+            } else if let directRemote = QuranWordSyncEngine.shared.directAlignedRemoteAudioURL(
                 reciter: targetReciter,
                 surah: surah.number,
                 ayah: ayahNum
             ) {
-                targets.append((ayahNum, remote, local))
+                let primaryRemote = QuranEdgeClient.shared.acceleratedAudioURL(for: directRemote)
+                targets.append((ayahNum, primaryRemote, directRemote, local))
             }
         }
 
@@ -1132,20 +1133,32 @@ final class QuranAudioPlayer: ObservableObject {
                 for item in slice {
                     group.addTask {
                         if Task.isCancelled { return false }
-                        var req = URLRequest(url: item.remote)
-                        req.timeoutInterval = 20.0
-                        guard let (data, resp) = try? await URLSession.shared.data(for: req),
-                              let http = resp as? HTTPURLResponse,
-                              (200...299).contains(http.statusCode),
-                              data.count > 400 else {
-                            return false
+                        let candidateURLs: [URL] = (item.primaryRemote == item.fallbackRemote)
+                            ? [item.primaryRemote]
+                            : [item.primaryRemote, item.fallbackRemote]
+
+                        for (idx, url) in candidateURLs.enumerated() {
+                            if Task.isCancelled { return false }
+                            var req = URLRequest(url: url)
+                            req.timeoutInterval = (idx == 0 && QuranEdgeClient.isEdgeURL(url)) ? 8.0 : 20.0
+                            if let (data, resp) = try? await URLSession.shared.data(for: req),
+                               let http = resp as? HTTPURLResponse,
+                               (200...299).contains(http.statusCode),
+                               data.count > 400 {
+                                if QuranEdgeClient.isEdgeURL(url) {
+                                    QuranEdgeClient.shared.markEdgeHealthy()
+                                }
+                                do {
+                                    try data.write(to: item.local, options: .atomic)
+                                    return true
+                                } catch {
+                                    return false
+                                }
+                            } else if QuranEdgeClient.isEdgeURL(url) {
+                                QuranEdgeClient.shared.markEdgeDegraded()
+                            }
                         }
-                        do {
-                            try data.write(to: item.local, options: .atomic)
-                            return true
-                        } catch {
-                            return false
-                        }
+                        return false
                     }
                 }
                 var okCount = 0
@@ -1300,7 +1313,8 @@ final class QuranAudioPlayer: ObservableObject {
         ayah: Int,
         sourceAudioSurah: Int? = nil,
         sourceAudioAyah: Int? = nil,
-        generation: UInt64
+        generation: UInt64,
+        allowEdgeFailover: Bool = true
     ) async {
         // Prepare AVURLAsset off the main thread so track setup never drops a scroll frame!
         let preparedAsset: AVURLAsset = await Task.detached(priority: .userInitiated) {
@@ -1341,6 +1355,9 @@ final class QuranAudioPlayer: ObservableObject {
                 guard let self, self.playGeneration == generation, self.player?.currentItem === observed else { return }
                 switch observed.status {
                 case .readyToPlay:
+                    if QuranEdgeClient.isEdgeURL(url) {
+                        QuranEdgeClient.shared.markEdgeHealthy()
+                    }
                     self.setBufferingState(false)
                     if self.errorText != nil { self.errorText = nil }
                     let secs = CMTimeGetSeconds(observed.duration)
@@ -1362,6 +1379,26 @@ final class QuranAudioPlayer: ObservableObject {
                         self.updateNowPlayingInfo(surah: surah, ayah: ayah)
                     }
                 case .failed:
+                    if allowEdgeFailover,
+                       QuranEdgeClient.isEdgeURL(url),
+                       let directFallback = QuranWordSyncEngine.shared.directAlignedRemoteAudioURL(
+                           reciter: self.reciter,
+                           surah: srcSurah,
+                           ayah: srcAyah
+                       ),
+                       directFallback != url {
+                        QuranEdgeClient.shared.markEdgeDegraded()
+                        await self.startPlayerAsync(
+                            with: directFallback,
+                            surah: surah,
+                            ayah: ayah,
+                            sourceAudioSurah: sourceAudioSurah,
+                            sourceAudioAyah: sourceAudioAyah,
+                            generation: generation,
+                            allowEdgeFailover: false
+                        )
+                        return
+                    }
                     self.setBufferingState(false)
                     self.setPlayingState(false)
                     self.scrubber.liveRate = 0

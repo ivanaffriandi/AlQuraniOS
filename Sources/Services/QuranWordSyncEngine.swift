@@ -112,8 +112,8 @@ final class QuranWordSyncEngine: ObservableObject {
         return "https://verses.quran.com/\(clean)"
     }
 
-    /// Returns the exact master MP3 URL from which Quran.com's millisecond forced-alignment segments were extracted.
-    func alignedRemoteAudioURL(reciter: QuranReciter, surah: Int, ayah: Int) -> URL? {
+    /// Returns the direct CDN #2 master MP3 URL (`verses.quran.com` or `everyayah.com`) matching the forced-alignment timeline.
+    func directAlignedRemoteAudioURL(reciter: QuranReciter, surah: Int, ayah: Int) -> URL? {
         let key = cacheKey(reciter: reciter, surah: surah)
         if let map = memoryAudioURLs[key], let s = map[ayah], let u = URL(string: s) {
             return u
@@ -130,6 +130,14 @@ final class QuranWordSyncEngine: ObservableObject {
             }
         }
         return reciter.audioURL(surah: surah, ayah: ayah)
+    }
+
+    /// Returns the Tier-1 Cloudflare Edge `HTTP 206` audio stream URL when healthy, or seamlessly returns CDN #2 (`directAlignedRemoteAudioURL`).
+    func alignedRemoteAudioURL(reciter: QuranReciter, surah: Int, ayah: Int) -> URL? {
+        guard let direct = directAlignedRemoteAudioURL(reciter: reciter, surah: surah, ayah: ayah) else {
+            return nil
+        }
+        return QuranEdgeClient.shared.acceleratedAudioURL(for: direct)
     }
 
     func cachedRemoteSegments(reciter: QuranReciter, surah: Int, ayah: Int) -> [WordTimingSegment]? {
@@ -173,10 +181,37 @@ final class QuranWordSyncEngine: ObservableObject {
             return
         }
 
+        let reciterRaw = reciter.rawValue
         let targetDiskURL = storageDirectory.appendingPathComponent("seg-v2-\(key).json")
         let task = Task { @MainActor in
             defer { inFlightPrefetches.removeValue(forKey: key) }
             let fetched = await Task.detached(priority: .utility) { () -> PersistedChapterSyncBundle? in
+                // Tier 1A: Single-request Cloudflare Edge KV / Cache (`alquran-edge.ivanaffriandi.workers.dev`)
+                if let edgePayload = await QuranEdgeClient.shared.fetchChapterQSync(reciterRaw: reciterRaw, surah: surah) {
+                    var edgeSegs: [Int: [WordTimingSegment]] = [:]
+                    var edgeURLs: [Int: String] = [:]
+                    for (aKey, rawArr) in edgePayload.segmentsByAyah {
+                        guard let aNum = Int(aKey) else { continue }
+                        let parsed = Self.normalizeRawSegments(rawArr)
+                        if !parsed.isEmpty {
+                            edgeSegs[aNum] = parsed
+                        }
+                    }
+                    for (aKey, urlStr) in edgePayload.audioURLByAyah {
+                        if let aNum = Int(aKey), !urlStr.isEmpty {
+                            edgeURLs[aNum] = urlStr
+                        }
+                    }
+                    if !edgeSegs.isEmpty {
+                        let bundle = PersistedChapterSyncBundle(segmentsByAyah: edgeSegs, audioURLByAyah: edgeURLs)
+                        if let encoded = try? JSONEncoder().encode(bundle) {
+                            try? encoded.write(to: targetDiskURL, options: .atomic)
+                        }
+                        return bundle
+                    }
+                }
+
+                // Tier 1B (Auto-Failover CDN #2): Direct Quran.com v4 Recitations API
                 do {
                     var combinedSegs: [Int: [WordTimingSegment]] = [:]
                     var combinedURLs: [Int: String] = [:]

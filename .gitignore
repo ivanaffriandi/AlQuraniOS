@@ -6,3 +6,6 @@ DerivedData/
 xcuserdata/
 *.ipa
 android/
+cloudflare-edge/node_modules/
+cloudflare-edge/dist/
+cloudflare-edge/.wrangler/

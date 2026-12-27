@@ -22,6 +22,20 @@ private struct SpaSingleTafsirResponse: Decodable {
 
 private struct SpaSurahTafsirResponse: Decodable {
     let ayahs: [SpaSurahAyahItem]
+
+    init(from decoder: Decoder) throws {
+        if let single = try? decoder.singleValueContainer(),
+           let directList = try? single.decode([SpaSurahAyahItem].self) {
+            self.ayahs = directList
+            return
+        }
+        let keyed = try decoder.container(keyedBy: CodingKeys.self)
+        self.ayahs = try keyed.decode([SpaSurahAyahItem].self, forKey: .ayahs)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ayahs
+    }
 }
 
 private struct SpaSurahAyahItem: Decodable {
@@ -101,6 +115,25 @@ final class QuranTafsirService: ObservableObject {
         defer { activeLoadingKeys.remove(k) }
 
         do {
+            // Tier 1: Single-request Cloudflare Edge KV / Cache whole-Surah Tafsir shard
+            if let edgeSurahMap = await QuranEdgeClient.shared.fetchChapterTafsir(editionRaw: edition.rawValue, surah: surah) {
+                var diskBatch: [(String, String)] = []
+                diskBatch.reserveCapacity(edgeSurahMap.count)
+                for (aNum, rawAyahText) in edgeSurahMap {
+                    let clean = Self.sanitize(rawAyahText)
+                    guard !clean.isEmpty else { continue }
+                    let itemKey = cacheKey(edition: edition, surah: surah, ayah: aNum)
+                    memoryCache[itemKey] = clean
+                    diskBatch.append((itemKey, clean))
+                }
+                loadedSurahEditions.insert("\(edition.rawValue)-\(surah)")
+                writeDiskBatch(diskBatch)
+                if let targetClean = memoryCache[k], !targetClean.isEmpty {
+                    return Self.makePayload(edition: edition, surah: surah, ayah: ayah, text: targetClean)
+                }
+            }
+
+            // Tier 2 (Auto-Failover CDN #2): Direct Origin CDNs (`equran.id`, `cdn.jsdelivr.net`, `api.quran.com`)
             let text: String
             switch edition {
             case .kemenag:

@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "alquran-edge",
+  "main": "src/index.ts",
+  "workers_dev": true,
+  "compatibility_date": "2026-04-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "kv_namespaces": [
+    {
+      "binding": "EDGE_KV",
+      "id": "d56d2cd4e9734ee2b1c743ca4d3f27d1"
+    }
+  ],
+  // Uncomment once R2 is enabled in Cloudflare Dashboard to serve zero-egress MP3 objects directly from R2:
+  // "r2_buckets": [
+  //   {
+  //     "binding": "AUDIO_R2",
+  //     "bucket_name": "alquran-audio"
+  //   }
+  // ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  }
+}
