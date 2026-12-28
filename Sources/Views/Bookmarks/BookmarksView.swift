@@ -2308,7 +2308,7 @@ struct BookmarksView: View {
         let pinned = notes.filter(\.isPinned)
         let others = notes.filter { !$0.isPinned }
 
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 10) {
             if notes.isEmpty {
                 if !trimmedSearch.isEmpty {
                     emptySearchCard(tokens: t, lang: lang)
@@ -2346,14 +2346,14 @@ struct BookmarksView: View {
                 }
             } else {
                 if !pinned.isEmpty {
-                    LazyVStack(spacing: 10) {
+                    VStack(spacing: 10) {
                         ForEach(pinned) { note in
                             swipeableNoteRow(note, tokens: t, lang: lang)
                         }
                     }
                 }
 
-                // Left Continuous Liquid Glass Mood Slider Pillbar + Right Morphing Lock Vault Orb
+                // Left Continuous Liquid Glass Mood Slider Pillbar + Right Morphing Highlights Orb
                 if trimmedSearch.isEmpty {
                     DailyMoodLiquidGlassBar(
                         tokens: t,
@@ -2362,7 +2362,6 @@ struct BookmarksView: View {
                         liveValenceScrub: $liveMoodValenceScrub,
                         onOpenHighlights: { openHighlightsPage() }
                     )
-                    .padding(.top, pinned.isEmpty ? 0 : 2)
                 }
 
                 if !others.isEmpty {
@@ -2433,7 +2432,7 @@ struct BookmarksView: View {
             isDark: isDarkResolved
         )
 
-        return LazyVStack(spacing: 0) {
+        return VStack(spacing: 0) {
             ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
                 let isFirstOfDay: Bool = {
                     guard index > 0 else { return true }
@@ -2453,14 +2452,15 @@ struct BookmarksView: View {
                 let dayMoodValence: Double? = cal.isDateInToday(note.createdAt)
                     ? (liveMoodValenceScrub ?? store.existingDailyMoodValence(for: note.createdAt))
                     : store.existingDailyMoodValence(for: note.createdAt)
-                let dateTopPad: CGFloat = (index == 0) ? 0 : 7
+                let showDateHeader = isFirstOfDay && isScrollingJournal
+                let dateTopPad: CGFloat = (index == 0) ? 0 : 2
                 let datePillH: CGFloat = 22
                 let dateBottomPad: CGFloat = 7
                 let expandedHeaderH: CGFloat = dateTopPad + datePillH + dateBottomPad
-                let activeHeaderH: CGFloat = (isFirstOfDay && isScrollingJournal) ? expandedHeaderH : 0
+                let activeHeaderH: CGFloat = showDateHeader ? expandedHeaderH : 0
 
                 VStack(alignment: .leading, spacing: 0) {
-                    if isFirstOfDay {
+                    if showDateHeader {
                         // Flush-left with the Mood Slider Pillbar above (`leading = 0`), with 22x22 Liquid Glass Mood Orb centered directly on the vertical timeline rail (`x = 11`)!
                         JournalTimelineDateDividerPill(
                             date: note.createdAt,
@@ -2468,13 +2468,15 @@ struct BookmarksView: View {
                             tokens: t,
                             moodValence: dayMoodValence,
                             isDark: isDarkResolved,
-                            isVisible: isScrollingJournal
+                            isVisible: true
                         )
                         .padding(.top, dateTopPad)
                         .padding(.bottom, dateBottomPad)
-                        .frame(height: activeHeaderH, alignment: .top)
-                        .opacity(isScrollingJournal ? 1.0 : 0.0)
-                        .clipped()
+                        .frame(height: expandedHeaderH, alignment: .top)
+                        .transition(
+                            .opacity
+                                .combined(with: .scale(scale: 0.92, anchor: .topLeading))
+                        )
                         .zIndex(2)
                     }
 
@@ -2486,7 +2488,7 @@ struct BookmarksView: View {
                     JournalContinuousTimelineCellRail(
                         isFirstCell: index == 0,
                         isLastCell: isLastItem,
-                        hasDateHeader: isFirstOfDay,
+                        hasDateHeader: showDateHeader,
                         pillTopY: dateTopPad,
                         pillBottomY: dateTopPad + datePillH,
                         noteDotY: activeHeaderH + 22.0,

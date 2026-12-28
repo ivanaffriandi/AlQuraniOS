@@ -540,8 +540,7 @@ struct QuranHomeView: View {
                     let morphP = heroMorphProgress
                     let slotOpen = Self.smoothStep(0.08, 0.84, morphP)
                     let absorbedWidgets = absorbedWidgetCount
-                    let hasHomeWidgets = !store.homeWidgetSlots.isEmpty
-                    let orbGlyph: QuranGlyph = hasHomeWidgets ? .widgetBento : .mushafBook
+                    let orbGlyph: QuranGlyph = absorbedWidgets > 0 ? .widgetBento : .mushafBook
 
                     HStack(alignment: .center, spacing: 0) {
                         if morphP >= 0.996 {
@@ -553,12 +552,21 @@ struct QuranHomeView: View {
                                     openLastReadFromHeroAction()
                                 }
                             } label: {
-                                QuranRoundedIcon(glyph: orbGlyph, size: iconSz, strokeWidth: 1.8)
-                                    .foregroundStyle(t.primaryInk)
-                                    .frame(width: orbSize, height: orbSize)
-                                    .contentShape(Circle())
-                                    .quranGlassOrb(interactive: true)
-                                    .scaleEffect(orbLandingPulseScale)
+                                ZStack {
+                                    if orbGlyph == .widgetBento {
+                                        QuranRoundedIcon(glyph: .widgetBento, size: iconSz, strokeWidth: 1.8)
+                                            .transition(.scale(scale: 0.72).combined(with: .opacity))
+                                    } else {
+                                        QuranRoundedIcon(glyph: .mushafBook, size: iconSz, strokeWidth: 1.8)
+                                            .transition(.scale(scale: 0.72).combined(with: .opacity))
+                                    }
+                                }
+                                .foregroundStyle(t.primaryInk)
+                                .frame(width: orbSize, height: orbSize)
+                                .contentShape(Circle())
+                                .quranGlassOrb(interactive: true)
+                                .scaleEffect(orbLandingPulseScale)
+                                .animation(QuranLiquidSpring.islandMorph, value: orbGlyph)
                             }
                             .buttonStyle(.plain)
                             .contextMenu {
@@ -1789,7 +1797,7 @@ struct QuranHomeView: View {
 
                         if orbIconOpacity > 0.01 {
                             QuranRoundedIcon(
-                                glyph: store.homeWidgetSlots.isEmpty ? .mushafBook : .widgetBento,
+                                glyph: .mushafBook,
                                 size: iconSz,
                                 strokeWidth: 1.8
                             )
@@ -1818,7 +1826,7 @@ struct QuranHomeView: View {
         let lang = store.language
         let isDark = isDarkResolved
         let orbSize: CGFloat = isPrayerSlimPill ? 36 : 40
-        let iconSz: CGFloat = isPrayerSlimPill ? 13.5 : 14.5
+        let iconSz: CGFloat = isPrayerSlimPill ? 14 : 15
         let isSquare = (slot.size == .small)
 
         let slotRect = widgetSlotRects[slot.id] ?? heroSlotRect
@@ -1915,8 +1923,7 @@ struct QuranHomeView: View {
                         }
 
                         if orbIconOpacity > 0.01 {
-                            Image(systemName: slot.kind.systemIcon)
-                                .font(.system(size: iconSz, weight: .semibold))
+                            QuranRoundedIcon(glyph: .widgetBento, size: iconSz, strokeWidth: 1.8)
                                 .foregroundStyle(t.primaryInk)
                                 .scaleEffect(orbIconScale)
                                 .opacity(orbIconOpacity)

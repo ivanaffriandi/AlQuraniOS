@@ -6,10 +6,10 @@ Native Al-Qur'an app for iPhone and iPad built with SwiftUI. Works offline with 
 
 Prebuilt `.ipa` packages are available on the [Releases](https://github.com/ivanaffriandi/AlQuraniOS/releases/latest) page:
 
-- `AlQuran.ipa` — full build including Home Screen & Lock Screen widgets
-- `AlQuran-NoWidgets.ipa` — single bundle ID build for sideloading with a free Apple ID (Sideloadly / AltStore)
-
-Requires iOS 17.0 or newer (Liquid Glass chrome enabled automatically on iOS 26+).
+- `AlQuran.ipa` — full build including Home Screen & Lock Screen widgets (iOS 18+, native Liquid Glass on iOS 26+)
+- `AlQuran-NoWidgets.ipa` — single bundle ID build for sideloading with a free Apple ID via Sideloadly or AltStore (iOS 18+)
+- `AlQuran-iOS8.ipa` — dedicated legacy UIKit build (`armv7` / `armv7s` / `arm64`) for iOS 8.0 and newer
+- `AlQuran-iOS6.ipa` — dedicated classic 32-bit UIKit build (`armv7` / `armv7s`) for iOS 6.0 and newer
 
 ## Features
 
@@ -36,6 +36,7 @@ Requires iOS 17.0 or newer (Liquid Glass chrome enabled automatically on iOS 26+
 ```text
 Sources/      SwiftUI app source (views, services, models, design system)
 Widgets/      WidgetKit & Live Activity targets
+Legacy/       Standalone Objective-C / UIKit targets for iOS 8 and iOS 6
 Resources/    Bundled Qur'an JSON corpus, Arabic fonts, and notification tones
 project.yml   XcodeGen project specification
 scripts/      Build and packaging scripts

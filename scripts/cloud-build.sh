@@ -80,5 +80,9 @@ codesign --force --sign - "$ROOT_DIR/build/ipa-nowidgets/Payload/AlQuran.app"
   cd "$ROOT_DIR/build/ipa-nowidgets"
   zip -qry "$ROOT_DIR/build/out/AlQuran-NoWidgets.ipa" Payload
 )
-ls -lh "$ROOT_DIR/build/out/AlQuran.ipa" "$ROOT_DIR/build/out/AlQuran-NoWidgets.ipa"
+
+echo "=== 6. Packaging Dedicated Sideloadable Legacy AlQuran-iOS8.ipa & AlQuran-iOS6.ipa ==="
+bash "$ROOT_DIR/scripts/build-legacy-ipas.sh"
+
+ls -lh "$ROOT_DIR/build/out/AlQuran.ipa" "$ROOT_DIR/build/out/AlQuran-NoWidgets.ipa" "$ROOT_DIR/build/out/AlQuran-iOS8.ipa" "$ROOT_DIR/build/out/AlQuran-iOS6.ipa"
 

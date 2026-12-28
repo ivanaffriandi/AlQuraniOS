@@ -1905,34 +1905,36 @@ struct QuranHomeHouseOutlineIcon: View {
     }
 }
 
-/// Clean 1.72pt rounded monoline iOS Widget Bento icon (1 wide top widget + 2 square bottom widgets).
+/// Clean rounded monoline iOS Widget Bento icon optically matched 1:1 to SF Symbols `magnifyingglass` & `book` at 14–16pt.
 struct QuranWidgetBentoOutlineIcon: View {
     var size: CGFloat = 16
-    var strokeWidth: CGFloat = 1.72
+    var strokeWidth: CGFloat = 1.75
 
     var body: some View {
+        let box = size * 1.05
         Canvas { ctx, sz in
-            let s = min(sz.width, sz.height) / 24.0
-            let lw = strokeWidth * s
+            let dim = min(sz.width, sz.height)
+            let s = dim / 24.0
+            let lw = max(1.36, strokeWidth * 0.87 * (size / 15.0))
             let style = StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round)
 
             let topWide = Path(
-                roundedRect: CGRect(x: 3.6 * s, y: 3.7 * s, width: 16.8 * s, height: 6.8 * s),
-                cornerRadius: 2.35 * s
+                roundedRect: CGRect(x: 1.55 * s, y: 1.75 * s, width: 20.90 * s, height: 8.50 * s),
+                cornerRadius: 2.95 * s
             )
             let bottomLeft = Path(
-                roundedRect: CGRect(x: 3.6 * s, y: 13.3 * s, width: 7.1 * s, height: 7.0 * s),
-                cornerRadius: 2.25 * s
+                roundedRect: CGRect(x: 1.55 * s, y: 13.45 * s, width: 8.95 * s, height: 8.80 * s),
+                cornerRadius: 2.80 * s
             )
             let bottomRight = Path(
-                roundedRect: CGRect(x: 13.3 * s, y: 13.3 * s, width: 7.1 * s, height: 7.0 * s),
-                cornerRadius: 2.25 * s
+                roundedRect: CGRect(x: 13.50 * s, y: 13.45 * s, width: 8.95 * s, height: 8.80 * s),
+                cornerRadius: 2.80 * s
             )
 
             ctx.stroke(topWide, with: .foreground, style: style)
             ctx.stroke(bottomLeft, with: .foreground, style: style)
             ctx.stroke(bottomRight, with: .foreground, style: style)
         }
-        .frame(width: size, height: size)
+        .frame(width: box, height: box)
     }
 }

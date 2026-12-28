@@ -107,6 +107,39 @@ private enum WidgetStoreBridge {
         }
         snap.todayHabitsDone = max(1, snap.todayHabitsDone)
     }
+
+    /// Strict prayer-time discipline: a prayer on today's schedule can ONLY be logged once its scheduled adhan time has arrived.
+    static func hasPrayerEntered(_ kind: PrayerKind, in prayerSnap: PrayerSnapshot, at date: Date) -> Bool {
+        guard kind.isObligatory,
+              let scheduled = prayerSnap.todayEntries.first(where: { $0.kind == kind }) else {
+            return false
+        }
+        return date >= scheduled.time
+    }
+
+    /// Latest obligatory prayer whose time has genuinely entered today (`nil` between midnight and Fajr).
+    static func currentEnteredObligatoryPrayer(in prayerSnap: PrayerSnapshot, at date: Date) -> PrayerKind? {
+        prayerSnap.todayEntries
+            .filter { $0.kind.isObligatory && date >= $0.time }
+            .last?.kind
+    }
+
+    /// Forbidden fasting days in Islamic jurisprudence: 1 Shawwal (Eid al-Fitr) & 10–13 Dhu al-Hijjah (Eid al-Adha + Ayyam al-Tashreeq).
+    static func isForbiddenFastingDay(at date: Date, dayOffset: Int) -> Bool {
+        var cal = Calendar(identifier: .islamicUmmAlQura)
+        cal.timeZone = .current
+        let adjusted = cal.date(byAdding: .day, value: dayOffset, to: date) ?? date
+        let comps = cal.dateComponents([.month, .day], from: adjusted)
+        let month = comps.month ?? 0
+        let day = comps.day ?? 0
+        return (month == 10 && day == 1) || (month == 12 && (10...13).contains(day))
+    }
+
+    /// Strict fasting-time discipline: today's fast cannot be logged on forbidden days or before today's Imsak/dawn window begins.
+    static func canLogFastingNow(in prayerSnap: PrayerSnapshot, dayOffset: Int, at date: Date) -> Bool {
+        guard !isForbiddenFastingDay(at: date, dayOffset: dayOffset) else { return false }
+        return date >= prayerSnap.imsakTime
+    }
 }
 
 // MARK: - Interactive Widget App Intents (Instant Atomic Two-Way Sync!)
@@ -212,21 +245,34 @@ struct ToggleWidgetPrayerIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
+        guard let targetKind = PrayerKind(rawValue: prayerID), targetKind.isObligatory else {
+            return .result()
+        }
+        let now = Date()
         let today = WidgetStoreBridge.todayKey()
         var updatedSet: Set<String> = []
+        var didMutate = false
         QuranWidgetSharedBridge.mutateSnapshot { snap in
+            let calcSnap = QuranPrayerCalculator.snapshot(now: now, presetID: snap.prayerCityPresetID)
             var set: Set<String> = (snap.completedPrayersDate == today) ? Set(snap.completedPrayers) : []
             if set.contains(prayerID) {
                 set.remove(prayerID)
+                didMutate = true
             } else {
+                // Hard time gate: reject checking off any prayer whose scheduled time today has not yet arrived!
+                guard WidgetStoreBridge.hasPrayerEntered(targetKind, in: calcSnap, at: now) else {
+                    return
+                }
                 set.insert(prayerID)
                 WidgetStoreBridge.markHabitActiveToday(&snap)
+                didMutate = true
             }
             updatedSet = set
             snap.completedPrayers = Array(set).sorted()
             snap.completedPrayersDate = today
             snap.prayersDirty = true
         }
+        guard didMutate else { return .result() }
         WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranPrayerWidget")
         WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranMinimalPrayerWidget")
         WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranWorshipTrackerWidget")
@@ -251,10 +297,18 @@ struct ToggleWidgetFastingIntent: AppIntent {
     static var description = IntentDescription("Log or unlog today's fasting directly on your Home Screen.")
 
     func perform() async throws -> some IntentResult {
+        let now = Date()
         let today = WidgetStoreBridge.todayKey()
         var nextFasted = false
+        var didMutate = false
         QuranWidgetSharedBridge.mutateSnapshot { snap in
             let current = (snap.completedPrayersDate == today) ? snap.fastedToday : false
+            if !current {
+                let calcSnap = QuranPrayerCalculator.snapshot(now: now, presetID: snap.prayerCityPresetID)
+                guard WidgetStoreBridge.canLogFastingNow(in: calcSnap, dayOffset: snap.hijriDayOffset, at: now) else {
+                    return
+                }
+            }
             nextFasted = !current
             snap.fastedToday = nextFasted
             if snap.completedPrayersDate != today {
@@ -265,7 +319,9 @@ struct ToggleWidgetFastingIntent: AppIntent {
             if nextFasted {
                 WidgetStoreBridge.markHabitActiveToday(&snap)
             }
+            didMutate = true
         }
+        guard didMutate else { return .result() }
         WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranWorshipTrackerWidget")
         WidgetCenter.shared.reloadTimelines(ofKind: "AlQuranLunarStreakWidget")
 
@@ -2034,8 +2090,9 @@ private struct PrayerWidgetView: View {
         let snap = entry.snapshot
         let lang = entry.language
         let window = prayerWindow(for: snap)
-        let nextID = snap.nextPrayer.kind.rawValue
-        let isMarkedDone = entry.completedPrayers.contains(nextID)
+        let activePrayerKind = WidgetStoreBridge.currentEnteredObligatoryPrayer(in: snap, at: entry.date)
+        let activePrayerID = activePrayerKind?.rawValue
+        let isMarkedDone = activePrayerID.map { entry.completedPrayers.contains($0) } ?? false
         let isGlass = (renderingMode != .fullColor)
 
         let skyPrimary: Color = isGlass ? .primary : .white
@@ -2164,51 +2221,64 @@ private struct PrayerWidgetView: View {
                         let pid = item.kind.rawValue
                         let checked = entry.completedPrayers.contains(pid)
                         let isNext = (item.kind == snap.nextPrayer.kind)
+                        let hasEntered = WidgetStoreBridge.hasPrayerEntered(item.kind, in: snap, at: entry.date)
+                        let canToggle = checked || hasEntered
 
-                        Button(intent: ToggleWidgetPrayerIntent(prayerID: pid)) {
-                            HStack(spacing: 10) {
-                                ZStack {
-                                    if checked {
-                                        Circle()
-                                            .fill(isGlass ? Color.primary : Color.white.opacity(0.94))
-                                            .frame(width: 17, height: 17)
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 8.5, weight: .black))
-                                            .foregroundStyle(isGlass ? Color.black : pearlInk)
-                                    } else if isNext {
-                                        Circle()
-                                            .fill(skyGold)
-                                            .frame(width: 6.5, height: 6.5)
-                                            .frame(width: 17, height: 17)
-                                    } else {
-                                        Circle()
-                                            .strokeBorder(skySecondary.opacity(0.42), lineWidth: 1.15)
-                                            .frame(width: 14, height: 14)
-                                            .frame(width: 17, height: 17)
-                                    }
+                        let largeRowContent = HStack(spacing: 10) {
+                            ZStack {
+                                if checked {
+                                    Circle()
+                                        .fill(isGlass ? Color.primary : Color.white.opacity(0.94))
+                                        .frame(width: 17, height: 17)
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 8.5, weight: .black))
+                                        .foregroundStyle(isGlass ? Color.black : pearlInk)
+                                } else if isNext {
+                                    Circle()
+                                        .fill(skyGold)
+                                        .frame(width: 6.5, height: 6.5)
+                                        .frame(width: 17, height: 17)
+                                } else if hasEntered {
+                                    Circle()
+                                        .strokeBorder(skySecondary.opacity(0.50), lineWidth: 1.2)
+                                        .frame(width: 14, height: 14)
+                                        .frame(width: 17, height: 17)
+                                } else {
+                                    Circle()
+                                        .fill(skySecondary.opacity(0.24))
+                                        .frame(width: 4.5, height: 4.5)
+                                        .frame(width: 17, height: 17)
                                 }
-                                .widgetAccentable()
-
-                                Text(item.kind.title(for: lang))
-                                    .font(.system(size: 13.5, weight: isNext ? .semibold : .medium))
-                                    .foregroundStyle(checked ? skyPrimary.opacity(0.76) : skyPrimary)
-
-                                Spacer()
-
-                                Text(snap.formattedTime(item.time))
-                                    .font(.system(size: 13.5, weight: isNext ? .semibold : .regular).monospacedDigit())
-                                    .foregroundStyle(isNext ? skyGold : skySecondary)
                             }
-                            .padding(.horizontal, 12)
-                            .frame(height: 33)
-                            .background(
-                                isNext
-                                    ? (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.12))
-                                    : Color.clear
-                            )
+                            .widgetAccentable()
+
+                            Text(item.kind.title(for: lang))
+                                .font(.system(size: 13.5, weight: isNext ? .semibold : .medium))
+                                .foregroundStyle(checked ? skyPrimary.opacity(0.76) : (canToggle || isNext ? skyPrimary : skySecondary.opacity(0.72)))
+
+                            Spacer()
+
+                            Text(snap.formattedTime(item.time))
+                                .font(.system(size: 13.5, weight: isNext ? .semibold : .regular).monospacedDigit())
+                                .foregroundStyle(isNext ? skyGold : (canToggle ? skySecondary : skySecondary.opacity(0.62)))
                         }
-                        .buttonStyle(.plain)
-                        .invalidatableContent()
+                        .padding(.horizontal, 12)
+                        .frame(height: 33)
+                        .background(
+                            isNext
+                                ? (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.12))
+                                : Color.clear
+                        )
+
+                        if canToggle {
+                            Button(intent: ToggleWidgetPrayerIntent(prayerID: pid)) {
+                                largeRowContent
+                            }
+                            .buttonStyle(.plain)
+                            .invalidatableContent()
+                        } else {
+                            largeRowContent
+                        }
 
                         if idx < obligatoryList.count - 1 {
                             Rectangle()
@@ -2293,49 +2363,62 @@ private struct PrayerWidgetView: View {
                         let pid = item.kind.rawValue
                         let checked = entry.completedPrayers.contains(pid)
                         let isNext = (item.kind == snap.nextPrayer.kind)
+                        let hasEntered = WidgetStoreBridge.hasPrayerEntered(item.kind, in: snap, at: entry.date)
+                        let canToggle = checked || hasEntered
 
-                        Button(intent: ToggleWidgetPrayerIntent(prayerID: pid)) {
-                            HStack(spacing: 6.5) {
-                                ZStack {
-                                    if checked {
-                                        Circle()
-                                            .fill(isGlass ? Color.primary : Color.white.opacity(0.92))
-                                            .frame(width: 13, height: 13)
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 7, weight: .black))
-                                            .foregroundStyle(isGlass ? Color.black : pearlInk)
-                                    } else {
-                                        Circle()
-                                            .fill(isNext ? skyGold : (isGlass ? Color.secondary.opacity(0.40) : Color.white.opacity(0.32)))
-                                            .frame(width: isNext ? 5.5 : 4.5, height: isNext ? 5.5 : 4.5)
-                                            .frame(width: 13, height: 13)
-                                    }
+                        let mediumRowContent = HStack(spacing: 6.5) {
+                            ZStack {
+                                if checked {
+                                    Circle()
+                                        .fill(isGlass ? Color.primary : Color.white.opacity(0.92))
+                                        .frame(width: 13, height: 13)
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 7, weight: .black))
+                                        .foregroundStyle(isGlass ? Color.black : pearlInk)
+                                } else if hasEntered && !isNext {
+                                    Circle()
+                                        .strokeBorder(isGlass ? Color.secondary.opacity(0.55) : Color.white.opacity(0.55), lineWidth: 1.05)
+                                        .frame(width: 10.5, height: 10.5)
+                                        .frame(width: 13, height: 13)
+                                } else {
+                                    Circle()
+                                        .fill(isNext ? skyGold : (isGlass ? Color.secondary.opacity(0.30) : Color.white.opacity(0.24)))
+                                        .frame(width: isNext ? 5.5 : 4.0, height: isNext ? 5.5 : 4.0)
+                                        .frame(width: 13, height: 13)
                                 }
-                                .widgetAccentable()
-
-                                Text(item.kind.title(for: lang))
-                                    .font(.system(size: 11.5, weight: isNext ? .semibold : .medium))
-                                    .foregroundStyle(isNext ? skyPrimary : (checked ? skySecondary : skyPrimary.opacity(0.92)))
-                                    .lineLimit(1)
-
-                                Spacer(minLength: 4)
-
-                                Text(snap.formattedTime(item.time))
-                                    .font(.system(size: 11.5, weight: isNext ? .semibold : .medium).monospacedDigit())
-                                    .foregroundStyle(isNext ? skyGold : skySecondary)
                             }
-                            .padding(.horizontal, 6)
-                            .frame(height: 21)
-                            .background(
-                                isNext
-                                    ? (isGlass ? Color.primary.opacity(0.13) : Color.white.opacity(0.12))
-                                    : Color.clear,
-                                in: Capsule(style: .continuous)
-                            )
-                            .shadow(color: isNext ? .clear : textShadowColor, radius: 3, x: 0, y: 1)
+                            .widgetAccentable()
+
+                            Text(item.kind.title(for: lang))
+                                .font(.system(size: 11.5, weight: isNext ? .semibold : .medium))
+                                .foregroundStyle(isNext ? skyPrimary : (checked ? skySecondary : (canToggle ? skyPrimary.opacity(0.92) : skySecondary.opacity(0.68))))
+                                .lineLimit(1)
+
+                            Spacer(minLength: 4)
+
+                            Text(snap.formattedTime(item.time))
+                                .font(.system(size: 11.5, weight: isNext ? .semibold : .medium).monospacedDigit())
+                                .foregroundStyle(isNext ? skyGold : (canToggle ? skySecondary : skySecondary.opacity(0.60)))
                         }
-                        .buttonStyle(.plain)
-                        .invalidatableContent()
+                        .padding(.horizontal, 6)
+                        .frame(height: 21)
+                        .background(
+                            isNext
+                                ? (isGlass ? Color.primary.opacity(0.13) : Color.white.opacity(0.12))
+                                : Color.clear,
+                            in: Capsule(style: .continuous)
+                        )
+                        .shadow(color: isNext ? .clear : textShadowColor, radius: 3, x: 0, y: 1)
+
+                        if canToggle {
+                            Button(intent: ToggleWidgetPrayerIntent(prayerID: pid)) {
+                                mediumRowContent
+                            }
+                            .buttonStyle(.plain)
+                            .invalidatableContent()
+                        } else {
+                            mediumRowContent
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -2370,31 +2453,33 @@ private struct PrayerWidgetView: View {
 
                     Spacer(minLength: 4)
 
-                    Button(intent: ToggleWidgetPrayerIntent(prayerID: nextID)) {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(
-                                isMarkedDone
-                                    ? (isGlass ? Color.black : pearlInk)
-                                    : skyPrimary.opacity(0.88)
-                            )
-                            .frame(width: 24, height: 22)
-                            .background(
-                                isMarkedDone
-                                    ? (isGlass ? Color.primary : Color.white.opacity(0.92))
-                                    : (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.17)),
-                                in: Capsule(style: .continuous)
-                            )
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(
-                                        Color.white.opacity(isMarkedDone ? 0.0 : 0.20),
-                                        lineWidth: 0.55
-                                    )
-                            )
+                    if let activePrayerID {
+                        Button(intent: ToggleWidgetPrayerIntent(prayerID: activePrayerID)) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(
+                                    isMarkedDone
+                                        ? (isGlass ? Color.black : pearlInk)
+                                        : skyPrimary.opacity(0.88)
+                                )
+                                .frame(width: 24, height: 22)
+                                .background(
+                                    isMarkedDone
+                                        ? (isGlass ? Color.primary : Color.white.opacity(0.92))
+                                        : (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.17)),
+                                    in: Capsule(style: .continuous)
+                                )
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(
+                                            Color.white.opacity(isMarkedDone ? 0.0 : 0.20),
+                                            lineWidth: 0.55
+                                        )
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .invalidatableContent()
                     }
-                    .buttonStyle(.plain)
-                    .invalidatableContent()
                 }
 
                 Spacer(minLength: 8)
@@ -2510,27 +2595,35 @@ private struct MinimalPrayerWidgetView: View {
                         let pid = item.kind.rawValue
                         let checked = entry.completedPrayers.contains(pid)
                         let isNext = (item.kind == snap.nextPrayer.kind)
+                        let hasEntered = WidgetStoreBridge.hasPrayerEntered(item.kind, in: snap, at: entry.date)
+                        let canToggle = checked || hasEntered
 
-                        Button(intent: ToggleWidgetPrayerIntent(prayerID: pid)) {
-                            HStack(spacing: 6) {
-                                Text(item.kind.title(for: lang))
-                                    .font(.system(size: 11.5, weight: isNext ? .semibold : .regular))
-                                    .foregroundStyle(isNext ? primaryInk : secondaryInk)
-                                    .lineLimit(1)
-                                Spacer(minLength: 4)
-                                if checked {
-                                    Circle()
-                                        .fill(primaryInk.opacity(0.60))
-                                        .frame(width: 4.5, height: 4.5)
-                                        .widgetAccentable()
-                                }
-                                Text(snap.formattedTime(item.time))
-                                    .font(.system(size: 11.5, weight: isNext ? .semibold : .regular).monospacedDigit())
-                                    .foregroundStyle(isNext ? primaryInk : secondaryInk)
+                        let minimalRowContent = HStack(spacing: 6) {
+                            Text(item.kind.title(for: lang))
+                                .font(.system(size: 11.5, weight: isNext ? .semibold : .regular))
+                                .foregroundStyle(isNext ? primaryInk : (canToggle ? secondaryInk : secondaryInk.opacity(0.58)))
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            if checked {
+                                Circle()
+                                    .fill(primaryInk.opacity(0.60))
+                                    .frame(width: 4.5, height: 4.5)
+                                    .widgetAccentable()
                             }
-                            .frame(height: 19)
+                            Text(snap.formattedTime(item.time))
+                                .font(.system(size: 11.5, weight: isNext ? .semibold : .regular).monospacedDigit())
+                                .foregroundStyle(isNext ? primaryInk : (canToggle ? secondaryInk : secondaryInk.opacity(0.55)))
                         }
-                        .buttonStyle(.plain)
+                        .frame(height: 19)
+
+                        if canToggle {
+                            Button(intent: ToggleWidgetPrayerIntent(prayerID: pid)) {
+                                minimalRowContent
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            minimalRowContent
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -3348,6 +3441,12 @@ private struct WorshipTrackerWidgetView: View {
         let doneCount = obligatoryPrayers.filter { entry.completed.contains($0.rawValue) }.count
 
         let pearlInk = Color(red: 0.08, green: 0.11, blue: 0.18)
+        let sharedSnap = WidgetStoreBridge.snapshot()
+        let canToggleFasting = entry.fastedToday || WidgetStoreBridge.canLogFastingNow(
+            in: entry.snapshot,
+            dayOffset: sharedSnap.hijriDayOffset,
+            at: entry.date
+        )
 
         if family == .systemSmall {
             VStack(alignment: .leading, spacing: 4) {
@@ -3365,28 +3464,30 @@ private struct WorshipTrackerWidgetView: View {
 
                     Spacer(minLength: 4)
 
-                    Button(intent: ToggleWidgetFastingIntent()) {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundStyle(
-                                entry.fastedToday
-                                    ? (isGlass ? Color.black : pearlInk)
-                                    : skyPrimary.opacity(0.86)
-                            )
-                            .frame(width: 24, height: 22)
-                            .background(
-                                entry.fastedToday
-                                    ? (isGlass ? Color.primary : Color.white.opacity(0.92))
-                                    : (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.17)),
-                                in: Capsule(style: .continuous)
-                            )
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(Color.white.opacity(entry.fastedToday ? 0.0 : 0.20), lineWidth: 0.55)
-                            )
+                    if canToggleFasting {
+                        Button(intent: ToggleWidgetFastingIntent()) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(
+                                    entry.fastedToday
+                                        ? (isGlass ? Color.black : pearlInk)
+                                        : skyPrimary.opacity(0.86)
+                                )
+                                .frame(width: 24, height: 22)
+                                .background(
+                                    entry.fastedToday
+                                        ? (isGlass ? Color.primary : Color.white.opacity(0.92))
+                                        : (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.17)),
+                                    in: Capsule(style: .continuous)
+                                )
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(Color.white.opacity(entry.fastedToday ? 0.0 : 0.20), lineWidth: 0.55)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .invalidatableContent()
                     }
-                    .buttonStyle(.plain)
-                    .invalidatableContent()
                 }
 
                 Spacer(minLength: 8)
@@ -3465,98 +3566,56 @@ private struct WorshipTrackerWidgetView: View {
 
                     Spacer(minLength: 8)
 
-                    Button(intent: ToggleWidgetFastingIntent()) {
-                        HStack(spacing: 4) {
-                            Image(systemName: entry.fastedToday ? "checkmark" : "moon.stars")
-                                .font(.system(size: 9, weight: entry.fastedToday ? .black : .semibold))
-                            Text(
-                                entry.isRamadan
-                                    ? AppLanguage.m(lang, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
-                                    : AppLanguage.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
+                    if canToggleFasting {
+                        Button(intent: ToggleWidgetFastingIntent()) {
+                            HStack(spacing: 4) {
+                                Image(systemName: entry.fastedToday ? "checkmark" : "moon.stars")
+                                    .font(.system(size: 9, weight: entry.fastedToday ? .black : .semibold))
+                                Text(
+                                    entry.isRamadan
+                                        ? AppLanguage.m(lang, en: "Ramadan", id: "Ramadhan", nl: "Ramadan", fr: "Ramadan", de: "Ramadan", zh: "斋月", ja: "ラマダン")
+                                        : AppLanguage.m(lang, en: "Fasting", id: "Puasa", nl: "Vasten", fr: "Jeûne", de: "Fasten", zh: "斋戒", ja: "断食")
+                                )
+                                .font(.system(size: 10.5, weight: .semibold))
+                            }
+                            .foregroundStyle(
+                                entry.fastedToday
+                                    ? (isGlass ? Color.black : pearlInk)
+                                    : skyPrimary
                             )
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 10)
+                            .frame(height: 24)
+                            .background(
+                                entry.fastedToday
+                                    ? (isGlass ? Color.primary : Color.white.opacity(0.90))
+                                    : (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.15)),
+                                in: Capsule(style: .continuous)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(Color.white.opacity(entry.fastedToday ? 0.0 : 0.22), lineWidth: 0.55)
+                            )
                         }
-                        .foregroundStyle(
-                            entry.fastedToday
-                                ? (isGlass ? Color.black : pearlInk)
-                                : skyPrimary
-                        )
-                        .padding(.horizontal, 10)
-                        .frame(height: 24)
-                        .background(
-                            entry.fastedToday
-                                ? (isGlass ? Color.primary : Color.white.opacity(0.90))
-                                : (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.15)),
-                            in: Capsule(style: .continuous)
-                        )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(Color.white.opacity(entry.fastedToday ? 0.0 : 0.22), lineWidth: 0.55)
-                        )
+                        .buttonStyle(.plain)
+                        .invalidatableContent()
                     }
-                    .buttonStyle(.plain)
-                    .invalidatableContent()
                 }
 
                 // Generous unobstructed sky stage so the photorealistic 3D Moon / Sun shines completely clear above the bottom rail!
                 Spacer(minLength: 24)
 
-                // Low-Profile Translucent Bottom Docked 5-Prayer Log Capsules (Never occludes the Moon!)
+                // Low-Profile Translucent Bottom Docked 5-Prayer Log Capsules (Never occludes the Moon & Strictly Enforces Prayer Time!)
                 HStack(spacing: 4.5) {
                     ForEach(obligatoryPrayers) { pKind in
-                        let isDone = entry.completed.contains(pKind.rawValue)
-                        let isNext = (pKind == entry.snapshot.nextPrayer.kind)
-
-                        Button(intent: ToggleWidgetPrayerIntent(prayerID: pKind.rawValue)) {
-                            HStack(spacing: 4) {
-                                if isDone {
-                                    ZStack {
-                                        Circle()
-                                            .fill(isGlass ? Color.primary : Color.white.opacity(0.94))
-                                            .frame(width: 13.5, height: 13.5)
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 7.5, weight: .black))
-                                            .foregroundStyle(isGlass ? Color.black : pearlInk)
-                                    }
-                                    .widgetAccentable()
-                                } else {
-                                    Circle()
-                                        .fill(isNext ? skyGold : skyPrimary.opacity(0.34))
-                                        .frame(width: isNext ? 5.0 : 3.8, height: isNext ? 5.0 : 3.8)
-                                        .widgetAccentable()
-                                }
-
-                                Text(pKind.shortLabel(for: lang))
-                                    .font(.system(size: 10.5, weight: (isDone || isNext) ? .semibold : .medium))
-                                    .foregroundStyle(isDone ? skyPrimary : (isNext ? skyGold : skySecondary))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                            }
-                            .padding(.horizontal, 4)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 29)
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill(
-                                        isDone
-                                            ? (isGlass ? Color.primary.opacity(0.20) : Color.white.opacity(0.22))
-                                            : (isNext
-                                                ? (isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.13))
-                                                : Color.clear)
-                                    )
-                            )
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(
-                                        isDone
-                                            ? Color.white.opacity(isGlass ? 0.34 : 0.42)
-                                            : (isNext ? skyGold.opacity(0.45) : Color.clear),
-                                        lineWidth: 0.65
-                                    )
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .invalidatableContent()
+                        worshipPrayerCapsule(
+                            pKind: pKind,
+                            lang: lang,
+                            isGlass: isGlass,
+                            skyPrimary: skyPrimary,
+                            skySecondary: skySecondary,
+                            skyGold: skyGold,
+                            pearlInk: pearlInk
+                        )
                     }
                 }
                 .padding(3)
@@ -3585,6 +3644,82 @@ private struct WorshipTrackerWidgetView: View {
             .containerBackground(for: .widget) {
                 WidgetAstronomicalSkyBackdrop(date: entry.date, snapshot: entry.snapshot)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func worshipPrayerCapsule(
+        pKind: PrayerKind,
+        lang: AppLanguage,
+        isGlass: Bool,
+        skyPrimary: Color,
+        skySecondary: Color,
+        skyGold: Color,
+        pearlInk: Color
+    ) -> some View {
+        let isDone = entry.completed.contains(pKind.rawValue)
+        let isNext = (pKind == entry.snapshot.nextPrayer.kind)
+        let hasEntered = WidgetStoreBridge.hasPrayerEntered(pKind, in: entry.snapshot, at: entry.date)
+        let canToggle = isDone || hasEntered
+        let fillTint: Color = {
+            if isDone { return isGlass ? Color.primary.opacity(0.20) : Color.white.opacity(0.22) }
+            if isNext { return isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.13) }
+            return .clear
+        }()
+        let borderTint: Color = {
+            if isDone { return Color.white.opacity(isGlass ? 0.34 : 0.42) }
+            if isNext { return skyGold.opacity(0.45) }
+            return .clear
+        }()
+        let titleTint: Color = {
+            if isDone { return skyPrimary }
+            if isNext { return skyGold }
+            return canToggle ? skySecondary : skySecondary.opacity(0.54)
+        }()
+
+        let capsuleLabel = HStack(spacing: 4) {
+            if isDone {
+                ZStack {
+                    Circle()
+                        .fill(isGlass ? Color.primary : Color.white.opacity(0.94))
+                        .frame(width: 13.5, height: 13.5)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 7.5, weight: .black))
+                        .foregroundStyle(isGlass ? Color.black : pearlInk)
+                }
+                .widgetAccentable()
+            } else if hasEntered && !isNext {
+                Circle()
+                    .strokeBorder(skyPrimary.opacity(0.58), lineWidth: 1.0)
+                    .frame(width: 8.5, height: 8.5)
+                    .widgetAccentable()
+            } else {
+                Circle()
+                    .fill(isNext ? skyGold : skyPrimary.opacity(0.24))
+                    .frame(width: isNext ? 5.0 : 3.4, height: isNext ? 5.0 : 3.4)
+                    .widgetAccentable()
+            }
+
+            Text(pKind.shortLabel(for: lang))
+                .font(.system(size: 10.5, weight: (isDone || isNext) ? .semibold : .medium))
+                .foregroundStyle(titleTint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity)
+        .frame(height: 29)
+        .background(Capsule(style: .continuous).fill(fillTint))
+        .overlay(Capsule(style: .continuous).strokeBorder(borderTint, lineWidth: 0.65))
+
+        if canToggle {
+            Button(intent: ToggleWidgetPrayerIntent(prayerID: pKind.rawValue)) {
+                capsuleLabel
+            }
+            .buttonStyle(.plain)
+            .invalidatableContent()
+        } else {
+            capsuleLabel
         }
     }
 }
@@ -4296,37 +4431,47 @@ private struct LockScreenPrayerLiveActivityBanner: View {
             }
             .tint(accent)
 
-            // Quiet, borderless 5-prayer interactive check-in strip
+            // Quiet, borderless 5-prayer interactive check-in strip (strictly gated by current prayer time)
             if !state.obligatorySlots.isEmpty {
+                let nowLive = Date()
+                let liveSnap = QuranPrayerCalculator.snapshot(now: nowLive, presetID: WidgetStoreBridge.snapshot().prayerCityPresetID)
                 HStack(spacing: 6) {
                     ForEach(state.obligatorySlots) { slot in
-                        Button(intent: ToggleWidgetPrayerIntent(prayerID: slot.id)) {
-                            HStack(spacing: 4) {
-                                Circle()
-                                    .fill(
-                                        slot.isCompleted
-                                            ? emerald
-                                            : (slot.isNext ? accent : secondaryInk.opacity(0.32))
-                                    )
-                                    .frame(width: 5.5, height: 5.5)
+                        let hasEntered = PrayerKind(rawValue: slot.id).map { WidgetStoreBridge.hasPrayerEntered($0, in: liveSnap, at: nowLive) } ?? false
+                        let canToggle = slot.isCompleted || hasEntered
+                        let slotBody = HStack(spacing: 4) {
+                            Circle()
+                                .fill(
+                                    slot.isCompleted
+                                        ? emerald
+                                        : (slot.isNext ? accent : secondaryInk.opacity(canToggle ? 0.44 : 0.22))
+                                )
+                                .frame(width: 5.5, height: 5.5)
 
-                                Text(slot.shortLabel)
-                                    .font(.system(size: 10.5, weight: slot.isNext ? .semibold : .regular))
-                                    .foregroundStyle(slot.isNext ? primaryInk : secondaryInk)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 24)
-                            .background(
-                                slot.isNext
-                                    ? (isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.055))
-                                    : Color.clear,
-                                in: Capsule(style: .continuous)
-                            )
+                            Text(slot.shortLabel)
+                                .font(.system(size: 10.5, weight: slot.isNext ? .semibold : .regular))
+                                .foregroundStyle(slot.isNext ? primaryInk : (canToggle ? secondaryInk : secondaryInk.opacity(0.55)))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
-                        .buttonStyle(.plain)
-                        .invalidatableContent()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 24)
+                        .background(
+                            slot.isNext
+                                ? (isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.055))
+                                : Color.clear,
+                            in: Capsule(style: .continuous)
+                        )
+
+                        if canToggle {
+                            Button(intent: ToggleWidgetPrayerIntent(prayerID: slot.id)) {
+                                slotBody
+                            }
+                            .buttonStyle(.plain)
+                            .invalidatableContent()
+                        } else {
+                            slotBody
+                        }
                     }
                 }
             }
@@ -4394,27 +4539,37 @@ struct QuranPrayerLiveActivityWidget: Widget {
                         .tint(accent)
 
                         if !state.obligatorySlots.isEmpty {
+                            let nowIsland = Date()
+                            let islandSnap = QuranPrayerCalculator.snapshot(now: nowIsland, presetID: WidgetStoreBridge.snapshot().prayerCityPresetID)
                             HStack(spacing: 5) {
                                 ForEach(state.obligatorySlots) { slot in
-                                    Button(intent: ToggleWidgetPrayerIntent(prayerID: slot.id)) {
-                                        HStack(spacing: 3.5) {
-                                            Circle()
-                                                .fill(slot.isCompleted ? emerald : (slot.isNext ? accent : .white.opacity(0.28)))
-                                                .frame(width: 5, height: 5)
-                                            Text(slot.shortLabel)
-                                                .font(.system(size: 10, weight: slot.isNext ? .semibold : .regular))
-                                                .foregroundStyle(.white.opacity(slot.isNext ? 1.0 : 0.68))
-                                                .lineLimit(1)
-                                                .minimumScaleFactor(0.75)
-                                        }
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 22)
-                                        .background(
-                                            slot.isNext ? Color.white.opacity(0.12) : Color.clear,
-                                            in: Capsule(style: .continuous)
-                                        )
+                                    let hasEntered = PrayerKind(rawValue: slot.id).map { WidgetStoreBridge.hasPrayerEntered($0, in: islandSnap, at: nowIsland) } ?? false
+                                    let canToggle = slot.isCompleted || hasEntered
+                                    let islandSlotBody = HStack(spacing: 3.5) {
+                                        Circle()
+                                            .fill(slot.isCompleted ? emerald : (slot.isNext ? accent : .white.opacity(canToggle ? 0.36 : 0.18)))
+                                            .frame(width: 5, height: 5)
+                                        Text(slot.shortLabel)
+                                            .font(.system(size: 10, weight: slot.isNext ? .semibold : .regular))
+                                            .foregroundStyle(.white.opacity(slot.isNext ? 1.0 : (canToggle ? 0.72 : 0.42)))
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
                                     }
-                                    .buttonStyle(.plain)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 22)
+                                    .background(
+                                        slot.isNext ? Color.white.opacity(0.12) : Color.clear,
+                                        in: Capsule(style: .continuous)
+                                    )
+
+                                    if canToggle {
+                                        Button(intent: ToggleWidgetPrayerIntent(prayerID: slot.id)) {
+                                            islandSlotBody
+                                        }
+                                        .buttonStyle(.plain)
+                                    } else {
+                                        islandSlotBody
+                                    }
                                 }
                             }
                         }
