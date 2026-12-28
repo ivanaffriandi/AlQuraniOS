@@ -1008,7 +1008,7 @@ struct QuranInAppQiblaAtmosphericBackdrop: View {
     }
 }
 
-// MARK: - 7. Theme-Bespoke Perceptual Silk & Optical Light Backdrop for Me Tab Mood Summary Card
+// MARK: - 7. Theme-Bespoke Living Atmospheric Horizon & Mirror-Lake Backdrop for Me Tab Mood Summary Card
 
 struct QuranMoodSummaryOpticalBackdrop: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -1019,7 +1019,17 @@ struct QuranMoodSummaryOpticalBackdrop: View {
     let isDark: Bool
     let valence: Double?
 
-    private static func mixRGB(_ base: UIColor, with tint: UIColor, amount: CGFloat) -> Color {
+    private struct MoodLandscapePalette {
+        let skyZenith: Color
+        let skyMid: Color
+        let horizonGlow: Color
+        let farRidge: Color
+        let midRidge: Color
+        let nearWater: Color
+        let mistTint: Color
+    }
+
+    private static func mixUIColor(_ base: UIColor, with tint: UIColor, amount: CGFloat) -> UIColor {
         var br: CGFloat = 0, bg: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 1
         var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 1
         if !base.getRed(&br, green: &bg, blue: &bb, alpha: &ba) {
@@ -1029,135 +1039,287 @@ struct QuranMoodSummaryOpticalBackdrop: View {
             var w: CGFloat = 0; tint.getWhite(&w, alpha: &ta); tr = w; tg = w; tb = w
         }
         let k = min(1.0, max(0.0, amount))
-        return Color(
-            red: Double(br + (tr - br) * k),
-            green: Double(bg + (tg - bg) * k),
-            blue: Double(bb + (tb - bb) * k)
+        return UIColor(
+            red: br + (tr - br) * k,
+            green: bg + (tg - bg) * k,
+            blue: bb + (tb - bb) * k,
+            alpha: 1.0
         )
     }
 
-    /// Bespoke secondary chromatic aura tailored to each of the 15 `QuranAppTheme` editions so the card truly belongs to every theme!
-    private var themeSecondaryAura: UIColor {
+    /// Bespoke natural atmospheric color signature tailored to each of the 15 `QuranAppTheme` editions!
+    private var themeAtmosphereSignature: (skyTint: UIColor, horizonTint: UIColor, ridgeTint: UIColor, seed: Double) {
         switch (edition, isDark) {
-        case (.ivory, false):   return UIColor(red: 0.93, green: 0.86, blue: 0.73, alpha: 1)
-        case (.ivory, true):    return UIColor(red: 0.30, green: 0.38, blue: 0.54, alpha: 1)
-        case (.madinah, false): return UIColor(red: 0.16, green: 0.62, blue: 0.46, alpha: 1)
-        case (.madinah, true):  return UIColor(red: 0.16, green: 0.56, blue: 0.42, alpha: 1)
-        case (.linen, false):   return UIColor(red: 0.85, green: 0.55, blue: 0.36, alpha: 1)
-        case (.linen, true):    return UIColor(red: 0.64, green: 0.38, blue: 0.24, alpha: 1)
-        case (.ink, false):     return UIColor(red: 0.42, green: 0.45, blue: 0.52, alpha: 1)
-        case (.ink, true):      return UIColor(red: 0.34, green: 0.37, blue: 0.44, alpha: 1)
-        case (.fuchsia, false): return UIColor(red: 0.96, green: 0.22, blue: 0.68, alpha: 1)
-        case (.fuchsia, true):  return UIColor(red: 0.82, green: 0.14, blue: 0.56, alpha: 1)
-        case (.crimson, false): return UIColor(red: 0.90, green: 0.24, blue: 0.38, alpha: 1)
-        case (.crimson, true):  return UIColor(red: 0.74, green: 0.14, blue: 0.28, alpha: 1)
-        case (.cobalt, false):  return UIColor(red: 0.20, green: 0.46, blue: 0.96, alpha: 1)
-        case (.cobalt, true):   return UIColor(red: 0.16, green: 0.38, blue: 0.86, alpha: 1)
-        case (.violet, false):  return UIColor(red: 0.54, green: 0.30, blue: 0.94, alpha: 1)
-        case (.violet, true):   return UIColor(red: 0.46, green: 0.22, blue: 0.82, alpha: 1)
-        case (.mist, false):    return UIColor(red: 0.30, green: 0.62, blue: 0.88, alpha: 1)
-        case (.mist, true):     return UIColor(red: 0.22, green: 0.48, blue: 0.74, alpha: 1)
-        case (.sage, false):    return UIColor(red: 0.38, green: 0.68, blue: 0.50, alpha: 1)
-        case (.sage, true):     return UIColor(red: 0.26, green: 0.54, blue: 0.38, alpha: 1)
-        case (.dusk, false):    return UIColor(red: 0.56, green: 0.44, blue: 0.84, alpha: 1)
-        case (.dusk, true):     return UIColor(red: 0.44, green: 0.32, blue: 0.72, alpha: 1)
-        case (.dune, false):    return UIColor(red: 0.88, green: 0.64, blue: 0.34, alpha: 1)
-        case (.dune, true):     return UIColor(red: 0.68, green: 0.44, blue: 0.22, alpha: 1)
-        case (.jumuah, false):  return UIColor(red: 0.18, green: 0.62, blue: 0.44, alpha: 1)
-        case (.jumuah, true):   return UIColor(red: 0.14, green: 0.50, blue: 0.36, alpha: 1)
-        case (.ramadan, false): return UIColor(red: 0.86, green: 0.68, blue: 0.32, alpha: 1)
-        case (.ramadan, true):  return UIColor(red: 0.22, green: 0.36, blue: 0.72, alpha: 1)
-        case (.eid, false):     return UIColor(red: 0.86, green: 0.46, blue: 0.54, alpha: 1)
-        case (.eid, true):      return UIColor(red: 0.64, green: 0.26, blue: 0.38, alpha: 1)
+        case (.ivory, false):
+            return (UIColor(red: 0.84, green: 0.89, blue: 0.95, alpha: 1), UIColor(red: 0.98, green: 0.88, blue: 0.72, alpha: 1), UIColor(red: 0.56, green: 0.62, blue: 0.70, alpha: 1), 1.1)
+        case (.ivory, true):
+            return (UIColor(red: 0.11, green: 0.15, blue: 0.24, alpha: 1), UIColor(red: 0.34, green: 0.38, blue: 0.54, alpha: 1), UIColor(red: 0.07, green: 0.10, blue: 0.17, alpha: 1), 1.1)
+        case (.madinah, false):
+            return (UIColor(red: 0.78, green: 0.91, blue: 0.87, alpha: 1), UIColor(red: 0.95, green: 0.89, blue: 0.72, alpha: 1), UIColor(red: 0.26, green: 0.54, blue: 0.45, alpha: 1), 2.3)
+        case (.madinah, true):
+            return (UIColor(red: 0.06, green: 0.17, blue: 0.15, alpha: 1), UIColor(red: 0.18, green: 0.46, blue: 0.38, alpha: 1), UIColor(red: 0.04, green: 0.11, blue: 0.10, alpha: 1), 2.3)
+        case (.linen, false):
+            return (UIColor(red: 0.93, green: 0.86, blue: 0.78, alpha: 1), UIColor(red: 0.98, green: 0.80, blue: 0.62, alpha: 1), UIColor(red: 0.66, green: 0.50, blue: 0.39, alpha: 1), 3.7)
+        case (.linen, true):
+            return (UIColor(red: 0.18, green: 0.14, blue: 0.12, alpha: 1), UIColor(red: 0.52, green: 0.35, blue: 0.24, alpha: 1), UIColor(red: 0.11, green: 0.08, blue: 0.07, alpha: 1), 3.7)
+        case (.ink, false):
+            return (UIColor(red: 0.84, green: 0.87, blue: 0.91, alpha: 1), UIColor(red: 0.93, green: 0.94, blue: 0.96, alpha: 1), UIColor(red: 0.45, green: 0.49, blue: 0.56, alpha: 1), 4.9)
+        case (.ink, true):
+            return (UIColor(red: 0.10, green: 0.12, blue: 0.16, alpha: 1), UIColor(red: 0.26, green: 0.30, blue: 0.38, alpha: 1), UIColor(red: 0.06, green: 0.07, blue: 0.10, alpha: 1), 4.9)
+        case (.fuchsia, false):
+            return (UIColor(red: 0.98, green: 0.78, blue: 0.91, alpha: 1), UIColor(red: 1.00, green: 0.86, blue: 0.79, alpha: 1), UIColor(red: 0.76, green: 0.30, blue: 0.58, alpha: 1), 6.1)
+        case (.fuchsia, true):
+            return (UIColor(red: 0.22, green: 0.07, blue: 0.18, alpha: 1), UIColor(red: 0.68, green: 0.18, blue: 0.48, alpha: 1), UIColor(red: 0.12, green: 0.04, blue: 0.10, alpha: 1), 6.1)
+        case (.crimson, false):
+            return (UIColor(red: 0.98, green: 0.80, blue: 0.84, alpha: 1), UIColor(red: 1.00, green: 0.86, blue: 0.74, alpha: 1), UIColor(red: 0.72, green: 0.28, blue: 0.38, alpha: 1), 7.4)
+        case (.crimson, true):
+            return (UIColor(red: 0.22, green: 0.07, blue: 0.11, alpha: 1), UIColor(red: 0.62, green: 0.18, blue: 0.28, alpha: 1), UIColor(red: 0.12, green: 0.04, blue: 0.06, alpha: 1), 7.4)
+        case (.cobalt, false):
+            return (UIColor(red: 0.76, green: 0.86, blue: 0.99, alpha: 1), UIColor(red: 0.92, green: 0.93, blue: 1.00, alpha: 1), UIColor(red: 0.28, green: 0.47, blue: 0.82, alpha: 1), 8.6)
+        case (.cobalt, true):
+            return (UIColor(red: 0.06, green: 0.13, blue: 0.28, alpha: 1), UIColor(red: 0.18, green: 0.36, blue: 0.74, alpha: 1), UIColor(red: 0.04, green: 0.08, blue: 0.18, alpha: 1), 8.6)
+        case (.violet, false):
+            return (UIColor(red: 0.86, green: 0.80, blue: 0.99, alpha: 1), UIColor(red: 0.97, green: 0.86, blue: 0.94, alpha: 1), UIColor(red: 0.47, green: 0.35, blue: 0.78, alpha: 1), 9.8)
+        case (.violet, true):
+            return (UIColor(red: 0.13, green: 0.09, blue: 0.26, alpha: 1), UIColor(red: 0.40, green: 0.24, blue: 0.72, alpha: 1), UIColor(red: 0.08, green: 0.05, blue: 0.16, alpha: 1), 9.8)
+        case (.mist, false):
+            return (UIColor(red: 0.78, green: 0.90, blue: 0.97, alpha: 1), UIColor(red: 0.93, green: 0.96, blue: 0.99, alpha: 1), UIColor(red: 0.36, green: 0.58, blue: 0.76, alpha: 1), 11.2)
+        case (.mist, true):
+            return (UIColor(red: 0.07, green: 0.15, blue: 0.23, alpha: 1), UIColor(red: 0.20, green: 0.42, blue: 0.62, alpha: 1), UIColor(red: 0.04, green: 0.09, blue: 0.15, alpha: 1), 11.2)
+        case (.sage, false):
+            return (UIColor(red: 0.81, green: 0.91, blue: 0.84, alpha: 1), UIColor(red: 0.95, green: 0.94, blue: 0.82, alpha: 1), UIColor(red: 0.37, green: 0.58, blue: 0.45, alpha: 1), 12.5)
+        case (.sage, true):
+            return (UIColor(red: 0.08, green: 0.16, blue: 0.12, alpha: 1), UIColor(red: 0.22, green: 0.44, blue: 0.32, alpha: 1), UIColor(red: 0.05, green: 0.10, blue: 0.07, alpha: 1), 12.5)
+        case (.dusk, false):
+            return (UIColor(red: 0.84, green: 0.82, blue: 0.95, alpha: 1), UIColor(red: 0.97, green: 0.85, blue: 0.82, alpha: 1), UIColor(red: 0.46, green: 0.40, blue: 0.68, alpha: 1), 13.9)
+        case (.dusk, true):
+            return (UIColor(red: 0.12, green: 0.10, blue: 0.22, alpha: 1), UIColor(red: 0.38, green: 0.28, blue: 0.60, alpha: 1), UIColor(red: 0.07, green: 0.06, blue: 0.14, alpha: 1), 13.9)
+        case (.dune, false):
+            return (UIColor(red: 0.95, green: 0.87, blue: 0.75, alpha: 1), UIColor(red: 1.00, green: 0.84, blue: 0.58, alpha: 1), UIColor(red: 0.72, green: 0.52, blue: 0.32, alpha: 1), 15.1)
+        case (.dune, true):
+            return (UIColor(red: 0.19, green: 0.13, blue: 0.08, alpha: 1), UIColor(red: 0.58, green: 0.38, blue: 0.18, alpha: 1), UIColor(red: 0.11, green: 0.07, blue: 0.04, alpha: 1), 15.1)
+        case (.jumuah, false):
+            return (UIColor(red: 0.79, green: 0.92, blue: 0.86, alpha: 1), UIColor(red: 0.96, green: 0.91, blue: 0.74, alpha: 1), UIColor(red: 0.24, green: 0.54, blue: 0.41, alpha: 1), 16.4)
+        case (.jumuah, true):
+            return (UIColor(red: 0.06, green: 0.16, blue: 0.13, alpha: 1), UIColor(red: 0.18, green: 0.45, blue: 0.34, alpha: 1), UIColor(red: 0.04, green: 0.10, blue: 0.08, alpha: 1), 16.4)
+        case (.ramadan, false):
+            return (UIColor(red: 0.84, green: 0.86, blue: 0.96, alpha: 1), UIColor(red: 0.98, green: 0.86, blue: 0.64, alpha: 1), UIColor(red: 0.44, green: 0.46, blue: 0.68, alpha: 1), 17.8)
+        case (.ramadan, true):
+            return (UIColor(red: 0.07, green: 0.10, blue: 0.22, alpha: 1), UIColor(red: 0.48, green: 0.38, blue: 0.22, alpha: 1), UIColor(red: 0.04, green: 0.06, blue: 0.14, alpha: 1), 17.8)
+        case (.eid, false):
+            return (UIColor(red: 0.96, green: 0.85, blue: 0.87, alpha: 1), UIColor(red: 1.00, green: 0.90, blue: 0.76, alpha: 1), UIColor(red: 0.68, green: 0.42, blue: 0.49, alpha: 1), 19.2)
+        case (.eid, true):
+            return (UIColor(red: 0.18, green: 0.10, blue: 0.14, alpha: 1), UIColor(red: 0.54, green: 0.30, blue: 0.36, alpha: 1), UIColor(red: 0.10, green: 0.05, blue: 0.08, alpha: 1), 19.2)
         }
     }
 
-    private var meshNodes: [Color] {
+    private var resolvedPalette: (palette: MoodLandscapePalette, seed: Double) {
         let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
-        let baseUI = UIColor(tokens.elevatedSurface).resolvedColor(with: traits)
-        let canvasUI = UIColor(tokens.canvas).resolvedColor(with: traits)
+        let surfaceUI = UIColor(tokens.elevatedSurface).resolvedColor(with: traits)
         let accentUI = UIColor(tokens.accent).resolvedColor(with: traits)
-        let goldUI = UIColor(tokens.softGold).resolvedColor(with: traits)
-        let auraUI = themeSecondaryAura
-        let whiteUI = UIColor.white
+        let sig = themeAtmosphereSignature
 
-        // Optional gentle mood-valence inflection (subtle ±22% blend into the trailing glow so theme harmony always leads!)
-        let moodInflectedUI: UIColor = {
-            guard let v = valence, abs(v) >= 0.08 else { return auraUI }
+        let horizonInflected: UIColor = {
+            guard let v = valence, abs(v) >= 0.08 else { return sig.horizonTint }
             let sample = ContinuousMoodSpectrum.sample(valence: v, isDark: isDark)
-            let sampleUI = UIColor(sample.accent).resolvedColor(with: traits)
-            return UIColor(Self.mixRGB(auraUI, with: sampleUI, amount: 0.26)).resolvedColor(with: traits)
+            let moodUI = UIColor(sample.accent).resolvedColor(with: traits)
+            return Self.mixUIColor(sig.horizonTint, with: moodUI, amount: 0.24)
         }()
 
-        if isDark {
-            let liftedBase = UIColor(Self.mixRGB(baseUI, with: whiteUI, amount: 0.045)).resolvedColor(with: traits)
-            return [
-                Self.mixRGB(liftedBase, with: auraUI, amount: 0.16),
-                Self.mixRGB(liftedBase, with: accentUI, amount: 0.12),
-                Self.mixRGB(liftedBase, with: moodInflectedUI, amount: 0.26),
+        let skyTopUI = Self.mixUIColor(surfaceUI, with: sig.skyTint, amount: isDark ? 0.62 : 0.48)
+        let skyMidUI = Self.mixUIColor(surfaceUI, with: horizonInflected, amount: isDark ? 0.42 : 0.38)
+        let glowUI = Self.mixUIColor(horizonInflected, with: .white, amount: isDark ? 0.16 : 0.34)
+        let farUI = Self.mixUIColor(surfaceUI, with: sig.ridgeTint, amount: isDark ? 0.54 : 0.28)
+        let midUI = Self.mixUIColor(surfaceUI, with: Self.mixUIColor(sig.ridgeTint, with: accentUI, amount: 0.24), amount: isDark ? 0.72 : 0.40)
+        let waterUI = Self.mixUIColor(surfaceUI, with: sig.ridgeTint, amount: isDark ? 0.82 : 0.34)
+        let mistUI = isDark
+            ? Self.mixUIColor(horizonInflected, with: .white, amount: 0.32)
+            : Self.mixUIColor(.white, with: horizonInflected, amount: 0.22)
 
-                Self.mixRGB(liftedBase, with: canvasUI, amount: 0.12),
-                Self.mixRGB(liftedBase, with: goldUI, amount: 0.10),
-                Self.mixRGB(liftedBase, with: auraUI, amount: 0.20),
+        return (
+            MoodLandscapePalette(
+                skyZenith: Color(uiColor: skyTopUI),
+                skyMid: Color(uiColor: skyMidUI),
+                horizonGlow: Color(uiColor: glowUI),
+                farRidge: Color(uiColor: farUI),
+                midRidge: Color(uiColor: midUI),
+                nearWater: Color(uiColor: waterUI),
+                mistTint: Color(uiColor: mistUI)
+            ),
+            sig.seed
+        )
+    }
 
-                Self.mixRGB(liftedBase, with: goldUI, amount: 0.14),
-                Self.mixRGB(liftedBase, with: accentUI, amount: 0.09),
-                Self.mixRGB(liftedBase, with: canvasUI, amount: 0.18)
-            ]
-        } else {
-            return [
-                Self.mixRGB(baseUI, with: whiteUI, amount: 0.62),
-                Self.mixRGB(baseUI, with: auraUI, amount: 0.12),
-                Self.mixRGB(baseUI, with: moodInflectedUI, amount: 0.22),
-
-                Self.mixRGB(baseUI, with: canvasUI, amount: 0.24),
-                Self.mixRGB(baseUI, with: whiteUI, amount: 0.46),
-                Self.mixRGB(baseUI, with: accentUI, amount: 0.14),
-
-                Self.mixRGB(baseUI, with: goldUI, amount: 0.15),
-                Self.mixRGB(baseUI, with: auraUI, amount: 0.09),
-                Self.mixRGB(baseUI, with: canvasUI, amount: 0.30)
-            ]
-        }
+    private static func fbmRidgeHeight(u: Double, seed: Double, tierOffset: Double) -> Double {
+        let a = sin(u * 4.1 + seed * 1.13 + tierOffset) * 0.46
+        let b = sin(u * 8.7 - seed * 0.79 + tierOffset * 1.7) * 0.25
+        let c = cos(u * 15.3 + seed * 1.91 - tierOffset * 0.8) * 0.14
+        let d = sin(u * 26.9 + seed * 2.47 + tierOffset * 2.3) * 0.07
+        // Natural valley saddle around u = 0.72 so atmospheric horizon light breathes cleanly through the pass
+        let valleyBowl = 1.0 - 0.34 * exp(-pow((u - 0.72) / 0.22, 2.0))
+        return (0.5 + 0.38 * (a + b + c + d)) * valleyBowl
     }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         let shouldAnimate = scenePhase == .active && perfPolicy.allowsContinuousAmbientShaders
-        let nodes = meshNodes
+        let resolved = resolvedPalette
+        let p = resolved.palette
+        let seed = resolved.seed
 
         ZStack {
-            TimelineView(.animation(minimumInterval: 1.0 / 12.0, paused: !shouldAnimate)) { timeline in
-                let t = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 3.4
-                let cx = Float(0.54 + 0.05 * sin(t * 0.42))
-                let cy = Float(0.46 + 0.04 * cos(t * 0.36))
+            TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !shouldAnimate)) { timeline in
+                let phase = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 6.0
 
-                MeshGradient(
-                    width: 3,
-                    height: 3,
-                    points: [
-                        SIMD2<Float>(0.00, 0.00), SIMD2<Float>(0.50, 0.00), SIMD2<Float>(1.00, 0.00),
-                        SIMD2<Float>(0.00, 0.50), SIMD2<Float>(cx, cy),     SIMD2<Float>(1.00, 0.48),
-                        SIMD2<Float>(0.00, 1.00), SIMD2<Float>(0.52, 1.00), SIMD2<Float>(1.00, 1.00)
-                    ],
-                    colors: nodes,
-                    smoothsColors: true,
-                    colorSpace: .perceptual
-                )
+                Canvas { ctx, sz in
+                    let w = sz.width
+                    let h = sz.height
+                    guard w > 16, h > 16 else { return }
+                    let horizonY = h * 0.67
+
+                    // 1. Theme-Harmonized Rayleigh & Horizon Sky
+                    ctx.fill(
+                        Path(CGRect(x: 0, y: 0, width: w, height: h)),
+                        with: .linearGradient(
+                            Gradient(stops: [
+                                .init(color: p.skyZenith, location: 0.0),
+                                .init(color: p.skyMid, location: 0.54),
+                                .init(color: p.horizonGlow.opacity(isDark ? 0.62 : 0.78), location: 0.70),
+                                .init(color: p.nearWater, location: 1.0)
+                            ]),
+                            startPoint: CGPoint(x: w * 0.5, y: 0),
+                            endPoint: CGPoint(x: w * 0.5, y: h)
+                        )
+                    )
+
+                    // 2. Soft Breathing Optical Horizon Light Bloom Through the Distant Valley Pass
+                    let breath = 0.5 + 0.5 * sin(phase * 0.48)
+                    let lightCenter = CGPoint(x: w * (0.73 + 0.018 * sin(phase * 0.24)), y: horizonY - h * 0.07)
+                    let bloomRX = w * 0.52
+                    let bloomRY = h * 0.48
+                    ctx.fill(
+                        Path(ellipseIn: CGRect(x: lightCenter.x - bloomRX, y: lightCenter.y - bloomRY, width: bloomRX * 2, height: bloomRY * 2)),
+                        with: .radialGradient(
+                            Gradient(stops: [
+                                .init(color: p.horizonGlow.opacity((isDark ? 0.44 : 0.68) + 0.08 * breath), location: 0.0),
+                                .init(color: p.mistTint.opacity(isDark ? 0.16 : 0.30), location: 0.48),
+                                .init(color: .clear, location: 1.0)
+                            ]),
+                            center: lightCenter,
+                            startRadius: 4,
+                            endRadius: max(bloomRX, bloomRY)
+                        )
+                    )
+
+                    // 3. Drifting High-Altitude Soft Cloud & Troposphere Mist Strata (Feathered Optical Density — Zero Cartoon Shapes!)
+                    for band in 0..<4 {
+                        let fb = Double(band)
+                        let drift = fmod(phase * (0.010 + fb * 0.004) + fb * 0.29 + seed * 0.07, 1.44) - 0.22
+                        let cx = w * CGFloat(drift)
+                        let cy = h * CGFloat(0.17 + fb * 0.095 + 0.012 * sin(phase * 0.35 + fb))
+                        let cw = w * CGFloat(0.32 + (fb.truncatingRemainder(dividingBy: 2.0)) * 0.12)
+                        let ch = h * CGFloat(0.085 + fb * 0.014)
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: cx - cw, y: cy - ch, width: cw * 2, height: ch * 2)),
+                            with: .radialGradient(
+                                Gradient(colors: [
+                                    p.mistTint.opacity(isDark ? 0.14 : 0.36),
+                                    p.mistTint.opacity(isDark ? 0.05 : 0.14),
+                                    .clear
+                                ]),
+                                center: CGPoint(x: cx, y: cy),
+                                startRadius: 2,
+                                endRadius: max(cw, ch)
+                            )
+                        )
+                    }
+
+                    // 4. Two Aerial-Perspective Distant Misty Valley Ridges (Smooth Natural FBM Topography)
+                    let steps = 44
+                    for tier in 0..<2 {
+                        let isNearTier = (tier == 1)
+                        let baseFrac: CGFloat = isNearTier ? 0.66 : 0.56
+                        let ampFrac: CGFloat = isNearTier ? 0.13 : 0.16
+                        let tierSeed = isNearTier ? 2.15 : 0.45
+                        var ridge = Path()
+                        ridge.move(to: CGPoint(x: 0, y: h))
+                        for s in 0...steps {
+                            let u = Double(s) / Double(steps)
+                            let elev = Self.fbmRidgeHeight(u: u, seed: seed, tierOffset: tierSeed)
+                            let py = h * (baseFrac - ampFrac * CGFloat(elev))
+                            ridge.addLine(to: CGPoint(x: w * CGFloat(u), y: py))
+                        }
+                        ridge.addLine(to: CGPoint(x: w, y: h))
+                        ridge.closeSubpath()
+
+                        let ridgeColor = isNearTier ? p.midRidge : p.farRidge
+                        ctx.fill(
+                            ridge,
+                            with: .linearGradient(
+                                Gradient(colors: [
+                                    ridgeColor.opacity(isNearTier ? (isDark ? 0.72 : 0.52) : (isDark ? 0.46 : 0.34)),
+                                    p.nearWater.opacity(isDark ? 0.84 : 0.58)
+                                ]),
+                                startPoint: CGPoint(x: w * 0.5, y: h * 0.42),
+                                endPoint: CGPoint(x: w * 0.5, y: h)
+                            )
+                        )
+
+                        // Aerial valley mist veil nestled between distant ridges
+                        let mistY = h * (baseFrac + 0.02)
+                        ctx.fill(
+                            Path(CGRect(x: 0, y: mistY - h * 0.10, width: w, height: h * 0.20)),
+                            with: .linearGradient(
+                                Gradient(colors: [
+                                    .clear,
+                                    p.mistTint.opacity(isNearTier ? (isDark ? 0.11 : 0.26) : (isDark ? 0.15 : 0.34)),
+                                    .clear
+                                ]),
+                                startPoint: CGPoint(x: w * 0.5, y: mistY - h * 0.10),
+                                endPoint: CGPoint(x: w * 0.5, y: mistY + h * 0.10)
+                            )
+                        )
+                    }
+
+                    // 5. Calm Mirror-Lake Water Shimmer Filaments Across the Lower Horizon
+                    for rIdx in 0..<7 {
+                        let fr = Double(rIdx) / 6.0
+                        let ry = horizonY + (h - horizonY) * CGFloat(0.14 + fr * 0.74)
+                        let shimmerPhase = sin(phase * 0.85 + Double(rIdx) * 1.47 + seed)
+                        let rx = lightCenter.x + CGFloat(shimmerPhase) * w * 0.045
+                        let rw = w * CGFloat(0.14 + (1.0 - fr) * 0.16)
+                        let rh: CGFloat = 1.15 + CGFloat(fr) * 0.75
+                        let alpha = (isDark ? 0.15 : 0.28) * (1.0 - fr * 0.55) * (0.65 + 0.35 * abs(shimmerPhase))
+                        ctx.fill(
+                            Path( roundedRect: CGRect(x: rx - rw * 0.5, y: ry, width: rw, height: rh), cornerRadius: rh * 0.5 ),
+                            with: .color(p.mistTint.opacity(alpha))
+                        )
+                    }
+                }
             }
 
-            // Tactile archival silk / mineral grain so the card feels physical rather than synthetic digital gradient
+            // Soft readability veil so 7-day botanical mood blooms and typography stay crisp in all 15 themes
+            LinearGradient(
+                stops: [
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.26 : 0.34), location: 0.0),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.14 : 0.18), location: 0.52),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.36 : 0.38), location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
             QuranTactileGrainOverlay(
                 isDark: isDark,
-                intensity: isDark ? 0.80 : 0.74
+                intensity: isDark ? 0.56 : 0.50
             )
             .blendMode(isDark ? .overlay : .multiply)
 
             // Studio optical top-edge specular sheen
             LinearGradient(
                 stops: [
-                    .init(color: Color.white.opacity(isDark ? 0.065 : 0.52), location: 0.0),
-                    .init(color: Color.white.opacity(0.0), location: 0.40)
+                    .init(color: Color.white.opacity(isDark ? 0.075 : 0.48), location: 0.0),
+                    .init(color: Color.white.opacity(0.0), location: 0.38)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottom
@@ -1168,9 +1330,9 @@ struct QuranMoodSummaryOpticalBackdrop: View {
             shape.strokeBorder(
                 LinearGradient(
                     stops: [
-                        .init(color: isDark ? Color.white.opacity(0.18) : Color.white.opacity(0.88), location: 0.0),
+                        .init(color: isDark ? Color.white.opacity(0.20) : Color.white.opacity(0.88), location: 0.0),
                         .init(color: tokens.hairline.opacity(isDark ? 0.88 : 0.82), location: 0.52),
-                        .init(color: tokens.accent.opacity(isDark ? 0.24 : 0.18), location: 1.0)
+                        .init(color: tokens.accent.opacity(isDark ? 0.26 : 0.20), location: 1.0)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing

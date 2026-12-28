@@ -71,12 +71,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AlQuran-iPhone-IPAs
-          path: |
-            build/out/AlQuran.ipa
-            build/out/AlQuran-NoWidgets.ipa
-            build/out/AlQuran-iOS8.ipa
-            build/out/AlQuran-iOS6.ipa
+          name: AlQuran-iPhone-IPA
+          path: build/out/AlQuran.ipa
           retention-days: 30
 
       - name: Upload to GitHub Releases
@@ -86,15 +82,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER=$(grep 'MARKETING_VERSION:' project.yml | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-          TAG="v${VER:-4.9.44}"
+          TAG="v${VER:-4.9.63}"
           TITLE="Al-Qur'an ${TAG}"
-          NOTES=$(printf "iOS release packages:\n\n- \`AlQuran.ipa\` — full app with Home Screen & Lock Screen widgets (iOS 18+, Liquid Glass on iOS 26+)\n- \`AlQuran-NoWidgets.ipa\` — single bundle ID build for Sideloadly / AltStore (free Apple ID)\n- \`AlQuran-iOS8.ipa\` — dedicated legacy UIKit edition for iOS 8.0+ (\`armv7\` / \`armv7s\` / \`arm64\`)\n- \`AlQuran-iOS6.ipa\` — dedicated classic 32-bit UIKit edition for iOS 6.0+ (\`armv7\` / \`armv7s\`)\n")
+          NOTES=$(printf "iOS release package:\n\n- \`AlQuran.ipa\` — full app with Home Screen & Lock Screen widgets (iOS 18+, Liquid Glass on iOS 26+)\n")
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release delete-asset "$TAG" AlQuran-Android.apk --yes 2>/dev/null || true
-            gh release upload "$TAG" build/out/AlQuran.ipa build/out/AlQuran-NoWidgets.ipa build/out/AlQuran-iOS8.ipa build/out/AlQuran-iOS6.ipa --clobber
+            for OLD_ASSET in AlQuran-Android.apk AlQuran-NoWidgets.ipa AlQuran-iOS8.ipa AlQuran-iOS6.ipa; do
+              gh release delete-asset "$TAG" "$OLD_ASSET" --yes 2>/dev/null || true
+            done
+            gh release upload "$TAG" build/out/AlQuran.ipa --clobber
             gh release edit "$TAG" --title "$TITLE" --notes "$NOTES"
           else
-            gh release create "$TAG" build/out/AlQuran.ipa build/out/AlQuran-NoWidgets.ipa build/out/AlQuran-iOS8.ipa build/out/AlQuran-iOS6.ipa \
+            gh release create "$TAG" build/out/AlQuran.ipa \
               --title "$TITLE" \
               --notes "$NOTES" \
               --latest

@@ -1278,7 +1278,16 @@ private struct SurahSceneBlueprint: Sendable {
             }
         }()
 
-        let horizonYFrac: CGFloat = (n == 5) ? 0.54 : CGFloat(0.45 + u1 * 0.21) // Unique camera horizon line across 0.45 ... 0.66
+        let rawHorizonFrac: CGFloat = (n == 5) ? 0.58 : CGFloat(0.45 + u1 * 0.21) // Unique camera horizon line across 0.45 ... 0.66
+        let horizonYFrac: CGFloat = {
+            switch celestial {
+            case .sun, .moon:
+                // Guarantee a generous unobstructed mid-right sky window above the ridge/sea (100% clear of top header metadata & bottom action pills!)
+                return max(0.57, min(0.64, rawHorizonFrac))
+            default:
+                return rawHorizonFrac
+            }
+        }()
         let ridgeTiers: Int = (n == 5) ? 4 : (2 + (n * 3 + Int((u2 * 5.0).rounded())) % 3) // 2, 3, or 4 distinct depth planes
         let amplitudeScale: CGFloat = (n == 5) ? 1.18 : CGFloat(0.76 + u3 * 0.56)
         let roughness = (n == 5) ? 0.44 : (0.26 + u4 * 0.56)
@@ -2519,12 +2528,20 @@ struct QuranSurahAtmosphereBackground: View {
         let lightU: Double = {
             switch bp.celestial {
             case .sun(_, let az, _, _):
-                let sweepSpan = 0.22
-                let clampedCenter = min(0.84, max(0.26, Double(az)))
-                return clampedCenter + (solarCycleU - 0.5) * sweepSpan
-            case .moon(_, _, _, let az, _): return Double(az)
-            case .stars(_, _, let az, _, _): return Double(az)
-            case .none: return bp.focalU
+                // Anchor horizontal transit strictly inside the unobstructed mid-right sky corridor (0.58 ... 0.69),
+                // completely clear of top-right "Juz · Page" text, left Surah titles, and right Arabic calligraphy!
+                let variation = fmod(abs(Double(az) * 3.17), 1.0)
+                let corridorCenter = 0.615 + variation * 0.045
+                let sweepSpan = 0.065
+                return corridorCenter + (solarCycleU - 0.5) * sweepSpan
+            case .moon(_, _, _, let az, _):
+                let variation = fmod(abs(Double(az) * 2.83), 1.0)
+                return 0.615 + variation * 0.045
+            case .stars(_, _, let az, _, _):
+                let variation = fmod(abs(Double(az) * 2.41), 1.0)
+                return 0.610 + variation * 0.055
+            case .none:
+                return bp.focalU
             }
         }()
 
@@ -2572,48 +2589,50 @@ struct QuranSurahAtmosphereBackground: View {
             )
         )
 
-        // 2. Thematic Qur'anic Celestial Stage (Real Sun, Real 3D Selenographic Moon, or Deep-Cosmos Starfield!)
+        // 2. Thematic Qur'anic Celestial Stage (Real Sun, Real 3D Selenographic Moon, or Deep-Cosmos Starfield — 100% Unobstructed Sky Sanctuary!)
         var hasBrightCelestialReflection = false
         switch bp.celestial {
-        case .sun(let elev, _, let scale, let warmth):
+        case .sun(_, _, let scale, let warmth):
             hasBrightCelestialReflection = true
-            // Calm, physical horizon-to-zenith-to-horizon transit behind the foreground mountain/sea ridges:
-            let discRadius = min(w, h) * 0.088 * scale
+            // Calm, physical horizon-to-midsky-to-horizon transit strictly below top header row (y >= 0.43h) and behind foreground ridges:
+            let clampedScale = min(1.16, max(0.90, scale))
+            let discRadius = min(w, h) * 0.076 * clampedScale
             let belowHorizonY = horizonY + discRadius * 0.78
-            let zenithY = h * min(0.23, max(0.16, elev * 0.85))
+            let zenithY = max(h * 0.435, min(horizonY - discRadius * 1.18, h * 0.465))
             let liveSunY = belowHorizonY - (belowHorizonY - zenithY) * CGFloat(solarElevationEase)
             let liveWarmth = min(1.0, warmth + (1.0 - solarElevationEase) * 0.52)
             let sunPt = CGPoint(x: w * CGFloat(lightU), y: liveSunY)
             drawPhotographicSkySun(
                 ctx: &ctx, center: sunPt, w: w, h: h, horizonY: horizonY,
-                scale: scale, warmth: liveWarmth, p: p, isDark: isDark, phase: phase
+                scale: clampedScale * 0.88, warmth: liveWarmth, p: p, isDark: isDark, phase: phase
             )
 
-        case .moon(let illum, let waxing, let elev, let az, let scale):
+        case .moon(let illum, let waxing, let elev, _, let scale):
             hasBrightCelestialReflection = true
             // Crisp pinpoint twinkling background stars behind the 3D Rotating Selenographic Moon
             drawAstrophotographyCosmos(
                 ctx: &ctx, w: w, h: h, maxYFrac: bp.horizonYFrac,
-                starCount: 34, hasGuidingStar: false, guidingAzimuth: az, guidingElevation: elev,
+                starCount: 34, hasGuidingStar: false, guidingAzimuth: CGFloat(lightU), guidingElevation: elev,
                 milkyWayTilt: -0.20, p: p, seed: seed + 2.3, phase: phase
             )
-            let clampedMoonAz = min(0.86, max(0.62, az))
+            let clampedScale = min(1.14, max(0.92, scale))
+            let moonDiameter = min(w, h) * 0.235 * clampedScale
+            let baseMoonY = max(h * 0.435, min(horizonY - moonDiameter * 0.52, h * 0.465))
             let moonPt = CGPoint(
-                x: w * clampedMoonAz,
-                y: h * min(0.32, max(0.22, elev)) + CGFloat(sin(phase * 0.35 + seed)) * 1.4
+                x: w * CGFloat(lightU),
+                y: baseMoonY + CGFloat(sin(phase * 0.35 + seed)) * 1.2
             )
-            let moonDiameter = min(w, h) * 0.35 * max(0.95, scale)
             drawPhotographicSelenographicMoon(
                 ctx: &ctx, center: moonPt, diameter: moonDiameter,
                 illumination: illum, isWaxing: waxing, p: p, phase: phase
             )
 
-        case .stars(let count, let guiding, let gAz, let gElev, let tilt):
+        case .stars(let count, let guiding, _, _, let tilt):
             hasBrightCelestialReflection = guiding
             drawAstrophotographyCosmos(
                 ctx: &ctx, w: w, h: h, maxYFrac: bp.horizonYFrac,
                 starCount: count, hasGuidingStar: guiding,
-                guidingAzimuth: gAz, guidingElevation: gElev,
+                guidingAzimuth: CGFloat(lightU), guidingElevation: 0.43,
                 milkyWayTilt: tilt, p: p, seed: seed, phase: phase
             )
 

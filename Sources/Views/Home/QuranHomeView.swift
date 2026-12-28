@@ -145,34 +145,48 @@ struct QuranHomeView: View {
               let rect = widgetLiveRect(for: slotID),
               rect.width > 50,
               rect.height > 50 else { return 0.0 }
-        let startY: CGFloat = 94.0
-        let span: CGFloat = max(146.0, rect.height * 1.12)
+        let startY: CGFloat = 86.0
+        let span: CGFloat = max(136.0, rect.height * 1.04)
         return min(1.0, max(0.0, (startY - rect.minY) / span))
     }
 
     private var absorbedWidgetCount: Int {
         guard !isSearchExpanded, !isEditingWidgets else { return 0 }
         return store.homeWidgetSlots.reduce(0) { count, slot in
-            count + (widgetMorphProgress(for: slot.id) >= 0.88 ? 1 : 0)
+            count + (widgetMorphProgress(for: slot.id) >= 0.84 ? 1 : 0)
         }
     }
 
-    private var orbLandingPulseScale: CGFloat {
-        guard !isSearchExpanded, !isEditingWidgets else { return 1.0 }
-        var peak: CGFloat = 0.0
+    private var maxWidgetMorphProgress: CGFloat {
+        guard !isSearchExpanded, !isEditingWidgets else { return 0.0 }
+        var best: CGFloat = 0.0
+        for slot in store.homeWidgetSlots {
+            best = max(best, widgetMorphProgress(for: slot.id))
+        }
+        return best
+    }
+
+    /// Volume-conserving viscoelastic ("kenyal") squish & rebound as droplets coalesce into the docked header orb.
+    private var orbLandingSquish: CGSize {
+        guard !isSearchExpanded, !isEditingWidgets else { return CGSize(width: 1.0, height: 1.0) }
+        var wave: CGFloat = 0.0
         let hp = heroMorphProgress
-        if hp > 0.72 && hp < 0.998 {
-            let bell = sin(((hp - 0.72) / 0.278) * .pi)
-            peak = max(peak, bell * 0.85)
+        if hp > 0.74 && hp < 0.999 {
+            let u = (hp - 0.74) / 0.259
+            // Damped elastic oscillation: squishes wider on impact then rebounds taller before settling at 1.0!
+            wave += sin(u * .pi * 1.85) * (1.0 - u * 0.42) * 0.85
         }
         for slot in store.homeWidgetSlots {
             let p = widgetMorphProgress(for: slot.id)
-            if p > 0.72 && p < 0.998 {
-                let bell = sin(((p - 0.72) / 0.278) * .pi)
-                peak = max(peak, bell)
+            if p > 0.74 && p < 0.999 {
+                let u = (p - 0.74) / 0.259
+                let w = sin(u * .pi * 1.85) * (1.0 - u * 0.42)
+                if abs(w) > abs(wave) { wave = w }
             }
         }
-        return 1.0 + peak * 0.088
+        let sx = 1.0 + wave * 0.115
+        let sy = 1.0 / max(0.84, sqrt(max(0.76, sx)))
+        return CGSize(width: sx, height: sy)
     }
 
     private func openLastReadFromHeroAction() {
@@ -561,11 +575,13 @@ struct QuranHomeView: View {
 
                     // Trailing Cluster: [ Unified Home Cards & Widgets Morph Orb (Left of Search) ] + [ Smart Search Orb ]
                     let morphP = heroMorphProgress
-                    let slotOpen = Self.smootherStep(0.05, 0.78, morphP)
-                    let orbDockOpacity = Double(Self.smootherStep(0.80, 0.985, morphP))
-                    let orbDockScale = (0.86 + 0.14 * Self.smootherStep(0.78, 0.99, morphP)) * orbLandingPulseScale
+                    let slotOpen = Self.smootherStep(0.06, 0.76, morphP)
+                    let orbDockOpacity = Double(Self.smootherStep(0.84, 0.99, morphP))
+                    let orbBaseScale = 0.84 + 0.16 * Self.smootherStep(0.82, 0.992, morphP)
+                    let squish = orbLandingSquish
                     let absorbedWidgets = absorbedWidgetCount
-                    let orbGlyph: QuranGlyph = absorbedWidgets > 0 ? .widgetBento : .mushafBook
+                    let hasIncomingWidget = !store.homeWidgetSlots.isEmpty && (absorbedWidgets > 0 || maxWidgetMorphProgress >= 0.44)
+                    let orbGlyph: QuranGlyph = hasIncomingWidget ? .widgetBento : .mushafBook
 
                     HStack(alignment: .center, spacing: 0) {
                         if slotOpen > 0.001 {
@@ -577,7 +593,7 @@ struct QuranHomeView: View {
                                 if orbDockOpacity > 0.01 {
                                     Button {
                                         QuranHaptics.selection()
-                                        if absorbedWidgets > 0 {
+                                        if hasIncomingWidget {
                                             pendingScrollToTopTick &+= 1
                                         } else {
                                             openLastReadFromHeroAction()
@@ -596,7 +612,10 @@ struct QuranHomeView: View {
                                         .frame(width: orbSize, height: orbSize)
                                         .contentShape(Circle())
                                         .quranGlassOrb(interactive: true)
-                                        .scaleEffect(orbDockScale)
+                                        .scaleEffect(
+                                            x: orbBaseScale * squish.width,
+                                            y: orbBaseScale * squish.height
+                                        )
                                         .opacity(orbDockOpacity)
                                         .animation(QuranLiquidSpring.islandMorph, value: orbGlyph)
                                     }
@@ -1639,7 +1658,9 @@ struct QuranHomeView: View {
                             .foregroundStyle(zone.subtitleInk)
                             .shadow(color: zone.midLeftShadow, radius: 2.5, x: 0, y: 0.5)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.84)
                     }
+                    .padding(.trailing, isTranslationOnly ? 116 : 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     if !isTranslationOnly {
@@ -1726,12 +1747,11 @@ struct QuranHomeView: View {
         .animation(QuranLiquidSpring.viscous, value: surah?.number ?? 1)
     }
 
-    /// Continuous 120Hz reversible Liquid Glass morphing vessel interpolating smoothly along an organic
-    /// cubic-Bezier fluid stream between the full Last Surah card and the circular orb left of Search.
+    /// Continuous 120Hz reversible 3D optical Liquid Glass droplet vessel interpolating smoothly with
+    /// incompressible viscoelastic ("kenyal") surface-tension physics between the full Last Surah card and the circular orb left of Search.
     @ViewBuilder
     private func floatingHeroMorphVessel(progress rawP: CGFloat) -> some View {
         let t = theme.tokens
-        let lang = store.language
         let isDark = isDarkResolved
         let orbSize: CGFloat = isPrayerSlimPill ? 36 : 40
         let iconSz: CGFloat = isPrayerSlimPill ? 14 : 15
@@ -1749,60 +1769,53 @@ struct QuranHomeView: View {
             ? searchOrbRect.midY
             : fallbackTargetMidY
 
-        // C2-continuous quintic phase + organic surface-tension bell
         let u = Self.smootherStep(0.0, 1.0, rawP)
         let flowBell = sin(u * .pi)
-        let velStretch = liveScrollVelocityY * flowBell
+        let velImpulse = min(0.85, max(-0.85, liveScrollVelocityY)) * flowBell
 
-        // Height gathers smoothly into a sleek liquid capsule first, then width flows and coalesces into the circular droplet!
-        let hGather = Self.smootherStep(0.0, 0.72, rawP)
-        let wGather = Self.smootherStep(0.08, 0.94, rawP)
-        let dropletPinch = sin(Self.smootherStep(0.18, 0.88, rawP) * .pi)
+        // Fast right-funnel condensation so the card stays crisp & jewel-like rather than floating as a wide flat blob
+        let hGather = Self.smootherStep(0.0, 0.66, rawP)
+        let wGather = Self.smootherStep(0.0, 0.76, rawP)
+        let baseW = heroW + (orbSize - heroW) * pow(wGather, 0.78)
+        let baseH = heroH + (orbSize - heroH) * pow(hGather, 0.72)
 
-        let baseW = heroW + (orbSize - heroW) * pow(wGather, 0.86)
-        let baseH = heroH + (orbSize - heroH) * pow(hGather, 0.74) - dropletPinch * 3.2
+        // Volume-conserving viscoelastic ("kenyal") stretch & waist pinch (area = scaleX * scaleY ~ 1.0)
+        let neckSnap = sin(Self.smootherStep(0.28, 0.94, rawP) * .pi)
+        let stretchY = 1.0 + neckSnap * 0.072 + abs(velImpulse) * 0.068
+        let squishX = 1.0 / max(0.82, sqrt(stretchY))
 
-        let liveW = max(orbSize, baseW * (1.0 - abs(velStretch) * 0.045 + flowBell * 0.025))
-        let liveH = max(orbSize, baseH * (1.0 + abs(velStretch) * 0.055))
+        let liveW = max(orbSize * 0.92, baseW * squishX)
+        let liveH = max(orbSize * 0.92, baseH * stretchY)
 
         let pillRadiusTarget = min(liveW, liveH) * 0.5
-        let cornerEase = Self.smootherStep(0.02, 0.52, rawP)
+        let cornerEase = Self.smootherStep(0.08, 0.72, rawP)
         let liveCornerRadius = min(pillRadiusTarget, 22.0 + (pillRadiusTarget - 22.0) * cornerEase)
 
-        // Cubic-Bezier curved liquid stream trajectory: rises vertically with scroll momentum, then sweeps gracefully into the orb socket
+        // Diagonal right-hand liquid stream directly into the orb socket (stays 100% clear of the top-left Prayer Pill!)
         let p0X = liveSlotRect.midX
         let p0Y = liveSlotRect.midY
         let dx = targetMidX - p0X
         let dy = targetMidY - p0Y
-        let p1X = p0X + dx * 0.10
-        let p1Y = p0Y + dy * 0.44
-        let p2X = targetMidX - dx * 0.16
-        let p2Y = targetMidY - 8.5 * flowBell
+        let p1X = p0X + dx * 0.64
+        let p1Y = p0Y + dy * 0.28
+        let p2X = targetMidX - dx * 0.05
+        let p2Y = targetMidY + 14.0 * flowBell
 
         let liveMidX = Self.cubicBezier(p0X, p1X, p2X, targetMidX, u)
         let liveMidY = Self.cubicBezier(p0Y, p1Y, p2Y, targetMidY, u)
+        let streamTiltDeg = Double(min(3.8, max(-3.8, (dx / 165.0) * 3.0)) * sin(Self.smootherStep(0.08, 0.92, rawP) * .pi))
 
-        // Subtle organic stream tilt proportional to horizontal sweep (settles to 0.0° at start and landing)
-        let streamTiltDeg = Double(min(3.6, max(-3.6, (dx / 180.0) * 2.8)) * sin(Self.smootherStep(0.10, 0.90, rawP) * .pi))
-
-        let cardOpacity = Double(1.0 - Self.smootherStep(0.06, 0.48, rawP))
-        let cardBlur = Self.smoothStep(0.04, 0.46, rawP) * 3.6
-        let vesselVisibility = Double(1.0 - Self.smootherStep(0.90, 0.995, rawP))
-        let glassShellOpacity = Double(Self.smootherStep(0.05, 0.30, rawP)) * vesselVisibility
-        let specularSheenOpacity = Double(flowBell) * (isDark ? 0.30 : 0.52) * vesselVisibility
-
-        // Mid-flight refractive liquid capsule Surah glimpse before condensing into the crisp Mushaf glyph
-        let pillBell = sin(Self.smootherStep(0.16, 0.76, rawP) * .pi)
-        let pillOpacity = Double(max(0, pillBell)) * (liveW > 112 ? 1.0 : 0.0) * vesselVisibility
-        let orbIconOpacity = Double(Self.smootherStep(0.56, 0.88, rawP)) * vesselVisibility
-        let orbIconScale = 0.74 + 0.26 * Self.smootherStep(0.54, 0.92, rawP)
-
-        let last = store.lastRead
-        let surahObj = repository.surah(last?.surahNumber ?? 1)
-        let pillSurahTitle = store.isTranslationOnlyActive
-            ? (surahObj?.meaning(for: lang) ?? "Al-Fatihah")
-            : (surahObj?.name ?? "Al-Fatihah")
-        let pillCoord = "\(surahObj?.number ?? 1):\(last?.ayahNumber ?? 1)"
+        // Keep real card artwork rich & alive until compact droplet size — zero empty flat intermediate pillow!
+        let cardOpacity = Double(1.0 - Self.smootherStep(0.58, 0.86, rawP))
+        let cardBlur = Self.smoothStep(0.60, 0.88, rawP) * 4.2
+        let vesselVisibility = Double(1.0 - Self.smootherStep(0.88, 0.992, rawP))
+        let glassOrbOpacity = Double(Self.smootherStep(0.46, 0.78, rawP)) * vesselVisibility
+        let orbIconOpacity = Double(Self.smootherStep(0.66, 0.90, rawP)) * vesselVisibility
+        let orbIconScale = 0.70 + 0.34 * Self.smootherStep(0.64, 0.93, rawP)
+        let lensMeniscusOpacity = Double(flowBell) * (isDark ? 0.44 : 0.78) * vesselVisibility
+        let shadowAlpha = (isDark ? 0.38 : 0.15) * vesselVisibility
+        let shadowRadius = 15.0 - 8.0 * u
+        let shadowY = 6.5 - 4.0 * u
         let liveShape = RoundedRectangle(cornerRadius: liveCornerRadius, style: .continuous)
 
         Color.clear
@@ -1814,18 +1827,18 @@ struct QuranHomeView: View {
                     openLastReadFromHeroAction()
                 } label: {
                     ZStack {
-                        if glassShellOpacity > 0.01 {
+                        if glassOrbOpacity > 0.01 {
                             Color.clear
                                 .quranGlassCard(cornerRadius: liveCornerRadius)
-                                .opacity(glassShellOpacity)
+                                .opacity(glassOrbOpacity)
                         }
 
                         if cardOpacity > 0.01 {
                             lastReadHeroCard
                                 .frame(width: heroW, height: heroH)
                                 .scaleEffect(
-                                    x: max(0.18, liveW / heroW),
-                                    y: max(0.18, liveH / heroH),
+                                    x: max(0.14, liveW / heroW),
+                                    y: max(0.14, liveH / heroH),
                                     anchor: .center
                                 )
                                 .blur(radius: cardBlur)
@@ -1833,22 +1846,20 @@ struct QuranHomeView: View {
                                 .allowsHitTesting(false)
                         }
 
-                        if pillOpacity > 0.02 {
-                            HStack(spacing: 6) {
-                                QuranRoundedIcon(glyph: .mushafBook, size: 13.5, strokeWidth: 1.8)
-                                    .foregroundStyle(t.accent)
-                                Text(pillSurahTitle)
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                                    .lineLimit(1)
-                                Text(pillCoord)
-                                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk)
-                                    .lineLimit(1)
-                            }
-                            .padding(.horizontal, 12)
-                            .scaleEffect(0.94 + 0.06 * pillBell)
-                            .opacity(pillOpacity)
+                        // Optical 3D glass meniscus refraction highlight across the condensing droplet surface
+                        if lensMeniscusOpacity > 0.01 {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color.white.opacity(isDark ? 0.24 : 0.56), location: 0.0),
+                                    .init(color: Color.white.opacity(0.05), location: 0.34),
+                                    .init(color: .clear, location: 0.65),
+                                    .init(color: t.accent.opacity(isDark ? 0.16 : 0.12), location: 1.0)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            .opacity(lensMeniscusOpacity * 0.72)
+                            .allowsHitTesting(false)
                         }
 
                         if orbIconOpacity > 0.01 {
@@ -1857,36 +1868,37 @@ struct QuranHomeView: View {
                                 size: iconSz,
                                 strokeWidth: 1.8
                             )
-                                .foregroundStyle(t.primaryInk)
-                                .scaleEffect(orbIconScale)
-                                .opacity(orbIconOpacity)
-                        }
-
-                        if specularSheenOpacity > 0.01 {
-                            liveShape
-                                .strokeBorder(
-                                    LinearGradient(
-                                        colors: [
-                                            Color.white.opacity(0.85),
-                                            t.accent.opacity(0.28),
-                                            Color.white.opacity(0.12)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    lineWidth: 1.05
-                                )
-                                .opacity(specularSheenOpacity)
-                                .allowsHitTesting(false)
+                            .foregroundStyle(t.primaryInk)
+                            .scaleEffect(orbIconScale)
+                            .opacity(orbIconOpacity)
                         }
                     }
                     .frame(width: liveW, height: liveH)
                     .clipShape(liveShape)
+                    .overlay {
+                        if lensMeniscusOpacity > 0.01 {
+                            liveShape
+                                .strokeBorder(
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: Color.white.opacity(isDark ? 0.62 : 0.96), location: 0.0),
+                                            .init(color: t.accent.opacity(0.32), location: 0.52),
+                                            .init(color: Color.white.opacity(isDark ? 0.18 : 0.42), location: 1.0)
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 1.15
+                                )
+                                .opacity(lensMeniscusOpacity)
+                        }
+                    }
+                    .shadow(color: Color.black.opacity(shadowAlpha), radius: shadowRadius, x: 0, y: shadowY)
                     .contentShape(liveShape)
                     .rotationEffect(.degrees(streamTiltDeg))
                 }
                 .buttonStyle(.plain)
-                .allowsHitTesting(rawP < 0.92)
+                .allowsHitTesting(rawP < 0.90)
                 .offset(
                     x: liveMidX - liveW * 0.5,
                     y: liveMidY - liveH * 0.5
@@ -1894,8 +1906,8 @@ struct QuranHomeView: View {
             }
     }
 
-    /// Continuous 120Hz reversible Liquid Glass morphing vessel that guides EVERY pinned Home widget
-    /// along an organic cubic-Bezier liquid stream into (and reversibly out of) the circular orb left of Search!
+    /// Continuous 120Hz reversible 3D optical Liquid Glass droplet vessel that guides EVERY pinned Home widget
+    /// cleanly along a right-hand viscoelastic stream into (and reversibly out of) the circular orb left of Search!
     @ViewBuilder
     private func floatingWidgetMorphVessel(slot: HomeWidgetSlot, progress rawP: CGFloat) -> some View {
         let t = theme.tokens
@@ -1920,48 +1932,50 @@ struct QuranHomeView: View {
 
         let u = Self.smootherStep(0.0, 1.0, rawP)
         let flowBell = sin(u * .pi)
-        let velStretch = liveScrollVelocityY * flowBell
+        let velImpulse = min(0.85, max(-0.85, liveScrollVelocityY)) * flowBell
 
-        let hGather = Self.smootherStep(0.0, 0.74, rawP)
-        let wGather = Self.smootherStep(isSquare ? 0.04 : 0.08, 0.94, rawP)
-        let dropletPinch = sin(Self.smootherStep(0.18, 0.88, rawP) * .pi)
+        // Rapid jewel-like condensation so widgets retain their live sky/compass detail instead of turning into empty flat blobs!
+        let hGather = Self.smootherStep(0.0, 0.66, rawP)
+        let wGather = Self.smootherStep(0.0, 0.74, rawP)
+        let baseW = startW + (orbSize - startW) * pow(wGather, isSquare ? 0.76 : 0.80)
+        let baseH = startH + (orbSize - startH) * pow(hGather, 0.72)
 
-        let baseW = startW + (orbSize - startW) * pow(wGather, isSquare ? 0.82 : 0.86)
-        let baseH = startH + (orbSize - startH) * pow(hGather, 0.74) - dropletPinch * 2.8
+        // Volume-conserving viscoelastic ("kenyal") droplet stretch & waist gather
+        let neckSnap = sin(Self.smootherStep(0.28, 0.94, rawP) * .pi)
+        let stretchY = 1.0 + neckSnap * 0.076 + abs(velImpulse) * 0.070
+        let squishX = 1.0 / max(0.82, sqrt(stretchY))
 
-        let liveW = max(orbSize, baseW * (1.0 - abs(velStretch) * 0.042 + flowBell * 0.024))
-        let liveH = max(orbSize, baseH * (1.0 + abs(velStretch) * 0.052))
+        let liveW = max(orbSize * 0.92, baseW * squishX)
+        let liveH = max(orbSize * 0.92, baseH * stretchY)
 
         let pillRadiusTarget = min(liveW, liveH) * 0.5
-        let cornerEase = Self.smootherStep(0.02, 0.50, rawP)
+        let cornerEase = Self.smootherStep(0.08, 0.70, rawP)
         let liveCornerRadius = min(pillRadiusTarget, 22.0 + (pillRadiusTarget - 22.0) * cornerEase)
 
-        // Left-column square widgets sweep along a wider graceful S-stream toward the top-right orb!
+        // Immediate diagonal sweep into the right-hand orb funnel so left-column widgets NEVER overlap the top-left Prayer Pillbar!
         let p0X = slotRect.midX
         let p0Y = slotRect.midY
         let dx = targetMidX - p0X
         let dy = targetMidY - p0Y
-        let p1X = p0X + dx * 0.12
-        let p1Y = p0Y + dy * 0.46
-        let p2X = targetMidX - dx * 0.18
-        let p2Y = targetMidY - 9.0 * flowBell
+        let p1X = p0X + dx * 0.68
+        let p1Y = p0Y + dy * 0.26
+        let p2X = targetMidX - dx * 0.04
+        let p2Y = targetMidY + 15.0 * flowBell
 
         let liveMidX = Self.cubicBezier(p0X, p1X, p2X, targetMidX, u)
         let liveMidY = Self.cubicBezier(p0Y, p1Y, p2Y, targetMidY, u)
+        let streamTiltDeg = Double(min(4.4, max(-4.4, (dx / 155.0) * 3.4)) * sin(Self.smootherStep(0.08, 0.92, rawP) * .pi))
 
-        let streamTiltDeg = Double(min(4.2, max(-4.2, (dx / 170.0) * 3.1)) * sin(Self.smootherStep(0.10, 0.90, rawP) * .pi))
-
-        let cardOpacity = Double(1.0 - Self.smootherStep(0.06, 0.48, rawP))
-        let cardBlur = Self.smoothStep(0.04, 0.46, rawP) * 3.4
+        let cardOpacity = Double(1.0 - Self.smootherStep(0.58, 0.86, rawP))
+        let cardBlur = Self.smoothStep(0.60, 0.88, rawP) * 4.2
         let vesselVisibility = Double(1.0 - Self.smootherStep(0.88, 0.992, rawP))
-        let glassShellOpacity = Double(Self.smootherStep(0.05, 0.30, rawP)) * vesselVisibility
-        let specularSheenOpacity = Double(flowBell) * (isDark ? 0.30 : 0.52) * vesselVisibility
-
-        let pillBell = sin(Self.smootherStep(0.16, 0.74, rawP) * .pi)
-        let pillOpacity = Double(max(0, pillBell)) * (liveW > 104 ? 1.0 : 0.0) * vesselVisibility
-        let orbIconOpacity = Double(Self.smootherStep(0.54, 0.88, rawP)) * vesselVisibility
-        let orbIconScale = 0.74 + 0.26 * Self.smootherStep(0.52, 0.92, rawP)
-        let widgetTitle = slot.kind.title(for: lang, isRamadan: store.isHijriRamadan())
+        let glassOrbOpacity = Double(Self.smootherStep(0.46, 0.78, rawP)) * vesselVisibility
+        let orbIconOpacity = Double(Self.smootherStep(0.66, 0.90, rawP)) * vesselVisibility
+        let orbIconScale = 0.70 + 0.34 * Self.smootherStep(0.64, 0.93, rawP)
+        let lensMeniscusOpacity = Double(flowBell) * (isDark ? 0.44 : 0.78) * vesselVisibility
+        let shadowAlpha = (isDark ? 0.38 : 0.15) * vesselVisibility
+        let shadowRadius = 15.0 - 8.0 * u
+        let shadowY = 6.5 - 4.0 * u
         let liveShape = RoundedRectangle(cornerRadius: liveCornerRadius, style: .continuous)
 
         Color.clear
@@ -1973,10 +1987,10 @@ struct QuranHomeView: View {
                     handleWidgetPrimaryTap(slot.kind)
                 } label: {
                     ZStack {
-                        if glassShellOpacity > 0.01 {
+                        if glassOrbOpacity > 0.01 {
                             Color.clear
                                 .quranGlassCard(cornerRadius: liveCornerRadius)
-                                .opacity(glassShellOpacity)
+                                .opacity(glassOrbOpacity)
                         }
 
                         if cardOpacity > 0.01 {
@@ -1995,8 +2009,8 @@ struct QuranHomeView: View {
                                 )
                                 .frame(width: startW, height: startH)
                                 .scaleEffect(
-                                    x: max(0.18, liveW / startW),
-                                    y: max(0.18, liveH / startH),
+                                    x: max(0.14, liveW / startW),
+                                    y: max(0.14, liveH / startH),
                                     anchor: .center
                                 )
                                 .blur(radius: cardBlur)
@@ -2004,19 +2018,19 @@ struct QuranHomeView: View {
                                 .allowsHitTesting(false)
                         }
 
-                        if pillOpacity > 0.02 {
-                            HStack(spacing: 5.5) {
-                                Image(systemName: slot.kind.systemIcon)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(t.accent)
-                                Text(widgetTitle)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(t.primaryInk)
-                                    .lineLimit(1)
-                            }
-                            .padding(.horizontal, 10)
-                            .scaleEffect(0.94 + 0.06 * pillBell)
-                            .opacity(pillOpacity)
+                        if lensMeniscusOpacity > 0.01 {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color.white.opacity(isDark ? 0.24 : 0.56), location: 0.0),
+                                    .init(color: Color.white.opacity(0.05), location: 0.34),
+                                    .init(color: .clear, location: 0.65),
+                                    .init(color: t.accent.opacity(isDark ? 0.16 : 0.12), location: 1.0)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            .opacity(lensMeniscusOpacity * 0.72)
+                            .allowsHitTesting(false)
                         }
 
                         if orbIconOpacity > 0.01 {
@@ -2025,27 +2039,28 @@ struct QuranHomeView: View {
                                 .scaleEffect(orbIconScale)
                                 .opacity(orbIconOpacity)
                         }
-
-                        if specularSheenOpacity > 0.01 {
+                    }
+                    .frame(width: liveW, height: liveH)
+                    .clipShape(liveShape)
+                    .overlay {
+                        if lensMeniscusOpacity > 0.01 {
                             liveShape
                                 .strokeBorder(
                                     LinearGradient(
-                                        colors: [
-                                            Color.white.opacity(0.85),
-                                            t.accent.opacity(0.28),
-                                            Color.white.opacity(0.12)
+                                        stops: [
+                                            .init(color: Color.white.opacity(isDark ? 0.62 : 0.96), location: 0.0),
+                                            .init(color: t.accent.opacity(0.32), location: 0.52),
+                                            .init(color: Color.white.opacity(isDark ? 0.18 : 0.42), location: 1.0)
                                         ],
                                         startPoint: .topLeading,
                                         endPoint: .bottomTrailing
                                     ),
-                                    lineWidth: 1.05
+                                    lineWidth: 1.15
                                 )
-                                .opacity(specularSheenOpacity)
-                                .allowsHitTesting(false)
+                                .opacity(lensMeniscusOpacity)
                         }
                     }
-                    .frame(width: liveW, height: liveH)
-                    .clipShape(liveShape)
+                    .shadow(color: Color.black.opacity(shadowAlpha), radius: shadowRadius, x: 0, y: shadowY)
                     .contentShape(liveShape)
                     .rotationEffect(.degrees(streamTiltDeg))
                 }
@@ -5168,7 +5183,10 @@ struct HabitJourneySummaryPageView: View {
         isDark: Bool
     ) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            // 1. Clean Native Segmented Period Control
+            // 1. Interactive Mood Tracker Summary Card (Directly Underneath Streak Card on Me + Atmospheric Horizon Landscape!)
+            moodTrackerSummaryCard(tokens: t, lang: lang, isDark: isDark)
+
+            // 2. Clean Native Segmented Period Control
             QuranSegmentedPillTrack {
                 ForEach(SummaryPeriod.allCases) { p in
                     let active = (selectedPeriod == p)
@@ -5191,16 +5209,13 @@ struct HabitJourneySummaryPageView: View {
                 }
             }
 
-            // 2. Native iOS Interactive Chart Card (Apple Health / Screen Time Style via SwiftCharts)
+            // 3. Native iOS Interactive Chart Card (Apple Health / Screen Time Style via SwiftCharts)
             nativeHealthChartCard(snap: snap, tokens: t, lang: lang, isDark: isDark)
 
-            // 3. Clean Minimalist 5-Time Prayer Progress Card
+            // 4. Clean Minimalist 5-Time Prayer Progress Card
             minimalistPrayerBreakdownCard(snap: snap, tokens: t, lang: lang)
 
-            // 3B. Interactive Mood Tracker Summary Card (7-Day Botanical Strip + Period Spectrum Balance)
-            moodTrackerSummaryCard(tokens: t, lang: lang, isDark: isDark)
-
-            // 4. Native iOS Inset-Grouped Highlights Card (Unified Icon Colors!)
+            // 5. Native iOS Inset-Grouped Highlights Card (Unified Icon Colors!)
             nativeHighlightsGroupedCard(snap: snap, tokens: t, lang: lang, isDark: isDark)
         }
     }

@@ -14,8 +14,8 @@ command -v xcodegen >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 brew install xc
 xcodegen generate
 
 ROOT_DIR="$(pwd)"
-rm -rf "$ROOT_DIR/build/out" "$ROOT_DIR/build/ipa-stage" "$ROOT_DIR/build/ipa-nowidgets"
-mkdir -p "$ROOT_DIR/build/out" "$ROOT_DIR/build/ipa-stage/Payload" "$ROOT_DIR/build/ipa-nowidgets/Payload"
+rm -rf "$ROOT_DIR/build/out" "$ROOT_DIR/build/ipa-stage"
+mkdir -p "$ROOT_DIR/build/out" "$ROOT_DIR/build/ipa-stage/Payload"
 
 echo "=== 3. Building Physical iPhone ARM64 Archive (Unsigned for Sideloadly / Impactor / AltStore) ==="
 xcodebuild archive \
@@ -71,18 +71,4 @@ codesign --force --sign - --entitlements "$APPGROUP_ENT" "$ROOT_DIR/build/ipa-st
   zip -qry "$ROOT_DIR/build/out/AlQuran.ipa" Payload
 )
 ls -lh "$ROOT_DIR/build/out/AlQuran.ipa"
-
-echo "=== 5. Packaging Standalone 1-App-ID AlQuran-NoWidgets.ipa (Best for Sideloadly Free Apple ID) ==="
-cp -R "$APP_BUNDLE" "$ROOT_DIR/build/ipa-nowidgets/Payload/AlQuran.app"
-rm -rf "$ROOT_DIR/build/ipa-nowidgets/Payload/AlQuran.app/PlugIns"
-codesign --force --sign - "$ROOT_DIR/build/ipa-nowidgets/Payload/AlQuran.app"
-(
-  cd "$ROOT_DIR/build/ipa-nowidgets"
-  zip -qry "$ROOT_DIR/build/out/AlQuran-NoWidgets.ipa" Payload
-)
-
-echo "=== 6. Packaging Dedicated Sideloadable Legacy AlQuran-iOS8.ipa & AlQuran-iOS6.ipa ==="
-bash "$ROOT_DIR/scripts/build-legacy-ipas.sh"
-
-ls -lh "$ROOT_DIR/build/out/AlQuran.ipa" "$ROOT_DIR/build/out/AlQuran-NoWidgets.ipa" "$ROOT_DIR/build/out/AlQuran-iOS8.ipa" "$ROOT_DIR/build/out/AlQuran-iOS6.ipa"
 
