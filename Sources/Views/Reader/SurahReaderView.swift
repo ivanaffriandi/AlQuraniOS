@@ -406,6 +406,7 @@ struct SurahReaderView: View {
     @State private var actionTarget: AyahActionTarget? = nil
     @State private var tafsirTarget: TafsirSheetTarget? = nil
     @State private var activeTajwidInfo: TajwidTapInfo? = nil
+    @State private var highlightStudioGlobalRect: CGRect = .zero
     @State private var surahSlideForward: Bool = true
     @State private var didInitializeRoute: Bool = false
     @State private var lastInlineTapDate: Date = .distantPast
@@ -609,6 +610,19 @@ struct SurahReaderView: View {
             }
             .ignoresSafeArea()
 
+            // Non-blocking window-level tap-outside dismissal observer whenever Highlight Studio is open (zero scroll/selection blocking!)
+            if let openDraft = textSelection.activeDraft {
+                ReaderHighlightOutsideTapObserver(excludedGlobalRect: highlightStudioGlobalRect) {
+                    let previousID = openDraft.id
+                    DispatchQueue.main.async {
+                        guard textSelection.activeDraft?.id == previousID else { return }
+                        dismissActiveHighlightStudio()
+                    }
+                }
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+            }
+
             // Full-screen tap-outside dismissal catcher whenever the 2x2 Studio options card is open!
             if showReaderStudioPopover {
                 Color.clear
@@ -652,17 +666,14 @@ struct SurahReaderView: View {
             VStack(spacing: 8) {
                 Spacer()
 
-                if let draft = textSelection.activeDraft, let surah {
+                if let draft = textSelection.activeDraft {
                     FloatingLiquidHighlightStudio(
                         draft: draft,
-                        surah: surah,
-                        isTranslationOnly: (displayMode == .translationOnly || !store.showArabic),
                         language: lang,
                         morphNamespace: highlightMorphNamespace,
                         isFocused: $isHighlightNoteFocused,
                         onChangeColor: { nextColor in
-                            QuranHaptics.selection()
-                            withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 310, damping: 14.5)) {
+                            withAnimation(.interpolatingSpring(mass: 0.36, stiffness: 310, damping: 15.0)) {
                                 textSelection.activeDraft?.color = nextColor
                             }
                             if var current = textSelection.activeDraft, current.isExisting {
@@ -696,16 +707,15 @@ struct SurahReaderView: View {
                             withAnimation(.interpolatingSpring(mass: 0.40, stiffness: 285, damping: 16.8)) {
                                 textSelection.clearSelection()
                             }
-                        } : nil,
-                        onDismiss: {
-                            QuranHaptics.light()
-                            isHighlightNoteFocused = false
-                            quranDismissKeyboard()
-                            withAnimation(.interpolatingSpring(mass: 0.40, stiffness: 285, damping: 16.8)) {
-                                textSelection.clearSelection()
-                            }
-                        }
+                        } : nil
                     )
+                    .onGeometryChange(for: CGRect.self) { geo in
+                        geo.frame(in: .global)
+                    } action: { nextRect in
+                        if nextRect != highlightStudioGlobalRect {
+                            highlightStudioGlobalRect = nextRect
+                        }
+                    }
                     .padding(.horizontal, 16)
                     .transition(
                         .asymmetric(
@@ -1819,6 +1829,16 @@ struct SurahReaderView: View {
         }
     }
 
+    private func dismissActiveHighlightStudio() {
+        guard textSelection.activeDraft != nil else { return }
+        QuranHaptics.light()
+        isHighlightNoteFocused = false
+        quranDismissKeyboard()
+        withAnimation(.interpolatingSpring(mass: 0.40, stiffness: 285, damping: 16.8)) {
+            textSelection.clearSelection()
+        }
+    }
+
     private func handleCanvasTap() {
         guard Date().timeIntervalSince(lastInlineTapDate) > 0.25 else { return }
         if showReaderStudioPopover {
@@ -1829,10 +1849,8 @@ struct SurahReaderView: View {
             withAnimation(QuranLiquidSpring.dropletPop) { activeTajwidInfo = nil }
             return
         }
-        if let draft = textSelection.activeDraft, !draft.isEditingComposer {
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
-                textSelection.clearSelection()
-            }
+        if textSelection.activeDraft != nil {
+            dismissActiveHighlightStudio()
         }
     }
 }
@@ -3894,14 +3912,454 @@ private struct HighlightGlassOrbMorphModifier: ViewModifier {
     }
 }
 
+private struct ReaderHighlightOutsideTapObserver: UIViewRepresentable {
+    var excludedGlobalRect: CGRect
+    var onTapOutside: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(excludedGlobalRect: excludedGlobalRect, onTapOutside: onTapOutside)
+    }
+
+    func makeUIView(context: Context) -> OutsideTapAnchorUIView {
+        let v = OutsideTapAnchorUIView()
+        v.coordinator = context.coordinator
+        return v
+    }
+
+    func updateUIView(_ uiView: OutsideTapAnchorUIView, context: Context) {
+        context.coordinator.excludedGlobalRect = excludedGlobalRect
+        context.coordinator.onTapOutside = onTapOutside
+        uiView.attachIfNeeded()
+    }
+
+    static func dismantleUIView(_ uiView: OutsideTapAnchorUIView, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+
+    final class OutsideTapAnchorUIView: UIView {
+        weak var coordinator: Coordinator?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attachIfNeeded()
+        }
+
+        func attachIfNeeded() {
+            if let window {
+                coordinator?.attach(to: window)
+            } else {
+                coordinator?.detach()
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var excludedGlobalRect: CGRect
+        var onTapOutside: () -> Void
+        private weak var attachedWindow: UIWindow?
+        private var tapRecognizer: UITapGestureRecognizer?
+
+        init(excludedGlobalRect: CGRect, onTapOutside: @escaping () -> Void) {
+            self.excludedGlobalRect = excludedGlobalRect
+            self.onTapOutside = onTapOutside
+        }
+
+        func attach(to window: UIWindow) {
+            if attachedWindow === window, tapRecognizer != nil { return }
+            detach()
+            let tap = UITapGestureRecognizer(target: self, action: #selector(handleWindowTap(_:)))
+            tap.cancelsTouchesInView = false
+            tap.delaysTouchesBegan = false
+            tap.delaysTouchesEnded = false
+            tap.delegate = self
+            window.addGestureRecognizer(tap)
+            attachedWindow = window
+            tapRecognizer = tap
+        }
+
+        func detach() {
+            if let tap = tapRecognizer, let win = attachedWindow {
+                win.removeGestureRecognizer(tap)
+            }
+            tapRecognizer = nil
+            attachedWindow = nil
+        }
+
+        @objc private func handleWindowTap(_ gr: UITapGestureRecognizer) {
+            guard gr.state == .ended, let win = attachedWindow else { return }
+            let globalPt = gr.location(in: win)
+            if excludedGlobalRect.width > 1,
+               excludedGlobalRect.insetBy(dx: -10, dy: -10).contains(globalPt) {
+                return
+            }
+            onTapOutside()
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
+    }
+}
+
+/// 120Hz ProMotion infinite-wrapping cylindrical drum driver for the Highlight Color WheelPicker.
+@MainActor
+private final class HighlightInfiniteColorWheelDriver: ObservableObject {
+    @Published var scrollPos: CGFloat = 0
+    @Published var isDragging: Bool = false
+    @Published private(set) var isCoasting: Bool = false
+
+    private var dragStartPos: CGFloat = 0
+    private var velocitySlots: CGFloat = 0
+    private var targetSlot: CGFloat = 0
+    private var lastNotch: Int = 0
+    private var lastTimestamp: CFTimeInterval = 0
+    private var displayLink: CADisplayLink?
+    private var onNotchChanged: ((Int) -> Void)?
+
+    private final class DisplayLinkTarget: NSObject {
+        weak var owner: HighlightInfiniteColorWheelDriver?
+        init(owner: HighlightInfiniteColorWheelDriver) { self.owner = owner }
+        @objc func tick(_ link: CADisplayLink) {
+            owner?.stepCoasting(timestamp: link.timestamp)
+        }
+    }
+
+    deinit {
+        displayLink?.invalidate()
+    }
+
+    static func wrappedIndex(_ slot: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        let m = slot % count
+        return m >= 0 ? m : (m + count)
+    }
+
+    func seed(colorIndex: Int) {
+        stopCoasting()
+        scrollPos = CGFloat(colorIndex)
+        lastNotch = colorIndex
+    }
+
+    func syncExternalColorIndex(_ colorIndex: Int, count: Int) {
+        guard !isDragging && !isCoasting, count > 0 else { return }
+        let currentSlot = Int(scrollPos.rounded())
+        let currentMod = Self.wrappedIndex(currentSlot, count: count)
+        guard currentMod != colorIndex else { return }
+        var delta = colorIndex - currentMod
+        if delta > count / 2 { delta -= count }
+        if delta < -(count / 2) { delta += count }
+        let nextSlot = currentSlot + delta
+        animateToSlot(nextSlot, initialVelocity: 0, emitHaptics: false, onNotch: nil)
+    }
+
+    func beginDrag() {
+        stopCoasting()
+        isDragging = true
+        dragStartPos = scrollPos
+        lastNotch = Int(scrollPos.rounded())
+        QuranHaptics.prepareSlider()
+    }
+
+    func updateDrag(dx: CGFloat, pointsPerNotch: CGFloat, onNotch: @escaping (Int) -> Void) {
+        let rawPos = dragStartPos - (dx / max(10, pointsPerNotch))
+        scrollPos = rawPos
+        let nearest = Int(rawPos.rounded())
+        if nearest != lastNotch {
+            lastNotch = nearest
+            QuranHaptics.wheelDetent(velocityFactor: 0.30)
+            onNotch(nearest)
+        }
+    }
+
+    func endDrag(vx: CGFloat, pointsPerNotch: CGFloat, onNotch: @escaping (Int) -> Void) {
+        isDragging = false
+        let rawVel = -vx / max(10, pointsPerNotch)
+        let clampedVel = min(28.0, max(-28.0, rawVel))
+        let projected = scrollPos + clampedVel * 0.20
+        let snapped = Int(projected.rounded())
+        animateToSlot(snapped, initialVelocity: clampedVel * 0.72, emitHaptics: true, onNotch: onNotch)
+    }
+
+    func rollToSlot(_ slot: Int, onNotch: @escaping (Int) -> Void) {
+        isDragging = false
+        animateToSlot(slot, initialVelocity: 0, emitHaptics: true, onNotch: onNotch)
+    }
+
+    private func animateToSlot(_ slot: Int, initialVelocity: CGFloat, emitHaptics: Bool, onNotch: ((Int) -> Void)?) {
+        stopCoasting()
+        targetSlot = CGFloat(slot)
+        velocitySlots = initialVelocity
+        onNotchChanged = onNotch
+
+        if abs(scrollPos - targetSlot) < 0.004 && abs(velocitySlots) < 0.05 {
+            scrollPos = targetSlot
+            if lastNotch != slot {
+                lastNotch = slot
+                if emitHaptics {
+                    QuranHaptics.wheelDetent(velocityFactor: 0.20)
+                }
+                onNotch?(slot)
+            }
+            return
+        }
+
+        isCoasting = true
+        lastTimestamp = CACurrentMediaTime()
+        let proxy = DisplayLinkTarget(owner: self)
+        let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkTarget.tick(_:)))
+        if #available(iOS 15.0, *) {
+            link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        }
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    func stopCoasting() {
+        displayLink?.invalidate()
+        displayLink = nil
+        if isCoasting {
+            isCoasting = false
+        }
+    }
+
+    private func stepCoasting(timestamp: CFTimeInterval) {
+        let rawDt = timestamp - lastTimestamp
+        lastTimestamp = timestamp
+        let dt = CGFloat(min(1.0 / 30.0, max(1.0 / 240.0, rawDt)))
+
+        let displacement = scrollPos - targetSlot
+        let stiffness: CGFloat = 215.0
+        let damping: CGFloat = 29.3
+        let accel = -stiffness * displacement - damping * velocitySlots
+        velocitySlots += accel * dt
+        scrollPos += velocitySlots * dt
+
+        let currentNotch = Int(scrollPos.rounded())
+        if currentNotch != lastNotch {
+            lastNotch = currentNotch
+            let velNorm = min(1.0, abs(velocitySlots) / 18.0)
+            QuranHaptics.wheelDetent(velocityFactor: velNorm)
+            onNotchChanged?(currentNotch)
+        }
+
+        if abs(scrollPos - targetSlot) < 0.003 && abs(velocitySlots) < 0.04 {
+            let finalSlot = Int(targetSlot.rounded())
+            scrollPos = targetSlot
+            velocitySlots = 0
+            if finalSlot != lastNotch {
+                lastNotch = finalSlot
+                QuranHaptics.wheelDetent(velocityFactor: 0.12)
+                onNotchChanged?(finalSlot)
+            }
+            onNotchChanged = nil
+            stopCoasting()
+        }
+    }
+}
+
+private struct HighlightColorHorizontalWheelPill: View {
+    let colors: [VerseHighlightColor]
+    let selectedColor: VerseHighlightColor
+    let language: AppLanguage
+    let tokens: QuranThemeTokens
+    let isDark: Bool
+    let morphNamespace: Namespace.ID
+    let onSelectColor: (VerseHighlightColor) -> Void
+
+    @StateObject private var driver = HighlightInfiniteColorWheelDriver()
+    @State private var didSeed = false
+
+    private let wheelH: CGFloat = 42
+    private let slotAngle: CGFloat = 0.37
+    private let pointsPerNotch: CGFloat = 34
+
+    var body: some View {
+        let scrollPos = driver.scrollPos
+        let centerSlot = Int(scrollPos.rounded())
+        let count = max(1, colors.count)
+
+        GeometryReader { geo in
+            let wheelW = max(160, geo.size.width)
+            let drumRadius = wheelW * 0.45
+
+            ZStack {
+                // Fixed Center iOS Picker Wheel Circular Selection Lens / Crystal Bezel
+                Circle()
+                    .fill(isDark ? Color.white.opacity(0.14) : Color.white.opacity(0.78))
+                    .frame(width: 29, height: 29)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(
+                                driver.isDragging
+                                    ? tokens.accent.opacity(isDark ? 0.65 : 0.50)
+                                    : (isDark ? Color.white.opacity(0.40) : Color.black.opacity(0.12)),
+                                lineWidth: 1.0
+                            )
+                    )
+                    .shadow(color: Color.black.opacity(isDark ? 0.24 : 0.09), radius: 3.5, x: 0, y: 1.2)
+                    .scaleEffect(driver.isDragging ? 1.07 : 1.0)
+                    .animation(.interpolatingSpring(mass: 0.35, stiffness: 330, damping: 16.0), value: driver.isDragging)
+                    .allowsHitTesting(false)
+
+                // 3D Cylindrical Horizontal Wrapping Drum Viewport (Dial Ticks + Rotating Jewel Color Swatches)
+                ZStack {
+                    ForEach((centerSlot - 4)...(centerSlot + 3), id: \.self) { tickSlot in
+                        let tickTheta = (CGFloat(tickSlot) + 0.5 - scrollPos) * slotAngle
+                        let xOff = sin(tickTheta) * drumRadius
+                        if abs(tickTheta) < 1.40 && abs(xOff) > 18.0 {
+                            let depth = max(0, cos(tickTheta))
+                            Capsule(style: .continuous)
+                                .fill(tokens.primaryInk.opacity(Double(pow(depth, 1.45)) * (isDark ? 0.30 : 0.20)))
+                                .frame(width: 1.1, height: 6.5 + 3.5 * depth)
+                                .rotation3DEffect(
+                                    .radians(Double(-tickTheta * 0.80)),
+                                    axis: (x: 0, y: 1, z: 0),
+                                    perspective: 0.35
+                                )
+                                .offset(x: xOff)
+                        }
+                    }
+
+                    ForEach((centerSlot - 4)...(centerSlot + 4), id: \.self) { slot in
+                        let deltaSlots = CGFloat(slot) - scrollPos
+                        let theta = deltaSlots * slotAngle
+                        if abs(theta) < 1.44 {
+                            let col = colors[HighlightInfiniteColorWheelDriver.wrappedIndex(slot, count: count)]
+                            let depth = max(0, cos(theta))
+                            let xOff = sin(theta) * drumRadius
+                            let centerProximity = max(0, 1.0 - min(1.0, abs(deltaSlots)))
+                            let diameter: CGFloat = 17.0 + 3.0 * centerProximity
+                            let drumScale: CGFloat = 0.56 + 0.44 * depth
+                            let drumOpacity = Double(pow(depth, 1.15))
+
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [
+                                            col.swatchColor.opacity(0.86),
+                                            col.swatchColor
+                                        ],
+                                        center: UnitPoint(x: 0.34, y: 0.30),
+                                        startRadius: 1,
+                                        endRadius: 11
+                                    )
+                                )
+                                .overlay(alignment: .topLeading) {
+                                    Circle()
+                                        .fill(Color.white.opacity(0.34 + 0.18 * Double(centerProximity)))
+                                        .frame(width: 5.2, height: 4.2)
+                                        .blur(radius: 0.35)
+                                        .offset(x: 3.4, y: 2.9)
+                                }
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            isDark ? Color.white.opacity(0.34) : Color.black.opacity(0.10),
+                                            lineWidth: 0.75
+                                        )
+                                )
+                                .frame(width: diameter, height: diameter)
+                                .scaleEffect(drumScale)
+                                .rotation3DEffect(
+                                    .radians(Double(-theta * 0.82)),
+                                    axis: (x: 0, y: 1, z: 0),
+                                    perspective: 0.35
+                                )
+                                .opacity(drumOpacity)
+                                .offset(x: xOff)
+                                .zIndex(Double(depth * 10.0))
+                        }
+                    }
+                }
+                .frame(width: max(120, wheelW - 14), height: wheelH)
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.0),
+                            .init(color: .black, location: 0.10),
+                            .init(color: .black, location: 0.90),
+                            .init(color: .clear, location: 1.0)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .allowsHitTesting(false)
+            }
+            .frame(width: wheelW, height: wheelH)
+            .contentShape(Capsule(style: .continuous))
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let travel = hypot(value.translation.width, value.translation.height)
+                        guard travel >= 3.0 || driver.isDragging else { return }
+                        if !driver.isDragging {
+                            driver.beginDrag()
+                        }
+                        driver.updateDrag(dx: value.translation.width, pointsPerNotch: pointsPerNotch) { notch in
+                            let idx = HighlightInfiniteColorWheelDriver.wrappedIndex(notch, count: count)
+                            onSelectColor(colors[idx])
+                        }
+                    }
+                    .onEnded { value in
+                        let travel = hypot(value.translation.width, value.translation.height)
+                        if travel < 4.0 && !driver.isDragging {
+                            let tapOffset = value.startLocation.x - (wheelW * 0.5)
+                            if abs(tapOffset) > 15 {
+                                let clampedSin = min(0.98, max(-0.98, tapOffset / max(40, drumRadius)))
+                                let tappedTheta = asin(clampedSin)
+                                let targetSlot = Int((driver.scrollPos + tappedTheta / slotAngle).rounded())
+                                driver.rollToSlot(targetSlot) { notch in
+                                    let idx = HighlightInfiniteColorWheelDriver.wrappedIndex(notch, count: count)
+                                    onSelectColor(colors[idx])
+                                }
+                            } else {
+                                QuranHaptics.selection()
+                            }
+                            return
+                        }
+                        let vx = (value.predictedEndTranslation.width - value.translation.width) / 0.16
+                        driver.endDrag(vx: vx, pointsPerNotch: pointsPerNotch) { notch in
+                            let idx = HighlightInfiniteColorWheelDriver.wrappedIndex(notch, count: count)
+                            onSelectColor(colors[idx])
+                        }
+                    }
+            )
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: wheelH)
+        .modifier(
+            HighlightGlassVesselModifier(
+                cornerRadius: wheelH * 0.5,
+                interactive: true,
+                morphID: "hl-color-wheel-capsule",
+                namespace: morphNamespace
+            )
+        )
+        .onAppear {
+            let initialIdx = colors.firstIndex(of: selectedColor) ?? 0
+            if !didSeed {
+                didSeed = true
+                driver.seed(colorIndex: initialIdx)
+            } else {
+                driver.syncExternalColorIndex(initialIdx, count: count)
+            }
+        }
+        .onChange(of: selectedColor) { _, nextCol in
+            if let idx = colors.firstIndex(of: nextCol) {
+                driver.syncExternalColorIndex(idx, count: count)
+            }
+        }
+        .accessibilityLabel(selectedColor.title(for: language))
+    }
+}
+
 private struct FloatingLiquidHighlightStudio: View {
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
 
     let draft: ActiveHighlightDraft
-    let surah: Surah
-    let isTranslationOnly: Bool
     let language: AppLanguage
     let morphNamespace: Namespace.ID
     var isFocused: FocusState<Bool>.Binding
@@ -3909,12 +4367,9 @@ private struct FloatingLiquidHighlightStudio: View {
     let onEnterComposer: () -> Void
     let onCommitSave: (String) -> Void
     let onDelete: (() -> Void)?
-    let onDismiss: () -> Void
 
     // Isolated local typing state -> 120fps typing with ZERO background Surah UITextView invalidations!
     @State private var localNoteText: String = ""
-    @State private var bouncingSwatch: VerseHighlightColor? = nil
-    @Namespace private var swatchNamespace
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -3936,123 +4391,26 @@ private struct FloatingLiquidHighlightStudio: View {
         let trimmedSavedNote = draft.note.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasSavedNote = !trimmedSavedNote.isEmpty
         let quoteSnippet = draft.selectedText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let badgeLabel: String = isComposing
-            ? "\(draft.spanLabel) · \(draft.layer.badgeTitle(for: language))"
-            : "\(surah.displayTitle(for: language, translationOnly: isTranslationOnly)) · \(draft.spanLabel)"
 
         QuranGlassCluster(spacing: 8) {
             VStack(spacing: 8) {
-                // Row 1: Pure Refractive Liquid Glass Palette Capsule + Adjacent Liquid-Mercury Action Orb(s)
+                // Row 1: Pure Horizontal Cylindrical Color WheelPicker Pillbar (Zero Verse/Arabic Text Badge, Zero Close Button!)
                 HStack(spacing: 7) {
-                    HStack(spacing: 8) {
-                        // Clean glowing jewel dot + reference badge (zero muddy nested opaque box!)
-                        HStack(spacing: 5.5) {
-                            ZStack {
-                                Circle()
-                                    .fill(swatch.opacity(isDark ? 0.34 : 0.24))
-                                    .frame(width: 12, height: 12)
-                                Circle()
-                                    .fill(swatch)
-                                    .frame(width: 6.5, height: 6.5)
-                            }
-                            Text(badgeLabel)
-                                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                .foregroundStyle(t.primaryInk)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.82)
-                                .contentTransition(.numericText())
-                        }
-                        .padding(.leading, 4)
-
-                        Spacer(minLength: 4)
-
-                        // 5 Viscous Liquid Color Droplets with Sliding Specular Glass Halo (Zero Black Ring!)
-                        HStack(spacing: 5) {
-                            ForEach(paletteColors) { col in
-                                let selected = (activeColor == col)
-                                let isBouncing = (bouncingSwatch == col)
-                                Button {
-                                    withAnimation(.interpolatingSpring(mass: 0.32, stiffness: 360, damping: 12.0)) {
-                                        bouncingSwatch = col
-                                    }
-                                    onChangeColor(col)
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                                        if bouncingSwatch == col {
-                                            withAnimation(.interpolatingSpring(mass: 0.38, stiffness: 290, damping: 15.5)) {
-                                                bouncingSwatch = nil
-                                            }
-                                        }
-                                    }
-                                } label: {
-                                    ZStack {
-                                        if selected {
-                                            Circle()
-                                                .fill(col.swatchColor.opacity(isDark ? 0.28 : 0.20))
-                                                .overlay(
-                                                    Circle()
-                                                        .strokeBorder(
-                                                            LinearGradient(
-                                                                colors: [
-                                                                    Color.white.opacity(isDark ? 0.72 : 0.96),
-                                                                    col.swatchColor.opacity(0.65)
-                                                                ],
-                                                                startPoint: .topLeading,
-                                                                endPoint: .bottomTrailing
-                                                            ),
-                                                            lineWidth: 1.25
-                                                        )
-                                                )
-                                                .frame(width: 25, height: 25)
-                                                .matchedGeometryEffect(id: "hlLiquidSwatchHalo", in: swatchNamespace)
-                                        }
-
-                                        Circle()
-                                            .fill(
-                                                RadialGradient(
-                                                    colors: [
-                                                        col.swatchColor.opacity(0.88),
-                                                        col.swatchColor
-                                                    ],
-                                                    center: UnitPoint(x: 0.34, y: 0.30),
-                                                    startRadius: 1,
-                                                    endRadius: 12
-                                                )
-                                            )
-                                            .overlay(alignment: .topLeading) {
-                                                Circle()
-                                                    .fill(Color.white.opacity(selected ? 0.50 : 0.32))
-                                                    .frame(width: 5.5, height: 4.5)
-                                                    .blur(radius: 0.4)
-                                                    .offset(x: 3.5, y: 3.0)
-                                            }
-                                            .frame(width: selected ? 18.5 : 16.5, height: selected ? 18.5 : 16.5)
-                                            .scaleEffect(isBouncing ? 1.22 : (selected ? 1.04 : 0.96))
-                                    }
-                                    .frame(width: 26, height: 26)
-                                    .contentShape(Circle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(col.title(for: language))
-                            }
-                        }
-                        .fixedSize()
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(height: 43)
-                    .modifier(
-                        HighlightGlassVesselModifier(
-                            cornerRadius: 21.5,
-                            interactive: true,
-                            morphID: "hl-palette-capsule",
-                            namespace: morphNamespace
-                        )
+                    HighlightColorHorizontalWheelPill(
+                        colors: paletteColors,
+                        selectedColor: activeColor,
+                        language: language,
+                        tokens: t,
+                        isDark: isDark,
+                        morphNamespace: morphNamespace,
+                        onSelectColor: onChangeColor
                     )
 
                     if let onDelete {
                         Button(action: onDelete) {
                             QuranRoundedIcon(glyph: .trashBin, size: 13.5, strokeWidth: 1.8)
-                                .foregroundStyle(Color(red: 0.88, green: 0.29, blue: 0.27))
-                                .frame(width: 43, height: 43)
+                                .foregroundStyle(isDark ? Color(red: 1.0, green: 0.45, blue: 0.43) : Color(red: 0.84, green: 0.26, blue: 0.28))
+                                .frame(width: 42, height: 42)
                                 .contentShape(Circle())
                                 .modifier(
                                     HighlightGlassOrbMorphModifier(
@@ -4064,30 +4422,15 @@ private struct FloatingLiquidHighlightStudio: View {
                         .quranLiquidPress(intensity: 1.35)
                         .accessibilityLabel(L.deleteLabel(language))
                     }
-
-                    Button(action: onDismiss) {
-                        QuranRoundedIcon(glyph: .closeCross, size: 11.5, strokeWidth: 2.05)
-                            .foregroundStyle(t.primaryInk.opacity(0.82))
-                            .frame(width: 43, height: 43)
-                            .contentShape(Circle())
-                            .modifier(
-                                HighlightGlassOrbMorphModifier(
-                                    morphID: "hl-close-orb",
-                                    namespace: morphNamespace
-                                )
-                            )
-                    }
-                    .quranLiquidPress(intensity: 1.35)
-                    .accessibilityLabel(L.cancelLabelShort(language))
                 }
 
-                // Row 2: Single Continuous Viscous Morphing Note Vessel + Detached Liquid Glass Commit/Edit Orb!
+                // Row 2: Single Continuous Viscous Morphing Note Vessel + Theme-Harmonized Liquid Glass Commit/Edit Orb!
                 HStack(alignment: .bottom, spacing: 7) {
                     if isComposing {
                         HStack(alignment: expandedCard ? .top : .center, spacing: 9) {
                             Image(systemName: "pencil.line")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(swatch)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(t.accent)
                                 .padding(.top, expandedCard ? 3 : 0)
 
                             TextField(
@@ -4098,6 +4441,7 @@ private struct FloatingLiquidHighlightStudio: View {
                             .font(.system(size: 14.5))
                             .lineLimit(1...6)
                             .foregroundStyle(t.primaryInk)
+                            .tint(t.accent)
                             .focused(isFocused)
 
                             if !localNoteText.isEmpty {
@@ -4132,13 +4476,13 @@ private struct FloatingLiquidHighlightStudio: View {
                             QuranHaptics.success()
                             onCommitSave(localNoteText)
                         } label: {
-                            QuranRoundedIcon(glyph: .checkMark, size: 13.5, strokeWidth: 2.2)
-                                .foregroundStyle(t.primaryInk)
+                            QuranRoundedIcon(glyph: .checkMark, size: 13.5, strokeWidth: 2.25)
+                                .foregroundStyle(t.accent)
                                 .frame(width: 44, height: 44)
                                 .contentShape(Circle())
                                 .modifier(
                                     HighlightGlassOrbMorphModifier(
-                                        prominentTint: swatch.opacity(isDark ? 0.34 : 0.24),
+                                        prominentTint: t.accent.opacity(isDark ? 0.26 : 0.14),
                                         morphID: "hl-commit-orb",
                                         namespace: morphNamespace
                                     )
@@ -4174,8 +4518,8 @@ private struct FloatingLiquidHighlightStudio: View {
                                 } else {
                                     HStack(spacing: 8) {
                                         Image(systemName: "pencil.line")
-                                            .font(.system(size: 13.5, weight: .semibold))
-                                            .foregroundStyle(swatch)
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(t.accent)
                                         Text(L.m(language, en: "Write note on highlight", id: "Tulis catatan sorotan", nl: "Schrijf notitie bij markering", fr: "Écrire une note sur le surlignage", de: "Notiz zur Markierung schreiben", zh: "为高亮添加笔记", ja: "ハイライトにメモを書く"))
                                             .font(.system(size: 14, weight: .regular))
                                             .foregroundStyle(t.secondaryInk)
@@ -4202,12 +4546,12 @@ private struct FloatingLiquidHighlightStudio: View {
                         Button(action: onEnterComposer) {
                             Image(systemName: hasSavedNote ? "pencil" : "plus")
                                 .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(t.primaryInk)
+                                .foregroundStyle(t.accent)
                                 .frame(width: 44, height: 44)
                                 .contentShape(Circle())
                                 .modifier(
                                     HighlightGlassOrbMorphModifier(
-                                        prominentTint: swatch.opacity(isDark ? 0.28 : 0.18),
+                                        prominentTint: t.accent.opacity(isDark ? 0.24 : 0.12),
                                         morphID: "hl-commit-orb",
                                         namespace: morphNamespace
                                     )

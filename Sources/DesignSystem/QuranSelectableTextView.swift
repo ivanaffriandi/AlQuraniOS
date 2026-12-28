@@ -2777,6 +2777,42 @@ struct QuranSelectableTextView: UIViewRepresentable {
         @objc func handleTap(_ gr: UITapGestureRecognizer) {
             guard gr.state == .ended, let tv = gr.view as? SelectablePassageTextView else { return }
 
+            // If user taps anywhere while an active highlight studio is open, check if they tapped a DIFFERENT existing highlight;
+            // otherwise clear selection & dismiss the highlight studio cleanly!
+            if let openDraft = parent.selectionController.activeDraft {
+                if tv.selectedRange.length > 0 {
+                    isUpdatingProgrammatically = true
+                    tv.selectedRange = NSRange(location: 0, length: 0)
+                    isUpdatingProgrammatically = false
+                }
+                if tv.isFirstResponder {
+                    tv.resignFirstResponder()
+                }
+                if let attrText = tv.attributedText, attrText.length > 0 {
+                    var checkPt = gr.location(in: tv)
+                    checkPt.x -= tv.textContainerInset.left
+                    checkPt.y -= tv.textContainerInset.top
+                    let lm = tv.layoutManager
+                    let tc = tv.textContainer
+                    let gIdx = lm.glyphIndex(for: checkPt, in: tc)
+                    let gRect = lm.boundingRect(forGlyphRange: NSRange(location: gIdx, length: 1), in: tc).insetBy(dx: -10, dy: -8)
+                    if gRect.contains(checkPt) {
+                        let cIdx = lm.characterIndexForGlyph(at: gIdx)
+                        if cIdx >= 0 && cIdx < attrText.length,
+                           let tappedHID = attrText.attribute(.quranHighlightID, at: cIdx, effectiveRange: nil) as? UUID,
+                           tappedHID != openDraft.id {
+                            if let win = tv.window {
+                                parent.selectionController.recordTapAnchor(tv.convert(checkPt, to: win))
+                            }
+                            parent.onTapHighlight(tappedHID)
+                            return
+                        }
+                    }
+                }
+                parent.onTapEmptyCanvas?()
+                return
+            }
+
             // If user taps while handles are open, dismiss the native selection cleanly
             if tv.selectedRange.length > 0 {
                 isUpdatingProgrammatically = true

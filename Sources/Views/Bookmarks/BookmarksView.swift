@@ -1547,8 +1547,6 @@ struct BookmarksView: View {
     @State private var fullTafsirTarget: TafsirSheetTarget? = nil
     @State private var previewingCrossLink: JournalVerseCrossLink? = nil
     @State private var sharingNoteStudioTarget: QuranJournalNote? = nil
-    @State private var isScrollingJournal: Bool = false
-    @State private var scrollHideTask: Task<Void, Never>? = nil
     @State private var liveMoodValenceScrub: Double? = nil
     @FocusState private var isSearchFocused: Bool
 
@@ -1678,44 +1676,11 @@ struct BookmarksView: View {
                             guard (note.userInfo?["index"] as? Int) == 2,
                                   notesNavPath.isEmpty else { return }
                             QuranHaptics.selection()
-                            scrollHideTask?.cancel()
                             withAnimation(QuranLiquidSpring.viscous) {
-                                isScrollingJournal = false
                                 journalScrollProxy.scrollTo("journal-root-top", anchor: .top)
                             }
                         }
-                        .onScrollPhaseChange { _, newPhase in
-                        guard !filteredJournalNotes.isEmpty else {
-                            if isScrollingJournal {
-                                withAnimation(QuranLiquidSpring.islandMorph) {
-                                    isScrollingJournal = false
-                                }
-                            }
-                            return
-                        }
-                        if newPhase == .interacting || newPhase == .decelerating || newPhase == .animating {
-                            scrollHideTask?.cancel()
-                            if !isScrollingJournal {
-                                withAnimation(QuranLiquidSpring.islandMorph) {
-                                    isScrollingJournal = true
-                                }
-                            }
-                        } else if newPhase == .idle {
-                            scheduleTimelineAutoHide()
-                        }
-                    }
-                    .onScrollGeometryChange(for: Int.self) { geo in
-                        let rawY = max(0, geo.contentOffset.y + geo.contentInsets.top)
-                        return Int((rawY / 24.0).rounded(.down))
-                    } action: { oldBand, nextBand in
-                        if !filteredJournalNotes.isEmpty && nextBand != oldBand && nextBand >= 1 && !isScrollingJournal {
-                            scrollHideTask?.cancel()
-                            withAnimation(QuranLiquidSpring.chromeSync) {
-                                isScrollingJournal = true
-                            }
-                        }
-                    }
-                    .quranStatusBarScrollBlur(syncsRootTabBar: true)
+                        .quranStatusBarScrollBlur(syncsRootTabBar: true)
                     }
                     .transition(
                         .asymmetric(
@@ -1950,10 +1915,6 @@ struct BookmarksView: View {
             }
             if !inVault && !editing {
                 vault.lockSession()
-            }
-            if editing || inHighlights || inMoodTracker || inTrash || inVault || inShared {
-                scrollHideTask?.cancel()
-                isScrollingJournal = false
             }
             if store.selectedTab == .bookmarks {
                 QuranTabBarAnimator.syncStoreSubscreenState(!newPath.isEmpty, animated: true)
@@ -2371,17 +2332,6 @@ struct BookmarksView: View {
         }
     }
 
-    private func scheduleTimelineAutoHide() {
-        scrollHideTask?.cancel()
-        scrollHideTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_150_000_000)
-            guard !Task.isCancelled else { return }
-            withAnimation(.spring(response: 0.44, dampingFraction: 0.76)) {
-                isScrollingJournal = false
-            }
-        }
-    }
-
     private func openHighlightsPage() {
         isSearchFocused = false
         showSearchBar = false
@@ -2452,16 +2402,15 @@ struct BookmarksView: View {
                 let dayMoodValence: Double? = cal.isDateInToday(note.createdAt)
                     ? (liveMoodValenceScrub ?? store.existingDailyMoodValence(for: note.createdAt))
                     : store.existingDailyMoodValence(for: note.createdAt)
-                let showDateHeader = isFirstOfDay && isScrollingJournal
-                let dateTopPad: CGFloat = (index == 0) ? 0 : 2
+                let dateTopPad: CGFloat = (index == 0) ? 2 : 4
                 let datePillH: CGFloat = 22
                 let dateBottomPad: CGFloat = 7
                 let expandedHeaderH: CGFloat = dateTopPad + datePillH + dateBottomPad
-                let activeHeaderH: CGFloat = showDateHeader ? expandedHeaderH : 0
+                let activeHeaderH: CGFloat = isFirstOfDay ? expandedHeaderH : 0
 
                 VStack(alignment: .leading, spacing: 0) {
-                    if showDateHeader {
-                        // Flush-left with the Mood Slider Pillbar above (`leading = 0`), with 22x22 Liquid Glass Mood Orb centered directly on the vertical timeline rail (`x = 11`)!
+                    if isFirstOfDay {
+                        // Permanently visible flush-left timeline date header with 22x22 Liquid Glass Mood Orb centered on rail (`x = 11`)!
                         JournalTimelineDateDividerPill(
                             date: note.createdAt,
                             language: lang,
@@ -2473,22 +2422,18 @@ struct BookmarksView: View {
                         .padding(.top, dateTopPad)
                         .padding(.bottom, dateBottomPad)
                         .frame(height: expandedHeaderH, alignment: .top)
-                        .transition(
-                            .opacity
-                                .combined(with: .scale(scale: 0.92, anchor: .topLeading))
-                        )
                         .zIndex(2)
                     }
 
                     swipeableNoteRow(note, tokens: t, lang: lang)
-                        .padding(.leading, isScrollingJournal ? 24 : 0)
+                        .padding(.leading, 24)
                         .padding(.bottom, isLastItem ? 0 : 10)
                 }
                 .background(alignment: .topLeading) {
                     JournalContinuousTimelineCellRail(
                         isFirstCell: index == 0,
                         isLastCell: isLastItem,
-                        hasDateHeader: showDateHeader,
+                        hasDateHeader: isFirstOfDay,
                         pillTopY: dateTopPad,
                         pillBottomY: dateTopPad + datePillH,
                         noteDotY: activeHeaderH + 22.0,
@@ -2497,10 +2442,9 @@ struct BookmarksView: View {
                         dotColor: dotColor,
                         solidRailColor: solidRailColor,
                         surfaceColor: t.elevatedSurface,
-                        isVisible: isScrollingJournal
+                        isVisible: true
                     )
                 }
-                .animation(QuranLiquidSpring.islandMorph, value: isScrollingJournal)
             }
         }
     }
