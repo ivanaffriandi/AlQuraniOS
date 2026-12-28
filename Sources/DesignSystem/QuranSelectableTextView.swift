@@ -1938,7 +1938,8 @@ final class SelectablePassageTextView: UITextView {
             if audioSweepDisplayLink == nil {
                 let proxy = AudioSweepDisplayLinkProxy(self)
                 let link = CADisplayLink(target: proxy, selector: #selector(AudioSweepDisplayLinkProxy.tick(_:)))
-                link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+                // 60Hz sub-word glyph fill is 0.4px/frame across a single Arabic word while cutting CTLine draw cost in half during 120Hz scrolling!
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
                 link.add(to: .main, forMode: .common)
                 audioSweepDisplayLink = link
             }
@@ -1972,7 +1973,8 @@ final class SelectablePassageTextView: UITextView {
         let nextProg = CGFloat(scrubber.progress)
         let prevProg = audioInkOverlay.scrubberProgress
         audioInkOverlay.scrubberProgress = nextProg
-        if abs(nextFill - progressiveWordFill) >= 0.004 || (progressiveWordCharRange == nil && abs(nextProg - prevProg) >= 0.004) {
+        let minStep: CGFloat = QuranChromeOrchestrator.shared.isAnyScrollActive ? 0.015 : 0.006
+        if abs(nextFill - progressiveWordFill) >= minStep || (progressiveWordCharRange == nil && abs(nextProg - prevProg) >= minStep) {
             progressiveWordFill = nextFill
             audioInkOverlay.progressiveWordFill = nextFill
             let targetRange = progressiveWordCharRange ?? liveAudioWordSpans?.wordNSRanges.first

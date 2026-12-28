@@ -149,7 +149,7 @@ private struct IssueMailComposeView: UIViewControllerRepresentable {
 struct SettingsView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
-    @EnvironmentObject private var audio: QuranAudioPlayer
+    @Environment(\.quranAudioRef) private var audioRef
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -170,7 +170,6 @@ struct SettingsView: View {
     @State private var greetingPillNaturalWidth: CGFloat = 172
     @State private var streakPillMeasuredWidth: CGFloat = 184
     @State private var scrollToMeTopTick: Int = 0
-    @State private var meScrollSettleTask: Task<Void, Never>? = nil
     @FocusState private var isProfileNameFocused: Bool
 
     private var isDarkResolved: Bool {
@@ -496,10 +495,11 @@ struct SettingsView: View {
                                         QuranTactileGrainOverlay(isDark: true, intensity: 0.60)
                                             .blendMode(.overlay)
 
-                                        // Living Astronomical Pinpoint Twinkling Stars ("Kelap-Kelip Bintang" — crisp & undimmed above grain!)
+                                        // Living Astronomical Pinpoint Twinkling Stars (auto-paused when off-tab, in subpage, or docked!)
                                         QuranTwinklingStarfieldView(
-                                            starCount: 44,
+                                            starCount: 38,
                                             animated: true,
+                                            isPaused: store.selectedTab != .settings || !settingsPath.isEmpty || streakMorphP > 0.002,
                                             brightnessScale: 1.12
                                         )
 
@@ -556,43 +556,40 @@ struct SettingsView: View {
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onChange(of: scrollToMeTopTick) { _, _ in
-                        meScrollSettleTask?.cancel()
                         withAnimation(QuranLiquidSpring.viscous) {
                             meScrollProxy.scrollTo("settings-root-top", anchor: .top)
+                        }
+                    }
+                    .onScrollPhaseChange { oldPhase, newPhase in
+                        guard (oldPhase == .interacting || oldPhase == .decelerating),
+                              newPhase == .idle,
+                              !isEditingProfileName,
+                              settingsPath.isEmpty else { return }
+                        let p = streakMorphProgress
+                        if p > 0.08 && p < 0.92 {
+                            withAnimation(.interpolatingSpring(mass: 0.72, stiffness: 250, damping: 24)) {
+                                if p >= 0.44 {
+                                    meScrollProxy.scrollTo("me-post-streak-anchor", anchor: UnitPoint(x: 0.5, y: 0.08))
+                                } else {
+                                    meScrollProxy.scrollTo("settings-root-top", anchor: .top)
+                                }
+                            }
                         }
                     }
                     .onScrollGeometryChange(for: CGFloat.self) { geo in
                         let rawY = geo.contentOffset.y + geo.contentInsets.top
                         let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
                         let clamped = min(max(-72.0, rawY), maxOffset)
-                        // High-precision 0.25pt tracking in the Streak Card morph horizon; locked constant beyond 420pt for 0% CPU deep scrolling!
-                        if clamped <= 420.0 {
-                            return (clamped * 4.0).rounded() * 0.25
+                        // Sub-pixel 0.5pt tracking strictly inside the 268pt Streak Card morph horizon; locked beyond 268pt for 0% root body diffing!
+                        if clamped <= 268.0 {
+                            return (clamped * 2.0).rounded() * 0.5
                         }
-                        return 420.0 + ((clamped - 420.0) / 96.0).rounded(.down) * 96.0
+                        return 268.0
                     } action: { oldY, nextY in
                         let dy = nextY - oldY
-                        if nextY <= 420.0 || oldY <= 420.0 {
+                        if nextY <= 268.0 || oldY <= 268.0 {
                             meLiveScrollY = nextY
                             meScrollVelocityY = min(1.0, max(-1.0, (meScrollVelocityY * 0.55) + (dy / 22.0) * 0.45))
-
-                            meScrollSettleTask?.cancel()
-                            if abs(dy) > 0.05 && nextY > 1.0 && nextY < 260.0 {
-                                meScrollSettleTask = Task { @MainActor in
-                                    try? await Task.sleep(nanoseconds: 230_000_000)
-                                    guard !Task.isCancelled else { return }
-                                    let p = streakMorphProgress
-                                    if p > 0.06 && p < 0.94 {
-                                        withAnimation(.interpolatingSpring(mass: 0.72, stiffness: 250, damping: 24)) {
-                                            if p >= 0.44 {
-                                                meScrollProxy.scrollTo("me-post-streak-anchor", anchor: UnitPoint(x: 0.5, y: 0.10))
-                                            } else {
-                                                meScrollProxy.scrollTo("settings-root-top", anchor: .top)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
                         }
                     }
                     .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
@@ -704,7 +701,6 @@ struct SettingsView: View {
                                         anchor: .leading
                                     )
                                     .offset(y: -7.0 * greetEase)
-                                    .blur(radius: 3.5 * greetEase)
                                     .opacity(Double(1.0 - greetEase))
                                     .allowsHitTesting(streakMorphP < 0.16)
                                 } else if streakMorphP >= 0.996 {
@@ -849,7 +845,6 @@ struct SettingsView: View {
                 }
                 .environmentObject(repository)
                 .environmentObject(store)
-                .environmentObject(audio)
                 .environmentObject(QuranQiblaService.shared)
                 .toolbar(.hidden, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)
@@ -879,7 +874,7 @@ struct SettingsView: View {
                 streakDisplayedCount = store.streakDays
                 streakLunarReveal = 1.0
             }
-            Task { await audio.refreshOfflineInventoryIfNeeded() }
+            Task { await audioRef?.refreshOfflineInventoryIfNeeded() }
         }
         .onChange(of: store.streakDays) { _, nextDays in
             withAnimation(.interpolatingSpring(mass: 0.48, stiffness: 165, damping: 14.0)) {
@@ -968,7 +963,8 @@ struct SettingsView: View {
                 isTodayActive: store.isTodayHabitStreakActive,
                 haloPulse: true,
                 tokens: nocturnalTokens,
-                isDark: true
+                isDark: true,
+                isPaused: store.selectedTab != .settings || !settingsPath.isEmpty
             )
             .frame(width: 25.5, height: 25.5)
             .shadow(
@@ -1065,14 +1061,11 @@ struct SettingsView: View {
             velocityImpulse: velImpulse
         )
 
-        // PROGRESSIVE EARLY LIQUEFACTION: dark rectangular card frame melts into translucent swirling Liquid Glass
-        // early (0.04..0.46) while the 3D Rotating Moon floats crisp & buoyant inside the liquid stream!
+        // PROGRESSIVE EARLY LIQUEFACTION: hardware-composited opacity + keystone warp + chromatic liquid glass swirl (zero per-frame Gaussian blur texture churn!)
         let vesselVisibility: Double = 1.0
-        let nocturnalBackdropAlpha = Double(1.0 - Self.smootherStep(0.06, 0.44, rawP))
-        let nocturnalBackdropBlur = Self.smoothStep(0.04, 0.44, rawP) * 9.5
-        let glassCapsuleAlpha = Double(Self.smootherStep(0.04, 0.28, rawP))
-        let cardAuxDetailsAlpha = Double(1.0 - Self.smootherStep(0.02, 0.28, rawP))
-        let cardAuxBlur = Self.smoothStep(0.02, 0.28, rawP) * 7.0
+        let nocturnalBackdropAlpha = Double(1.0 - Self.smootherStep(0.06, 0.42, rawP))
+        let glassCapsuleAlpha = Double(Self.smootherStep(0.04, 0.26, rawP))
+        let cardAuxDetailsAlpha = Double(1.0 - Self.smootherStep(0.02, 0.26, rawP))
         let pillInkBlend = Double(Self.smootherStep(0.24, 0.66, rawP))
 
         // Continuous Closed-Form Moon Trajectory inside the vessel: (43, 45) @ 54pt -> (20.75, 20) @ 25.5pt!
@@ -1149,13 +1142,13 @@ struct SettingsView: View {
                                 )
 
                                 QuranTwinklingStarfieldView(
-                                    starCount: 28,
-                                    animated: true,
+                                    starCount: 24,
+                                    animated: false,
+                                    isPaused: true,
                                     brightnessScale: 1.05
                                 )
                             }
                             .modifier(QuranLiquidKeystoneWarpEffect(progress: u, pullDirectionX: pullDirX))
-                            .blur(radius: nocturnalBackdropBlur)
                             .opacity(nocturnalBackdropAlpha)
                         }
 
@@ -1234,7 +1227,6 @@ struct SettingsView: View {
                                 y: max(0.20, liveH / startH),
                                 anchor: .topLeading
                             )
-                            .blur(radius: cardAuxBlur)
                             .opacity(cardAuxDetailsAlpha)
                         }
 
@@ -1260,7 +1252,8 @@ struct SettingsView: View {
                                 isTodayActive: store.isTodayHabitStreakActive,
                                 haloPulse: true,
                                 tokens: nocturnalTokens,
-                                isDark: true
+                                isDark: true,
+                                isPaused: true
                             )
                             .frame(width: liveMoonSize, height: liveMoonSize)
                             .shadow(
@@ -1294,7 +1287,6 @@ struct SettingsView: View {
                                     .lineLimit(1)
                             }
                             .scaleEffect(countScale, anchor: .leading)
-                            .blur(radius: CGFloat(pillInkBlend) * 3.0)
                             .opacity((1.0 - pillInkBlend) * vesselVisibility)
 
                             // Pillbar-scale single-line Liquid Glass typography
@@ -1314,7 +1306,6 @@ struct SettingsView: View {
                                     .foregroundStyle(t.accent)
                                     .lineLimit(1)
                             }
-                            .blur(radius: CGFloat(1.0 - pillInkBlend) * 2.5)
                             .opacity(pillInkBlend * vesselVisibility)
                         }
                         .frame(width: max(80, liveW - textLeadingX - 10), height: liveH, alignment: .leading)
@@ -6218,7 +6209,9 @@ private struct MeManazilLunarStreakWidget: View {
 /// True 120fps `Animatable` Photorealistic 3D Rotating Selenographic Moon Disc (Shared identically between the Streak Card & Top-Left Streak Pillbar!).
 private struct ManazilSphericalMoonOrbView: View, Animatable {
     @Environment(\.scenePhase) private var scenePhase
+    @EnvironmentObject private var store: QuranStore
     @ObservedObject private var perfPolicy = PerformancePolicyManager.shared
+    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
 
     var illumination: CGFloat
     var orbitalArc: CGFloat
@@ -6226,6 +6219,7 @@ private struct ManazilSphericalMoonOrbView: View, Animatable {
     let haloPulse: Bool
     let tokens: QuranThemeTokens
     let isDark: Bool
+    var isPaused: Bool = false
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(illumination, orbitalArc) }
@@ -6255,7 +6249,12 @@ private struct ManazilSphericalMoonOrbView: View, Animatable {
 
     var body: some View {
         let f = min(1.0, max(0.03, illumination))
-        let shouldAnimate = scenePhase == .active && perfPolicy.allowsContinuousAmbientShaders
+        let shouldAnimate = !isPaused
+            && store.selectedTab == .settings
+            && !store.isInsideSettingsSubpage
+            && !scrollSignal.isScrolling
+            && scenePhase == .active
+            && perfPolicy.allowsContinuousAmbientShaders
 
         TimelineView(.animation(minimumInterval: 1.0 / 12.0, paused: !shouldAnimate)) { timeline in
             let phase = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 0.0

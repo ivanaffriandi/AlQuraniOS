@@ -1530,7 +1530,7 @@ private final class CachedPreviewAttributedBox: NSObject {
 struct BookmarksView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
-    @EnvironmentObject private var audio: QuranAudioPlayer
+    @Environment(\.quranAudioRef) private var audioRef
     @EnvironmentObject private var tafsir: QuranTafsirService
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
@@ -1736,7 +1736,6 @@ struct BookmarksView: View {
                     )
                     .environmentObject(repository)
                     .environmentObject(store)
-                    .environmentObject(audio)
                     .toolbar(.hidden, for: .navigationBar)
                     .toolbar(.hidden, for: .tabBar)
                     .quranEnableNativeSwipeBack()
@@ -1793,7 +1792,6 @@ struct BookmarksView: View {
                     )
                     .environmentObject(repository)
                     .environmentObject(store)
-                    .environmentObject(audio)
                     .toolbar(.hidden, for: .navigationBar)
                     .toolbar(.hidden, for: .tabBar)
                     .quranEnableNativeSwipeBack()
@@ -1957,10 +1955,16 @@ struct BookmarksView: View {
                 .environmentObject(tafsir)
         }
         .quranDrawer(item: $previewingCrossLink) { link in
-            JournalVerseQuickPreviewSheet(link: link)
-                .environmentObject(repository)
-                .environmentObject(store)
-                .environmentObject(audio)
+            if let audio = audioRef {
+                JournalVerseQuickPreviewSheet(link: link)
+                    .environmentObject(repository)
+                    .environmentObject(store)
+                    .environmentObject(audio)
+            } else {
+                JournalVerseQuickPreviewSheet(link: link)
+                    .environmentObject(repository)
+                    .environmentObject(store)
+            }
         }
         .quranDrawer(item: $sharingNoteStudioTarget) { targetNote in
             QuranShareCardStudioSheet(payload: .note(targetNote))

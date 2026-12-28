@@ -133,79 +133,91 @@ struct QuranTactileGrainOverlay: View {
 struct QuranTwinklingStarfieldView: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var perfPolicy = PerformancePolicyManager.shared
+    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
     var starCount: Int = 30
     var animated: Bool = true
+    var isPaused: Bool = false
     var brightnessScale: Double = 1.0
 
-    var body: some View {
-        let shouldAnimate = animated && scenePhase == .active && perfPolicy.allowsContinuousAmbientShaders
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !shouldAnimate)) { timeline in
-            let t = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 12.4
-            Canvas { ctx, size in
-                guard size.width > 8, size.height > 8 else { return }
-                for i in 0..<starCount {
-                    let hx = QuranPhysicalPaperGrain.hash2D(i &* 23 &+ 7, 53)
-                    let hy = QuranPhysicalPaperGrain.hash2D(i &* 31 &+ 13, 97)
-                    let hMag = QuranPhysicalPaperGrain.hash2D(i &* 41 &+ 19, 131)
-                    let hTemp = QuranPhysicalPaperGrain.hash2D(i &* 47 &+ 29, 173)
-                    let hFreq = QuranPhysicalPaperGrain.hash2D(i &* 59 &+ 37, 211)
+    static func drawStars(
+        in ctx: inout GraphicsContext,
+        size: CGSize,
+        starCount: Int,
+        time t: Double,
+        brightnessScale: Double
+    ) {
+        guard size.width > 8, size.height > 8 else { return }
+        for i in 0..<starCount {
+            let hx = QuranPhysicalPaperGrain.hash2D(i &* 23 &+ 7, 53)
+            let hy = QuranPhysicalPaperGrain.hash2D(i &* 31 &+ 13, 97)
+            let hMag = QuranPhysicalPaperGrain.hash2D(i &* 41 &+ 19, 131)
+            let hTemp = QuranPhysicalPaperGrain.hash2D(i &* 47 &+ 29, 173)
+            let hFreq = QuranPhysicalPaperGrain.hash2D(i &* 59 &+ 37, 211)
 
-                    let x = hx * Double(size.width)
-                    let y = hy * Double(size.height)
+            let x = hx * Double(size.width)
+            let y = hy * Double(size.height)
 
-                    // Natural atmospheric scintillation: unmistakable pinpoint shimmer across differing stellar frequencies
-                    let freq = 0.85 + hFreq * 1.75
-                    let phase = Double(i) * 2.39996
-                    let wave1 = 0.5 + 0.5 * sin(t * freq + phase)
-                    let wave2 = 0.5 + 0.5 * cos(t * (freq * 1.73) - phase * 0.6)
-                    let twinkle = 0.08 + 0.92 * pow(wave1 * 0.72 + wave2 * 0.28, 2.25)
+            let freq = 0.85 + hFreq * 1.75
+            let phase = Double(i) * 2.39996
+            let wave1 = 0.5 + 0.5 * sin(t * freq + phase)
+            let wave2 = 0.5 + 0.5 * cos(t * (freq * 1.73) - phase * 0.6)
+            let twinkle = 0.08 + 0.92 * pow(wave1 * 0.72 + wave2 * 0.28, 2.25)
 
-                    let baseAlpha = (0.28 + pow(hMag, 1.25) * 0.76) * twinkle * brightnessScale
-                    let r = (0.56 + pow(hMag, 1.65) * 1.28) * (0.82 + 0.26 * twinkle)
+            let baseAlpha = (0.28 + pow(hMag, 1.25) * 0.76) * twinkle * brightnessScale
+            let r = (0.56 + pow(hMag, 1.65) * 1.28) * (0.82 + 0.26 * twinkle)
 
-                    // Authentic Planckian stellar color temperatures (warm Arcturus gold, pure Vega white, cool Rigel blue)
-                    let starColor: Color = hTemp < 0.28
-                        ? Color(red: 1.00, green: 0.94, blue: 0.82)
-                        : (hTemp > 0.70 ? Color(red: 0.82, green: 0.91, blue: 1.00) : .white)
+            let starColor: Color = hTemp < 0.28
+                ? Color(red: 1.00, green: 0.94, blue: 0.82)
+                : (hTemp > 0.70 ? Color(red: 0.82, green: 0.91, blue: 1.00) : .white)
 
-                    // Soft optical Airy-disk glow on brightest magnitude-1 stars during twinkle peak
-                    if hMag > 0.74 {
-                        let haloR = r * (2.6 + twinkle * 1.8)
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: x - haloR, y: y - haloR, width: haloR * 2, height: haloR * 2)),
-                            with: .radialGradient(
-                                Gradient(colors: [
-                                    starColor.opacity(min(0.55, baseAlpha * 0.42)),
-                                    starColor.opacity(min(0.18, baseAlpha * 0.12)),
-                                    .clear
-                                ]),
-                                center: CGPoint(x: x, y: y),
-                                startRadius: 0,
-                                endRadius: haloR
-                            )
-                        )
+            if hMag > 0.74 {
+                let haloR = r * (2.6 + twinkle * 1.8)
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: x - haloR, y: y - haloR, width: haloR * 2, height: haloR * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            starColor.opacity(min(0.55, baseAlpha * 0.42)),
+                            starColor.opacity(min(0.18, baseAlpha * 0.12)),
+                            .clear
+                        ]),
+                        center: CGPoint(x: x, y: y),
+                        startRadius: 0,
+                        endRadius: haloR
+                    )
+                )
 
-                        // Delicate 4-ray diffraction glint on the top 3 brightest stars when twinkling above 0.78
-                        if hMag > 0.88 && twinkle > 0.72 {
-                            let rayLen = r * (3.2 + twinkle * 1.6)
-                            var glint = Path()
-                            glint.move(to: CGPoint(x: x - rayLen, y: y))
-                            glint.addLine(to: CGPoint(x: x + rayLen, y: y))
-                            glint.move(to: CGPoint(x: x, y: y - rayLen))
-                            glint.addLine(to: CGPoint(x: x, y: y + rayLen))
-                            ctx.stroke(
-                                glint,
-                                with: .color(starColor.opacity(min(0.45, (twinkle - 0.65) * 1.1))),
-                                style: StrokeStyle(lineWidth: 0.55, lineCap: .round)
-                            )
-                        }
-                    }
-
-                    ctx.fill(
-                        Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
-                        with: .color(starColor.opacity(min(1.0, baseAlpha)))
+                if hMag > 0.88 && twinkle > 0.72 {
+                    let rayLen = r * (3.2 + twinkle * 1.6)
+                    var glint = Path()
+                    glint.move(to: CGPoint(x: x - rayLen, y: y))
+                    glint.addLine(to: CGPoint(x: x + rayLen, y: y))
+                    glint.move(to: CGPoint(x: x, y: y - rayLen))
+                    glint.addLine(to: CGPoint(x: x, y: y + rayLen))
+                    ctx.stroke(
+                        glint,
+                        with: .color(starColor.opacity(min(0.45, (twinkle - 0.65) * 1.1))),
+                        style: StrokeStyle(lineWidth: 0.55, lineCap: .round)
                     )
                 }
+            }
+
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                with: .color(starColor.opacity(min(1.0, baseAlpha)))
+            )
+        }
+    }
+
+    var body: some View {
+        let shouldAnimate = animated
+            && !isPaused
+            && !scrollSignal.isScrolling
+            && scenePhase == .active
+            && perfPolicy.allowsContinuousAmbientShaders
+        TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !shouldAnimate)) { timeline in
+            let t = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 12.4
+            Canvas { ctx, size in
+                Self.drawStars(in: &ctx, size: size, starCount: starCount, time: t, brightnessScale: brightnessScale)
             }
         }
         .allowsHitTesting(false)
@@ -217,6 +229,8 @@ struct QuranTwinklingStarfieldView: View {
 struct QuranInAppCelestialSkyBackdrop: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var perfPolicy = PerformancePolicyManager.shared
+    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
 
     let date: Date
     let snapshot: PrayerSnapshot
@@ -224,6 +238,7 @@ struct QuranInAppCelestialSkyBackdrop: View {
     let isSquare: Bool
     var horizonBiome: QuranCelestialHorizonBiome = .alpineRidge
     var forcedNocturnalIllumination: Double? = nil
+    var isPaused: Bool = false
     var allowInSheetPreview: Bool = false
 
     private var isDaytimeSunVisible: Bool {
@@ -328,8 +343,14 @@ struct QuranInAppCelestialSkyBackdrop: View {
     }
 
     var body: some View {
-        let shouldAnimate = (scenePhase == .active || allowInSheetPreview) && perfPolicy.allowsContinuousAmbientShaders
+        let shouldAnimate = !isPaused
+            && !scrollSignal.isScrolling
+            && (allowInSheetPreview || chrome.activeDrawerCount == 0)
+            && (scenePhase == .active || allowInSheetPreview)
+            && perfPolicy.allowsContinuousAmbientShaders
         let showSun = isDaytimeSunVisible
+        let starCount = isSquare ? 26 : 38
+        let starBright = isTwilightTransition ? 0.58 : 1.02
 
         GeometryReader { geo in
             let w = geo.size.width
@@ -360,18 +381,23 @@ struct QuranInAppCelestialSkyBackdrop: View {
                         .blendMode(.screen)
                 }
 
-                if !showSun {
-                    QuranTwinklingStarfieldView(
-                        starCount: isSquare ? 26 : 40,
-                        animated: true,
-                        brightnessScale: isTwilightTransition ? 0.58 : 1.02
-                    )
-                }
-
-                TimelineView(.animation(minimumInterval: showSun ? (1.0 / 20.0) : (1.0 / 15.0), paused: !shouldAnimate)) { timeline in
+                // Single fused 15fps TimelineView driving stars + celestial orb + glints/mist in ONE synchronized pass (zero dual-timer jitter!)
+                TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !shouldAnimate)) { timeline in
                     let t = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 8.0
 
                     ZStack {
+                        if !showSun {
+                            Canvas { ctx, sz in
+                                QuranTwinklingStarfieldView.drawStars(
+                                    in: &ctx,
+                                    size: sz,
+                                    starCount: starCount,
+                                    time: t,
+                                    brightnessScale: starBright
+                                )
+                            }
+                        }
+
                         if showSun {
                             // Serene, slow C∞ closed elliptical solar motion (48-second calm natural period — zero seam!)
                             let omega = (2.0 * .pi) / 48.0
@@ -666,9 +692,12 @@ struct QuranLiveInAppQiblaWidgetView: View {
     let lang: AppLanguage
     let presetID: String
     let timeZone: TimeZone
+    var isPaused: Bool = false
 
     @ObservedObject private var qibla = QuranQiblaService.shared
     @ObservedObject private var perfPolicy = PerformancePolicyManager.shared
+    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -700,7 +729,8 @@ struct QuranLiveInAppQiblaWidgetView: View {
         let dialRotation = qibla.hasLiveHeading ? qibla.continuousDialRotation : 0
         let kaabaNeedleAngle = dialRotation + info.bearing
         let isAligned = qibla.hasLiveHeading && qibla.isAlignedToQibla
-        let shouldAnimate = scenePhase == .active && perfPolicy.allowsContinuousAmbientShaders
+        let isSensorActive = !isPaused && scenePhase == .active && chrome.activeDrawerCount == 0
+        let shouldAnimate = isSensorActive && !scrollSignal.isScrolling && perfPolicy.allowsContinuousAmbientShaders
 
         Group {
             if isSquare {
@@ -838,18 +868,29 @@ struct QuranLiveInAppQiblaWidgetView: View {
             }
         }
         .onAppear {
-            qibla.beginPassiveMagnetometer(qiblaBearing: info.bearing)
+            if isSensorActive {
+                qibla.beginPassiveMagnetometer(qiblaBearing: info.bearing)
+            }
         }
         .onDisappear {
             qibla.endPassiveMagnetometer()
+        }
+        .onChange(of: isSensorActive) { _, active in
+            if active {
+                qibla.beginPassiveMagnetometer(qiblaBearing: info.bearing)
+            } else {
+                qibla.endPassiveMagnetometer()
+            }
         }
         .onChange(of: presetID) { _, nextPreset in
             let nextSnap = QuranPrayerCalculator.snapshot(presetID: nextPreset, deviceTimeZone: timeZone)
             qibla.updateTargetQibla(nextSnap.qiblaBearingDegrees)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
+            if phase == .active && !isPaused {
                 qibla.updateTargetQibla(info.bearing)
+            } else if phase != .active {
+                qibla.endPassiveMagnetometer()
             }
         }
     }
@@ -1027,10 +1068,13 @@ struct QuranLiveInAppQiblaWidgetView: View {
 struct QuranInAppQiblaAtmosphericBackdrop: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var perfPolicy = PerformancePolicyManager.shared
+    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
 
     let tokens: QuranThemeTokens
     let isDark: Bool
     let isSquare: Bool
+    var isPaused: Bool = false
 
     private static func mix(_ a: Color, _ b: Color, t: CGFloat, isDark: Bool) -> Color {
         let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
@@ -1049,7 +1093,11 @@ struct QuranInAppQiblaAtmosphericBackdrop: View {
     }
 
     var body: some View {
-        let shouldAnimate = scenePhase == .active && perfPolicy.allowsContinuousAmbientShaders
+        let shouldAnimate = !isPaused
+            && !scrollSignal.isScrolling
+            && chrome.activeDrawerCount == 0
+            && scenePhase == .active
+            && perfPolicy.allowsContinuousAmbientShaders
         let topLead = Self.mix(tokens.elevatedSurface, tokens.accent, t: isDark ? 0.14 : 0.085, isDark: isDark)
         let midTone = Self.mix(tokens.elevatedSurface, tokens.insetSurface, t: isDark ? 0.34 : 0.26, isDark: isDark)
         let botTrail = Self.mix(tokens.elevatedSurface, tokens.softGold, t: isDark ? 0.16 : 0.11, isDark: isDark)
@@ -1113,11 +1161,14 @@ struct QuranInAppQiblaAtmosphericBackdrop: View {
 struct QuranMoodSummaryOpticalBackdrop: View {
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var perfPolicy = PerformancePolicyManager.shared
+    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
+    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
 
     var edition: QuranAppTheme = .ivory
     let tokens: QuranThemeTokens
     let isDark: Bool
     let valence: Double?
+    var isPaused: Bool = false
 
     private struct MoodLandscapePalette {
         let skyZenith: Color
@@ -1262,7 +1313,11 @@ struct QuranMoodSummaryOpticalBackdrop: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
-        let shouldAnimate = scenePhase == .active && perfPolicy.allowsContinuousAmbientShaders
+        let shouldAnimate = !isPaused
+            && !scrollSignal.isScrolling
+            && chrome.activeDrawerCount == 0
+            && scenePhase == .active
+            && perfPolicy.allowsContinuousAmbientShaders
         let resolved = resolvedPalette
         let p = resolved.palette
         let seed = resolved.seed

@@ -214,14 +214,15 @@ struct QuranLiquidButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        let delta = min(0.050, 0.036 * scaleIntensity)
+        let delta = min(0.052, 0.038 * scaleIntensity)
 
         configuration.label
             .contentShape(Rectangle())
             .scaleEffect(pressed ? (1.0 - delta) : 1.0)
-            .opacity(pressed ? 0.86 : 1.0)
             .animation(
-                pressed ? .easeOut(duration: 0.08) : .spring(duration: 0.18, bounce: 0.0),
+                pressed
+                    ? .interactiveSpring(response: 0.13, dampingFraction: 0.80)
+                    : .spring(duration: 0.21, bounce: 0.14),
                 value: pressed
             )
     }
@@ -232,10 +233,11 @@ struct QuranElasticCardButtonStyle: ButtonStyle {
         let pressed = configuration.isPressed
         configuration.label
             .contentShape(Rectangle())
-            .scaleEffect(pressed ? 0.986 : 1.0)
-            .opacity(pressed ? 0.93 : 1.0)
+            .scaleEffect(pressed ? 0.985 : 1.0)
             .animation(
-                pressed ? .easeOut(duration: 0.08) : .spring(duration: 0.19, bounce: 0.0),
+                pressed
+                    ? .interactiveSpring(response: 0.13, dampingFraction: 0.82)
+                    : .spring(duration: 0.22, bounce: 0.12),
                 value: pressed
             )
     }
@@ -3236,6 +3238,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         let nextAny = (isRootScrollActive || isSubpageScrollActive)
         if isAnyScrollActive != nextAny {
             isAnyScrollActive = nextAny
+            QuranScrollActivitySignal.shared.setScrolling(nextAny)
         }
     }
 
@@ -3245,6 +3248,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         let nextAny = (isRootScrollActive || isSubpageScrollActive)
         if isAnyScrollActive != nextAny {
             isAnyScrollActive = nextAny
+            QuranScrollActivitySignal.shared.setScrolling(nextAny)
         }
     }
 
@@ -3272,12 +3276,14 @@ final class QuranChromeOrchestrator: ObservableObject {
             let nextAny = isSubpageScrollActive
             if isAnyScrollActive != nextAny {
                 isAnyScrollActive = nextAny
+                QuranScrollActivitySignal.shared.setScrolling(nextAny)
             }
         } else {
             isSubpageScrollActive = false
             let nextAny = isRootScrollActive
             if isAnyScrollActive != nextAny {
                 isAnyScrollActive = nextAny
+                QuranScrollActivitySignal.shared.setScrolling(nextAny)
             }
             if isSubpageDockCompact {
                 isSubpageDockCompact = false
@@ -3307,6 +3313,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         isSubpageScrollActive = false
         if isAnyScrollActive {
             isAnyScrollActive = false
+            QuranScrollActivitySignal.shared.setScrolling(false)
         }
         if isSubpageDockCompact {
             isSubpageDockCompact = false
@@ -4131,18 +4138,23 @@ private struct QuranSmartBottomClearanceModifier: ViewModifier {
 }
 
 private struct QuranRootScrollMinimizeBinder: UIViewRepresentable {
+    var syncsRootTabBar: Bool = true
+
     func makeUIView(context: Context) -> BinderProbeView {
         let v = BinderProbeView()
+        v.syncsRootTabBar = syncsRootTabBar
         v.isUserInteractionEnabled = false
         v.backgroundColor = .clear
         return v
     }
 
     func updateUIView(_ uiView: BinderProbeView, context: Context) {
+        uiView.syncsRootTabBar = syncsRootTabBar
         uiView.rebindActiveScrollViewIfNeeded()
     }
 
     final class BinderProbeView: UIView {
+        var syncsRootTabBar: Bool = true
         private weak var lastBoundScrollView: UIScrollView?
 
         override func didMoveToWindow() {
@@ -4180,7 +4192,7 @@ private struct QuranRootScrollMinimizeBinder: UIViewRepresentable {
             let targetVC = enclosingNav?.topViewController ?? nearestVC
             guard let hostVC = targetVC, let rootView = hostVC.viewIfLoaded else { return }
 
-            if let nav = enclosingNav, nav.viewControllers.count > 1 {
+            if syncsRootTabBar, let nav = enclosingNav, nav.viewControllers.count > 1 {
                 return
             }
 
@@ -4207,21 +4219,27 @@ private struct QuranRootScrollMinimizeBinder: UIViewRepresentable {
             scan(rootView, depth: 0)
 
             if let sv = bestSV {
+                // Eliminate UIKit's default 150ms button touch-down delay on BOTH root tabs and pushed subpages (SurahReaderView, Settings, PrayerTimes)!
                 if sv.delaysContentTouches {
                     sv.delaysContentTouches = false
                 }
                 if !sv.canCancelContentTouches {
                     sv.canCancelContentTouches = true
                 }
-                if #available(iOS 15.0, *) {
-                    if hostVC.contentScrollView(for: .bottom) !== sv || lastBoundScrollView !== sv {
-                        hostVC.setContentScrollView(sv, for: .bottom)
-                        lastBoundScrollView = sv
+                if syncsRootTabBar {
+                    if #available(iOS 15.0, *) {
+                        if hostVC.contentScrollView(for: .bottom) !== sv || lastBoundScrollView !== sv {
+                            hostVC.setContentScrollView(sv, for: .bottom)
+                            lastBoundScrollView = sv
+                        }
                     }
+                } else {
+                    lastBoundScrollView = sv
                 }
             }
 
-            if let tbc = enclosingTBC,
+            if syncsRootTabBar,
+               let tbc = enclosingTBC,
                !QuranTabBarAnimator.isStoreSubscreenActive,
                QuranTabBarAnimator.activeNavigationStackDepth(in: tbc, fallbackVC: hostVC) <= 1 {
                 if #available(iOS 18.0, *), tbc.isTabBarHidden {
@@ -4259,10 +4277,8 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
 
         applyScrollEdgeConfiguration(content)
             .background {
-                if syncsRootTabBar {
-                    QuranRootScrollMinimizeBinder()
-                        .frame(width: 0, height: 0)
-                }
+                QuranRootScrollMinimizeBinder(syncsRootTabBar: syncsRootTabBar)
+                    .frame(width: 0, height: 0)
             }
             .onScrollPhaseChange { _, phase in
                 if syncsRootTabBar {

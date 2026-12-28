@@ -1571,6 +1571,7 @@ struct QuranSurahAtmosphereBackground: View {
     var allowInSheetPreview: Bool = false
 
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
+    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
     @ObservedObject private var perfPolicy = PerformancePolicyManager.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -1582,6 +1583,7 @@ struct QuranSurahAtmosphereBackground: View {
         let seed = Double(clampedNum) * 1.6180339887 + Double(clampedNum % 7) * 0.37
         let effectivePaused = isPaused
             || (!allowInSheetPreview && chrome.activeDrawerCount > 0)
+            || scrollSignal.isScrolling
             || chrome.isAnyScrollActive
             || scenePhase != .active
             || !perfPolicy.allowsContinuousAmbientShaders
@@ -1636,7 +1638,10 @@ struct QuranSurahAtmosphereBackground: View {
         .accessibilityHidden(true)
     }
 
-    // MARK: - Adaptive Zone Contrast (WCAG-Safe Across All 114 Surahs, Nocturnal Moon/Star Cards & All Light/Dark Themes!)
+    // MARK: - Adaptive Zone Contrast (O(1) Cached & WCAG-Safe Across All 114 Surahs, Nocturnal Moon/Star Cards & All Light/Dark Themes!)
+
+    private static let contrastCacheLock = NSLock()
+    private static var contrastCache: [String: SurahHeroZoneContrast] = [:]
 
     static func adaptiveZoneContrast(
         surahNumber: Int,
@@ -1644,11 +1649,22 @@ struct QuranSurahAtmosphereBackground: View {
         tokens: QuranThemeTokens
     ) -> SurahHeroZoneContrast {
         let clamped = max(1, min(114, surahNumber))
+        let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+        var ar: CGFloat = 0, ag: CGFloat = 0, ab: CGFloat = 0, aa: CGFloat = 0
+        UIColor(tokens.accent).resolvedColor(with: traits).getRed(&ar, green: &ag, blue: &ab, alpha: &aa)
+        let cacheKey = "\(clamped)-\(isDark ? 1 : 0)-\(Int((ar * 255).rounded()))-\(Int((ag * 255).rounded()))-\(Int((ab * 255).rounded()))"
+
+        contrastCacheLock.lock()
+        if let cached = contrastCache[cacheKey] {
+            contrastCacheLock.unlock()
+            return cached
+        }
+        contrastCacheLock.unlock()
+
         let resolved = SurahSceneBlueprint.resolved(for: clamped, isDark: isDark, tokens: tokens)
         let bp = resolved.blueprint
         let p = resolved.palette
         let effectiveDarkScene = isDark || bp.celestial.isNocturnal
-        let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
 
         struct RGB {
             var r: Double, g: Double, b: Double
@@ -1788,7 +1804,7 @@ struct QuranSurahAtmosphereBackground: View {
             }
         }()
 
-        return SurahHeroZoneContrast(
+        let built = SurahHeroZoneContrast(
             eyebrowInk: eyebrowColor,
             eyebrowShadow: zTopLeft.shadow,
             topMetaInk: zTopRight.secondary,
@@ -1804,6 +1820,13 @@ struct QuranSurahAtmosphereBackground: View {
             actionLabelInk: actionLabelInk,
             actionPlatterFill: actionPlatterFill
         )
+        contrastCacheLock.lock()
+        if contrastCache.count > 512 {
+            contrastCache.removeAll(keepingCapacity: true)
+        }
+        contrastCache[cacheKey] = built
+        contrastCacheLock.unlock()
+        return built
     }
 
     // MARK: - Master Scene Renderer (114 Unique Photorealistic Compositions)

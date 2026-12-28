@@ -241,6 +241,8 @@ final class QuranAudioPlayer: ObservableObject {
     private var sleepTask: Task<Void, Never>?
     private var playSetupTask: Task<Void, Never>?
     private var syncCalibrationTask: Task<Void, Never>?
+    private var nextAssetPrewarmTask: Task<Void, Never>?
+    private var prewarmedAssetEntry: (url: URL, asset: AVURLAsset)? = nil
     private var reciterDownloadTasks: [QuranReciter: Task<Void, Never>] = [:]
     private var surahDownloadTasks: [String: Task<Void, Never>] = [:]
     private var playGeneration: UInt64 = 0
@@ -543,24 +545,26 @@ final class QuranAudioPlayer: ObservableObject {
                 return
             }
 
-            await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: 1)
-            guard !Task.isCancelled,
-                  self.playGeneration == gen,
-                  self.currentSurahNumber == surah,
-                  self.isPlayingBismillahPrelude,
-                  self.reciter == currentReciter else { return }
-
-            let exactTimeline = QuranWordSyncEngine.shared.instantTimeline(
-                reciter: currentReciter,
-                surah: 1,
-                ayah: 1,
-                arabicText: bismillahAyah.arabic
-            )
-            self.activeTimeline = exactTimeline
-            self.activeWordPosition = exactTimeline.segments.first?.position
-            self.scrubber.activeWordPosition = exactTimeline.segments.first?.position
-            self.scrubber.activeWordFill = 0
-            self.scrubber.durationMs = exactTimeline.durationMs
+            // Start streaming MP3 immediately without blocking on chapter word-timing JSON HTTP fetch!
+            Task { @MainActor [weak self] in
+                await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: 1)
+                guard let self,
+                      self.playGeneration == gen,
+                      self.currentSurahNumber == surah,
+                      self.isPlayingBismillahPrelude,
+                      self.reciter == currentReciter else { return }
+                let exactTimeline = QuranWordSyncEngine.shared.instantTimeline(
+                    reciter: currentReciter,
+                    surah: 1,
+                    ayah: 1,
+                    arabicText: bismillahAyah.arabic,
+                    durationMs: self.scrubber.durationMs > 250 ? self.scrubber.durationMs : nil
+                )
+                if self.activeTimeline?.source != .acousticProsodicDSP {
+                    self.activeTimeline = exactTimeline
+                    self.updateActiveWordForCurrentTime(self.scrubber.rawTimeMs)
+                }
+            }
 
             if let streamURL = QuranWordSyncEngine.shared.alignedRemoteAudioURL(
                 reciter: currentReciter,
@@ -670,25 +674,27 @@ final class QuranAudioPlayer: ObservableObject {
                 return
             }
 
-            // 2. Pure Online Streaming (Zero silent MP3 disk caching!)
-            await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: surah)
-            guard !Task.isCancelled,
-                  self.playGeneration == gen,
-                  self.currentSurahNumber == surah,
-                  self.currentAyahNumber == ayah,
-                  self.reciter == currentReciter else { return }
-
-            let exactTimeline = QuranWordSyncEngine.shared.instantTimeline(
-                reciter: currentReciter,
-                surah: surah,
-                ayah: ayah,
-                arabicText: aObj.arabic
-            )
-            self.activeTimeline = exactTimeline
-            self.activeWordPosition = exactTimeline.segments.first?.position
-            self.scrubber.activeWordPosition = exactTimeline.segments.first?.position
-            self.scrubber.activeWordFill = 0
-            self.scrubber.durationMs = exactTimeline.durationMs
+            // 2. Pure Online Streaming — launch MP3 stream IMMEDIATELY (0ms block on JSON!) while word-timing segments fetch concurrently!
+            Task { @MainActor [weak self] in
+                await QuranWordSyncEngine.shared.prefetchChapterSegments(reciter: currentReciter, surah: surah)
+                guard let self,
+                      self.playGeneration == gen,
+                      self.currentSurahNumber == surah,
+                      self.currentAyahNumber == ayah,
+                      !self.isPlayingBismillahPrelude,
+                      self.reciter == currentReciter else { return }
+                let exactTimeline = QuranWordSyncEngine.shared.instantTimeline(
+                    reciter: currentReciter,
+                    surah: surah,
+                    ayah: ayah,
+                    arabicText: aObj.arabic,
+                    durationMs: self.scrubber.durationMs > 250 ? self.scrubber.durationMs : nil
+                )
+                if self.activeTimeline?.source != .acousticProsodicDSP {
+                    self.activeTimeline = exactTimeline
+                    self.updateActiveWordForCurrentTime(self.scrubber.rawTimeMs)
+                }
+            }
 
             if let streamURL = QuranWordSyncEngine.shared.alignedRemoteAudioURL(
                 reciter: currentReciter,
@@ -1307,6 +1313,49 @@ final class QuranAudioPlayer: ObservableObject {
         player?.pause()
     }
 
+    private func prewarmUpcomingVerseAsset(currentSurah: Surah, currentAyah: Int, wasBismillah: Bool) {
+        nextAssetPrewarmTask?.cancel()
+        let currentReciter = reciter
+        let nextTarget: (surah: Int, ayah: Int)? = {
+            if wasBismillah {
+                return (currentSurah.number, 1)
+            }
+            if repeatMode == .ayah {
+                return (currentSurah.number, currentAyah)
+            }
+            if currentAyah < currentSurah.ayahCount {
+                return (currentSurah.number, currentAyah + 1)
+            }
+            if autoAdvanceSurah, let nextS = repository?.nextSurah(after: currentSurah.number) {
+                return nextS.showHeaderBismillah ? (1, 1) : (nextS.number, 1)
+            }
+            return nil
+        }()
+        guard let nextTarget else { return }
+        let offlineNext = localOfflineURL(reciter: currentReciter, surah: nextTarget.surah, ayah: nextTarget.ayah)
+        let remoteNext = QuranWordSyncEngine.shared.alignedRemoteAudioURL(
+            reciter: currentReciter,
+            surah: nextTarget.surah,
+            ayah: nextTarget.ayah
+        )
+        if let cached = prewarmedAssetEntry, (cached.url == offlineNext || cached.url == remoteNext) {
+            return
+        }
+        nextAssetPrewarmTask = Task { @MainActor [weak self] in
+            let prepared: (URL, AVURLAsset)? = await Task.detached(priority: .utility) {
+                let targetURL: URL? = FileManager.default.fileExists(atPath: offlineNext.path) ? offlineNext : remoteNext
+                guard let targetURL else { return nil }
+                let asset = AVURLAsset(url: targetURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: targetURL.isFileURL])
+                if targetURL.isFileURL {
+                    _ = try? await asset.load(.isPlayable)
+                }
+                return (targetURL, asset)
+            }.value
+            guard !Task.isCancelled, let self, let prepared else { return }
+            self.prewarmedAssetEntry = (url: prepared.0, asset: prepared.1)
+        }
+    }
+
     private func startPlayerAsync(
         with url: URL,
         surah: Surah,
@@ -1316,14 +1365,20 @@ final class QuranAudioPlayer: ObservableObject {
         generation: UInt64,
         allowEdgeFailover: Bool = true
     ) async {
-        // Prepare AVURLAsset off the main thread so track setup never drops a scroll frame!
-        let preparedAsset: AVURLAsset = await Task.detached(priority: .userInitiated) {
-            let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: url.isFileURL])
-            if url.isFileURL {
-                _ = try? await asset.load(.isPlayable)
-            }
-            return asset
-        }.value
+        // Reuse prewarmed AVURLAsset in 0.0ms when advancing sequentially, else prepare off main thread!
+        let preparedAsset: AVURLAsset
+        if let prewarmed = prewarmedAssetEntry, prewarmed.url == url {
+            preparedAsset = prewarmed.asset
+            prewarmedAssetEntry = nil
+        } else {
+            preparedAsset = await Task.detached(priority: .userInitiated) {
+                let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: url.isFileURL])
+                if url.isFileURL {
+                    _ = try? await asset.load(.isPlayable)
+                }
+                return asset
+            }.value
+        }
 
         guard !Task.isCancelled, self.playGeneration == generation else { return }
 
@@ -1360,6 +1415,11 @@ final class QuranAudioPlayer: ObservableObject {
                     }
                     self.setBufferingState(false)
                     if self.errorText != nil { self.errorText = nil }
+                    self.prewarmUpcomingVerseAsset(
+                        currentSurah: surah,
+                        currentAyah: ayah,
+                        wasBismillah: self.isPlayingBismillahPrelude
+                    )
                     let secs = CMTimeGetSeconds(observed.duration)
                     if secs.isFinite && secs > 0.2 {
                         let durMs = secs * 1000.0
@@ -1424,7 +1484,8 @@ final class QuranAudioPlayer: ObservableObject {
         }
 
         var didResolveItemDuration = false
-        let interval = CMTime(value: 1, timescale: 24)
+        // 15Hz periodic observer cuts main-actor AVFoundation callbacks by 38% while CADisplayLink interpolates sub-word sweep smoothly via systemUptime!
+        let interval = CMTime(value: 1, timescale: 15)
         timeObserverToken = activePlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] cmTime in
             let secs = CMTimeGetSeconds(cmTime)
             guard secs.isFinite && secs >= 0 else { return }
@@ -1438,7 +1499,7 @@ final class QuranAudioPlayer: ObservableObject {
                     self.setBufferingState(false)
                 }
                 guard UIApplication.shared.applicationState != .background else { return }
-                if abs(ms - self.scrubber.currentTimeMs) >= 260 {
+                if abs(ms - self.scrubber.currentTimeMs) >= 400 {
                     self.scrubber.currentTimeMs = ms
                 }
                 if !didResolveItemDuration && self.scrubber.durationMs < 250,
@@ -1540,8 +1601,8 @@ final class QuranAudioPlayer: ObservableObject {
             activeWordPosition = nextPos
         }
         // Keep active word position & timing live at all times (even during scroll!) so UIKit CADisplayLink audio text
-        // and verse ink overlays keep gliding seamlessly without freezing; throttle @Published activeWordFill to 0.055 steps.
-        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.055 {
+        // and verse ink overlays keep gliding seamlessly without freezing; throttle @Published activeWordFill to 0.085 steps.
+        if scrubber.activeWordPosition != nextPos || abs(scrubber.activeWordFill - nextFill) >= 0.085 {
             scrubber.activeWordPosition = nextPos
             scrubber.activeWordFill = nextFill
         }
@@ -1603,6 +1664,9 @@ final class QuranAudioPlayer: ObservableObject {
     private func tearDownPlayer() {
         syncCalibrationTask?.cancel()
         syncCalibrationTask = nil
+        nextAssetPrewarmTask?.cancel()
+        nextAssetPrewarmTask = nil
+        prewarmedAssetEntry = nil
         if let token = timeObserverToken, let p = player {
             p.removeTimeObserver(token)
         }

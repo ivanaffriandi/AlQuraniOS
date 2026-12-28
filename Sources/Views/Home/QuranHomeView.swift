@@ -41,12 +41,13 @@ struct QuranHomeView: View {
     @State private var currentTimeZone: TimeZone = .current
     @State private var isPrayerSlimPill: Bool = false
     @State private var isHeroCardOffscreen: Bool = false
+    @State private var isWidgetsSectionOffscreen: Bool = false
+    @State private var morphScrollCeilingY: CGFloat = 290
     @State private var heroRestingRect: CGRect = .zero
     @State private var widgetRestingRects: [UUID: CGRect] = [:]
     @State private var liveScrollY: CGFloat = 0
     @State private var liveScrollVelocityY: CGFloat = 0
     @State private var pendingScrollToTopTick: Int = 0
-    @State private var homeScrollSettleTask: Task<Void, Never>? = nil
     @State private var searchOrbRect: CGRect = .zero
     @State private var dailyTafsirTarget: TafsirSheetTarget? = nil
     @State private var isEditingWidgets: Bool = false
@@ -245,6 +246,7 @@ struct QuranHomeView: View {
                                         } action: { nextRect in
                                             if nextRect.width > 40 && nextRect != heroRestingRect {
                                                 heroRestingRect = nextRect
+                                                recomputeMorphScrollCeiling()
                                             }
                                         }
 
@@ -304,52 +306,60 @@ struct QuranHomeView: View {
                             }
                         }
                         .onChange(of: pendingScrollToTopTick) { _, _ in
-                            homeScrollSettleTask?.cancel()
                             withAnimation(QuranLiquidSpring.viscous) {
                                 isPrayerSlimPill = false
                                 isHeroCardOffscreen = false
+                                isWidgetsSectionOffscreen = false
                                 homeScrollProxy.scrollTo("read-root-top", anchor: .top)
                             }
                         }
-                        .onScrollGeometryChange(for: CGFloat.self) { geo in
+                        .onChange(of: store.homeWidgetSlots.count) { _, nextCount in
+                            if nextCount == 0 {
+                                widgetRestingRects.removeAll()
+                            }
+                            recomputeMorphScrollCeiling()
+                        }
+                        .onScrollPhaseChange { oldPhase, newPhase in
+                            guard (oldPhase == .interacting || oldPhase == .decelerating),
+                                  newPhase == .idle,
+                                  !isSearchExpanded,
+                                  !isEditingWidgets else { return }
+                            let p = heroMorphProgress
+                            if p > 0.08 && p < 0.92 {
+                                withAnimation(.interpolatingSpring(mass: 0.72, stiffness: 250, damping: 24)) {
+                                    if p >= 0.44 {
+                                        homeScrollProxy.scrollTo("home-post-hero-anchor", anchor: UnitPoint(x: 0.5, y: 0.07))
+                                    } else {
+                                        homeScrollProxy.scrollTo("read-root-top", anchor: .top)
+                                    }
+                                }
+                            }
+                        }
+                        .onScrollGeometryChange(for: CGFloat.self) { [morphScrollCeilingY] geo in
                             let rawY = geo.contentOffset.y + geo.contentInsets.top
                             let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
                             let clamped = min(max(-72.0, rawY), maxOffset)
-                            // High-precision 0.25pt tracking inside the active card/widget morph horizon; locked constant beyond 1280pt for 0% CPU deep-list scrolling!
-                            if clamped <= 1280.0 {
-                                return (clamped * 4.0).rounded() * 0.25
+                            // Sub-pixel 0.5pt tracking strictly inside the active card/widget morph horizon; locked beyond morphScrollCeilingY so scrolling 114 Surahs causes ZERO root body re-evaluations!
+                            if clamped <= morphScrollCeilingY {
+                                return (clamped * 2.0).rounded() * 0.5
                             }
-                            return 1280.0 + ((clamped - 1280.0) / 96.0).rounded(.down) * 96.0
+                            return morphScrollCeilingY + ((clamped - morphScrollCeilingY) / 160.0).rounded(.down) * 160.0
                         } action: { oldY, nextY in
                             let dy = nextY - oldY
-                            if nextY <= 1280.0 || oldY <= 1280.0 {
-                                liveScrollY = nextY
+                            if nextY <= morphScrollCeilingY || oldY <= morphScrollCeilingY {
+                                liveScrollY = min(nextY, morphScrollCeilingY + 8.0)
                                 liveScrollVelocityY = min(1.0, max(-1.0, (liveScrollVelocityY * 0.55) + (dy / 22.0) * 0.45))
-
-                                homeScrollSettleTask?.cancel()
-                                if abs(dy) > 0.05 && nextY > 1.0 && nextY < 240.0 && !isSearchExpanded && !isEditingWidgets {
-                                    homeScrollSettleTask = Task { @MainActor in
-                                        try? await Task.sleep(nanoseconds: 230_000_000)
-                                        guard !Task.isCancelled else { return }
-                                        let p = heroMorphProgress
-                                        if p > 0.06 && p < 0.94 {
-                                            withAnimation(.interpolatingSpring(mass: 0.72, stiffness: 250, damping: 24)) {
-                                                if p >= 0.44 {
-                                                    homeScrollProxy.scrollTo("home-post-hero-anchor", anchor: UnitPoint(x: 0.5, y: 0.09))
-                                                } else {
-                                                    homeScrollProxy.scrollTo("read-root-top", anchor: .top)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                             }
 
                             let oldBand = Int((max(0, oldY) / 24.0).rounded(.down))
                             let nextBand = Int((max(0, nextY) / 24.0).rounded(.down))
-                            let offscreen = (nextBand >= 12)
+                            let offscreen = (nextBand >= 11)
                             if isHeroCardOffscreen != offscreen {
                                 isHeroCardOffscreen = offscreen
+                            }
+                            let widgetsOff = (nextY > morphScrollCeilingY + 24.0)
+                            if isWidgetsSectionOffscreen != widgetsOff {
+                                isWidgetsSectionOffscreen = widgetsOff
                             }
                             let delta = nextBand - oldBand
                             guard delta != 0 else { return }
@@ -1554,7 +1564,32 @@ struct QuranHomeView: View {
         return nil
     }
 
+    private func recomputeMorphScrollCeiling() {
+        let activeIDs = Set(store.homeWidgetSlots.map(\.id))
+        let maxWidgetBottom = widgetRestingRects
+            .filter { activeIDs.contains($0.key) }
+            .values
+            .map(\.maxY)
+            .max() ?? 0
+        let targetCeiling = min(1240.0, max(258.0, max(heroRestingRect.maxY, maxWidgetBottom) + 42.0))
+        if abs(targetCeiling - morphScrollCeilingY) > 4.0 {
+            morphScrollCeilingY = targetCeiling
+        }
+    }
+
+    private var areHomeAmbientWidgetsPaused: Bool {
+        isWidgetsSectionOffscreen
+            || store.selectedTab != .read
+            || !store.navigationPath.isEmpty
+            || isSearchExpanded
+            || store.isInsideSurahReader
+    }
+
     private var lastReadHeroCard: some View {
+        lastReadHeroCardView(isStaticMorphSnapshot: false)
+    }
+
+    private func lastReadHeroCardView(isStaticMorphSnapshot: Bool) -> some View {
         let t = theme.tokens
         let isDark = isDarkResolved
         let lang = store.language
@@ -1740,8 +1775,9 @@ struct QuranHomeView: View {
                 QuranSurahAtmosphereBackground(
                     surahNumber: surah?.number ?? 1,
                     isDark: isDark,
-                    isPaused: isHeroCardOffscreen || store.selectedTab != .read || !store.navigationPath.isEmpty || isSearchExpanded || store.isInsideSurahReader || QuranChromeOrchestrator.shared.activeDrawerCount > 0,
-                    tokens: t
+                    isPaused: isStaticMorphSnapshot || isHeroCardOffscreen || store.selectedTab != .read || !store.navigationPath.isEmpty || isSearchExpanded || store.isInsideSurahReader || QuranChromeOrchestrator.shared.activeDrawerCount > 0,
+                    tokens: t,
+                    isStaticSnapshot: isStaticMorphSnapshot
                 )
                 .id("hero-surah-atmo-\(surah?.number ?? 1)")
                 .transition(.blurReplace)
@@ -1833,16 +1869,13 @@ struct QuranHomeView: View {
         let pullDirX = min(1.0, max(0.35, dx / 95.0))
         let streamTiltDeg = Double(min(5.2, max(-5.2, (dx / 150.0) * 4.2)) * sin(u * .pi))
 
-        // PROGRESSIVE EARLY LIQUEFACTION: card image & text melt smoothly starting at rawP = 0.03..0.48
-        // into swirling tinted Liquid Glass rather than shrinking as a rigid rectangular picture!
-        let cardOpacity = Double(1.0 - Self.smootherStep(0.07, 0.46, rawP))
-        let cardBlur = Self.smoothStep(0.02, 0.45, rawP) * 11.0
+        // PROGRESSIVE EARLY LIQUEFACTION: hardware-composited opacity + keystone warp + chromatic liquid glass swirl (zero per-frame Gaussian blur texture churn!)
+        let cardOpacity = Double(1.0 - Self.smootherStep(0.06, 0.44, rawP))
         let vesselVisibility: Double = 1.0
-        let glassOrbOpacity = Double(Self.smootherStep(0.04, 0.30, rawP))
-        let orbIconReveal = Self.smootherStep(0.52, 0.88, rawP)
+        let glassOrbOpacity = Double(Self.smootherStep(0.04, 0.28, rawP))
+        let orbIconReveal = Self.smootherStep(0.50, 0.86, rawP)
         let orbIconOpacity = Double(orbIconReveal)
-        let orbIconScale = 0.64 + 0.36 * orbIconReveal
-        let orbIconBlur = (1.0 - orbIconReveal) * 3.2
+        let orbIconScale = 0.66 + 0.34 * orbIconReveal
         let lensMeniscusOpacity = Double(flowBell) * (isDark ? 0.52 : 0.84) * vesselVisibility
         let shadowAlpha = (isDark ? 0.36 : 0.14) * vesselVisibility
         let shadowRadius = 15.0 - 8.0 * u
@@ -1892,7 +1925,7 @@ struct QuranHomeView: View {
                             )
 
                             if cardOpacity > 0.01 {
-                                lastReadHeroCard
+                                lastReadHeroCardView(isStaticMorphSnapshot: true)
                                     .frame(width: heroW, height: heroH)
                                     .modifier(QuranLiquidKeystoneWarpEffect(progress: u, pullDirectionX: pullDirX))
                                     .scaleEffect(
@@ -1900,7 +1933,6 @@ struct QuranHomeView: View {
                                         y: max(0.14, liveH / heroH),
                                         anchor: .center
                                     )
-                                    .blur(radius: cardBlur)
                                     .opacity(cardOpacity * vesselVisibility)
                                     .allowsHitTesting(false)
                             }
@@ -1929,7 +1961,6 @@ struct QuranHomeView: View {
                                 )
                                 .foregroundStyle(t.primaryInk)
                                 .scaleEffect(orbIconScale)
-                                .blur(radius: orbIconBlur)
                                 .opacity(orbIconOpacity)
                             }
                         }
@@ -2028,15 +2059,13 @@ struct QuranHomeView: View {
         let pullDirX = min(1.0, max(0.35, dx / 90.0))
         let streamTiltDeg = Double(min(5.6, max(-5.6, (dx / 145.0) * 4.4)) * sin(Self.smootherStep(0.04, 0.94, rawP) * .pi))
 
-        // Early progressive liquefaction into swirling colored Liquid Glass
-        let cardOpacity = Double(1.0 - Self.smootherStep(0.07, 0.48, rawP))
-        let cardBlur = Self.smoothStep(0.02, 0.46, rawP) * 11.0
+        // Early progressive liquefaction into swirling colored Liquid Glass (zero per-frame Gaussian blur texture reallocation!)
+        let cardOpacity = Double(1.0 - Self.smootherStep(0.06, 0.46, rawP))
         let vesselVisibility = Double(1.0 - Self.smootherStep(0.88, 0.992, rawP))
-        let glassOrbOpacity = Double(Self.smootherStep(0.04, 0.30, rawP)) * vesselVisibility
-        let orbIconReveal = Self.smootherStep(0.54, 0.88, rawP)
+        let glassOrbOpacity = Double(Self.smootherStep(0.04, 0.28, rawP)) * vesselVisibility
+        let orbIconReveal = Self.smootherStep(0.52, 0.86, rawP)
         let orbIconOpacity = Double(orbIconReveal) * vesselVisibility
-        let orbIconScale = 0.64 + 0.38 * orbIconReveal
-        let orbIconBlur = (1.0 - orbIconReveal) * 3.2
+        let orbIconScale = 0.66 + 0.36 * orbIconReveal
         let lensMeniscusOpacity = Double(flowBell) * (isDark ? 0.52 : 0.84) * vesselVisibility
         let shadowAlpha = (isDark ? 0.36 : 0.14) * vesselVisibility
         let shadowRadius = 15.0 - 8.0 * u
@@ -2099,7 +2128,7 @@ struct QuranHomeView: View {
                             )
 
                             if cardOpacity > 0.01 {
-                                widgetCardBody(kind: slot.kind, isSquare: isSquare, tokens: t, lang: lang)
+                                widgetCardBody(kind: slot.kind, isSquare: isSquare, tokens: t, lang: lang, isPaused: true)
                                     .padding(16)
                                     .frame(width: startW, height: startH, alignment: .topLeading)
                                     .clipped()
@@ -2109,7 +2138,8 @@ struct QuranHomeView: View {
                                             tokens: t,
                                             isDark: isDark,
                                             isSquare: isSquare,
-                                            presetID: store.prayerCityPresetID
+                                            presetID: store.prayerCityPresetID,
+                                            isPaused: true
                                         )
                                     )
                                     .frame(width: startW, height: startH)
@@ -2119,7 +2149,6 @@ struct QuranHomeView: View {
                                         y: max(0.14, liveH / startH),
                                         anchor: .center
                                     )
-                                    .blur(radius: cardBlur)
                                     .opacity(cardOpacity * vesselVisibility)
                                     .allowsHitTesting(false)
                             }
@@ -2143,7 +2172,6 @@ struct QuranHomeView: View {
                                 QuranRoundedIcon(glyph: .widgetBento, size: iconSz, strokeWidth: 1.8)
                                     .foregroundStyle(t.primaryInk)
                                     .scaleEffect(orbIconScale)
-                                    .blur(radius: orbIconBlur)
                                     .opacity(orbIconOpacity)
                             }
                         }
@@ -2193,6 +2221,7 @@ struct QuranHomeView: View {
     ) -> some View {
         let wp = widgetMorphProgress(for: slot.id)
         let isDragged = (draggingWidgetSlotID == slot.id)
+        let widgetPaused = (wp > 0.002) || areHomeAmbientWidgetsPaused
 
         IOSJiggleWidgetContainer(
             slot: slot,
@@ -2201,6 +2230,7 @@ struct QuranHomeView: View {
             wideHeight: wideHeight,
             isEditing: isEditingWidgets,
             isBeingDragged: isDragged,
+            isBackdropPaused: widgetPaused,
             phaseSeed: phaseSeed,
             onEnterEditMode: enterWidgetJiggleMode,
             onPrimaryTap: { handleWidgetPrimaryTap(slot.kind) },
@@ -2296,7 +2326,13 @@ struct QuranHomeView: View {
                 }
             }
         ) {
-            widgetCardBody(kind: slot.kind, isSquare: isSquare, tokens: t, lang: lang)
+            widgetCardBody(
+                kind: slot.kind,
+                isSquare: isSquare,
+                tokens: t,
+                lang: lang,
+                isPaused: widgetPaused
+            )
         }
         .zIndex(isDragged ? 40 : 1)
         .transition(
@@ -2312,6 +2348,7 @@ struct QuranHomeView: View {
         } action: { nextRect in
             if !isDragged && nextRect.width > 40 && widgetRestingRects[slot.id] != nextRect {
                 widgetRestingRects[slot.id] = nextRect
+                recomputeMorphScrollCeiling()
             }
         }
     }
@@ -2706,8 +2743,10 @@ struct QuranHomeView: View {
         kind: HomeSmartWidgetKind,
         isSquare: Bool,
         tokens t: QuranThemeTokens,
-        lang: AppLanguage
+        lang: AppLanguage,
+        isPaused: Bool = false
     ) -> some View {
+        let effectivePaused = isPaused || areHomeAmbientWidgetsPaused
         switch kind {
         case .prayerSky:
             prayerSkyWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
@@ -2731,7 +2770,8 @@ struct QuranHomeView: View {
                 tokens: t,
                 lang: lang,
                 presetID: store.prayerCityPresetID,
-                timeZone: currentTimeZone
+                timeZone: currentTimeZone,
+                isPaused: effectivePaused
             )
         case .khatam:
             khatamWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
@@ -4046,11 +4086,13 @@ struct HomeWidgetAtmosphericBackdrop: View {
     let isDark: Bool
     var isSquare: Bool = false
     var presetID: String = "jakarta"
+    var isPaused: Bool = false
     var allowInSheetPreview: Bool = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         let now = Date()
+        let effectivePaused = isPaused || (!allowInSheetPreview && (store.selectedTab != .read || !store.navigationPath.isEmpty || store.isInsideSurahReader))
         let isCelestialSky: Bool = {
             switch kind {
             case .prayerSky, .fasting, .lunarStreak, .hijriHorizon, .tasbihSanctuary:
@@ -4072,6 +4114,7 @@ struct HomeWidgetAtmosphericBackdrop: View {
                     hijriDay: hDay,
                     isSquare: isSquare,
                     horizonBiome: .alpineRidge,
+                    isPaused: effectivePaused,
                     allowInSheetPreview: allowInSheetPreview
                 )
 
@@ -4085,6 +4128,7 @@ struct HomeWidgetAtmosphericBackdrop: View {
                     hijriDay: hDay,
                     isSquare: isSquare,
                     horizonBiome: .desertDunes,
+                    isPaused: effectivePaused,
                     allowInSheetPreview: allowInSheetPreview
                 )
 
@@ -4098,6 +4142,7 @@ struct HomeWidgetAtmosphericBackdrop: View {
                     isSquare: isSquare,
                     horizonBiome: .galacticMassif,
                     forcedNocturnalIllumination: illum,
+                    isPaused: effectivePaused,
                     allowInSheetPreview: allowInSheetPreview
                 )
 
@@ -4113,6 +4158,7 @@ struct HomeWidgetAtmosphericBackdrop: View {
                     isSquare: isSquare,
                     horizonBiome: .desertDunes,
                     forcedNocturnalIllumination: hIllum,
+                    isPaused: effectivePaused,
                     allowInSheetPreview: allowInSheetPreview
                 )
 
@@ -4125,6 +4171,7 @@ struct HomeWidgetAtmosphericBackdrop: View {
                     hijriDay: hDay,
                     isSquare: isSquare,
                     horizonBiome: .mirrorFjordLake,
+                    isPaused: effectivePaused,
                     allowInSheetPreview: allowInSheetPreview
                 )
 
@@ -4138,8 +4185,9 @@ struct HomeWidgetAtmosphericBackdrop: View {
                     QuranSurahAtmosphereBackground(
                         surahNumber: sceneSurah,
                         isDark: isDark,
-                        isPaused: false,
+                        isPaused: effectivePaused,
                         tokens: tokens,
+                        isStaticSnapshot: isPaused && !allowInSheetPreview,
                         showReadabilityVeil: true,
                         allowInSheetPreview: allowInSheetPreview
                     )
@@ -4159,7 +4207,8 @@ struct HomeWidgetAtmosphericBackdrop: View {
                 QuranInAppQiblaAtmosphericBackdrop(
                     tokens: tokens,
                     isDark: isDark,
-                    isSquare: isSquare
+                    isSquare: isSquare,
+                    isPaused: effectivePaused
                 )
             }
 
@@ -4338,6 +4387,7 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
     let wideHeight: CGFloat
     let isEditing: Bool
     let isBeingDragged: Bool
+    var isBackdropPaused: Bool = false
     let phaseSeed: Double
     let onEnterEditMode: () -> Void
     let onPrimaryTap: () -> Void
@@ -4439,7 +4489,8 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
                     tokens: t,
                     isDark: isDark,
                     isSquare: isSquare,
-                    presetID: store.prayerCityPresetID
+                    presetID: store.prayerCityPresetID,
+                    isPaused: isBackdropPaused
                 )
             )
             .frame(width: slotW, height: slotH)
@@ -6425,7 +6476,8 @@ struct HabitJourneySummaryPageView: View {
                 edition: theme,
                 tokens: t,
                 isDark: isDark,
-                valence: headlineValence
+                valence: headlineValence,
+                isPaused: store.selectedTab != .settings || store.isInsideSettingsSubpage
             )
         )
     }
