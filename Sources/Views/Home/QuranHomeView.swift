@@ -131,23 +131,29 @@ struct QuranHomeView: View {
 
     private var heroMorphProgress: CGFloat {
         guard !isSearchExpanded,
-              !isEditingWidgets else { return 0.0 }
+              !isEditingWidgets,
+              liveScrollY > 2.0 else { return 0.0 }
         let rect = heroLiveRect
         guard rect.width > 60, rect.height > 60 else { return 0.0 }
-        let startY: CGFloat = 90.0
-        let span: CGFloat = max(152.0, rect.height * 1.14)
-        return min(1.0, max(0.0, (startY - rect.minY) / span))
+        // Anchor trigger strictly below heroRestingRect.minY so at rest (liveScrollY == 0) progress is GUARANTEED 0.0!
+        let restTop = max(56.0, heroRestingRect.minY)
+        let triggerY = restTop - 2.0
+        let span = max(136.0, rect.height * 1.02)
+        return min(1.0, max(0.0, (triggerY - rect.minY) / span))
     }
 
     private func widgetMorphProgress(for slotID: UUID) -> CGFloat {
         guard !isSearchExpanded,
               !isEditingWidgets,
+              liveScrollY > 6.0,
+              let resting = widgetRestingRects[slotID],
               let rect = widgetLiveRect(for: slotID),
               rect.width > 50,
               rect.height > 50 else { return 0.0 }
-        let startY: CGFloat = 86.0
-        let span: CGFloat = max(136.0, rect.height * 1.04)
-        return min(1.0, max(0.0, (startY - rect.minY) / span))
+        let triggerY = min(64.0, resting.minY - 6.0)
+        guard rect.minY < triggerY else { return 0.0 }
+        let span = max(132.0, rect.height * 0.98)
+        return min(1.0, max(0.0, (triggerY - rect.minY) / span))
     }
 
     private var absorbedWidgetCount: Int {

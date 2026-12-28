@@ -1126,15 +1126,15 @@ struct QuranMoodSummaryOpticalBackdrop: View {
             return Self.mixUIColor(sig.horizonTint, with: moodUI, amount: 0.24)
         }()
 
-        let skyTopUI = Self.mixUIColor(surfaceUI, with: sig.skyTint, amount: isDark ? 0.62 : 0.48)
-        let skyMidUI = Self.mixUIColor(surfaceUI, with: horizonInflected, amount: isDark ? 0.42 : 0.38)
-        let glowUI = Self.mixUIColor(horizonInflected, with: .white, amount: isDark ? 0.16 : 0.34)
-        let farUI = Self.mixUIColor(surfaceUI, with: sig.ridgeTint, amount: isDark ? 0.54 : 0.28)
-        let midUI = Self.mixUIColor(surfaceUI, with: Self.mixUIColor(sig.ridgeTint, with: accentUI, amount: 0.24), amount: isDark ? 0.72 : 0.40)
-        let waterUI = Self.mixUIColor(surfaceUI, with: sig.ridgeTint, amount: isDark ? 0.82 : 0.34)
+        let skyTopUI = Self.mixUIColor(surfaceUI, with: sig.skyTint, amount: isDark ? 0.80 : 0.78)
+        let skyMidUI = Self.mixUIColor(surfaceUI, with: horizonInflected, amount: isDark ? 0.64 : 0.68)
+        let glowUI = Self.mixUIColor(horizonInflected, with: .white, amount: isDark ? 0.18 : 0.24)
+        let farUI = Self.mixUIColor(surfaceUI, with: sig.ridgeTint, amount: isDark ? 0.70 : 0.52)
+        let midUI = Self.mixUIColor(surfaceUI, with: Self.mixUIColor(sig.ridgeTint, with: accentUI, amount: 0.28), amount: isDark ? 0.84 : 0.64)
+        let waterUI = Self.mixUIColor(surfaceUI, with: sig.ridgeTint, amount: isDark ? 0.90 : 0.58)
         let mistUI = isDark
-            ? Self.mixUIColor(horizonInflected, with: .white, amount: 0.32)
-            : Self.mixUIColor(.white, with: horizonInflected, amount: 0.22)
+            ? Self.mixUIColor(horizonInflected, with: .white, amount: 0.36)
+            : Self.mixUIColor(.white, with: horizonInflected, amount: 0.18)
 
         return (
             MoodLandscapePalette(
@@ -1175,16 +1175,16 @@ struct QuranMoodSummaryOpticalBackdrop: View {
                     let w = sz.width
                     let h = sz.height
                     guard w > 16, h > 16 else { return }
-                    let horizonY = h * 0.67
+                    let horizonY = h * 0.56
 
-                    // 1. Theme-Harmonized Rayleigh & Horizon Sky
+                    // 1. Rich Theme-Harmonized Rayleigh & Horizon Sky (Zero White Paper Washout!)
                     ctx.fill(
                         Path(CGRect(x: 0, y: 0, width: w, height: h)),
                         with: .linearGradient(
                             Gradient(stops: [
                                 .init(color: p.skyZenith, location: 0.0),
-                                .init(color: p.skyMid, location: 0.54),
-                                .init(color: p.horizonGlow.opacity(isDark ? 0.62 : 0.78), location: 0.70),
+                                .init(color: p.skyMid, location: 0.42),
+                                .init(color: p.horizonGlow.opacity(isDark ? 0.74 : 0.88), location: 0.62),
                                 .init(color: p.nearWater, location: 1.0)
                             ]),
                             startPoint: CGPoint(x: w * 0.5, y: 0),
@@ -1192,134 +1192,217 @@ struct QuranMoodSummaryOpticalBackdrop: View {
                         )
                     )
 
-                    // 2. Soft Breathing Optical Horizon Light Bloom Through the Distant Valley Pass
+                    // 2. Breathing Horizon Light Source & Slanting Crepuscular Morning Sunbeams Across the Upper Card!
                     let breath = 0.5 + 0.5 * sin(phase * 0.48)
-                    let lightCenter = CGPoint(x: w * (0.73 + 0.018 * sin(phase * 0.24)), y: horizonY - h * 0.07)
-                    let bloomRX = w * 0.52
-                    let bloomRY = h * 0.48
+                    let lightU = 0.76 + 0.018 * sin(phase * 0.24)
+                    let lightCenter = CGPoint(x: w * CGFloat(lightU), y: horizonY - h * 0.14)
+                    let bloomRX = w * 0.56
+                    let bloomRY = h * 0.54
                     ctx.fill(
                         Path(ellipseIn: CGRect(x: lightCenter.x - bloomRX, y: lightCenter.y - bloomRY, width: bloomRX * 2, height: bloomRY * 2)),
                         with: .radialGradient(
                             Gradient(stops: [
-                                .init(color: p.horizonGlow.opacity((isDark ? 0.44 : 0.68) + 0.08 * breath), location: 0.0),
-                                .init(color: p.mistTint.opacity(isDark ? 0.16 : 0.30), location: 0.48),
+                                .init(color: p.horizonGlow.opacity((isDark ? 0.52 : 0.78) + 0.08 * breath), location: 0.0),
+                                .init(color: p.mistTint.opacity(isDark ? 0.20 : 0.36), location: 0.48),
                                 .init(color: .clear, location: 1.0)
                             ]),
                             center: lightCenter,
-                            startRadius: 4,
+                            startRadius: 3,
                             endRadius: max(bloomRX, bloomRY)
                         )
                     )
 
-                    // 3. Drifting High-Altitude Soft Cloud & Troposphere Mist Strata (Feathered Optical Density — Zero Cartoon Shapes!)
-                    for band in 0..<4 {
-                        let fb = Double(band)
-                        let drift = fmod(phase * (0.010 + fb * 0.004) + fb * 0.29 + seed * 0.07, 1.44) - 0.22
-                        let cx = w * CGFloat(drift)
-                        let cy = h * CGFloat(0.17 + fb * 0.095 + 0.012 * sin(phase * 0.35 + fb))
-                        let cw = w * CGFloat(0.32 + (fb.truncatingRemainder(dividingBy: 2.0)) * 0.12)
-                        let ch = h * CGFloat(0.085 + fb * 0.014)
+                    // Volumetric slanting crepuscular light shafts visible right behind the upper Mood header!
+                    for ray in 0..<4 {
+                        let fr = Double(ray)
+                        let originX = lightCenter.x + w * CGFloat(-0.08 + fr * 0.05)
+                        let originY = h * -0.08
+                        let spreadLeft = originX - w * CGFloat(0.24 + fr * 0.07)
+                        let spreadRight = originX - w * CGFloat(0.11 + fr * 0.05)
+                        var beam = Path()
+                        beam.move(to: CGPoint(x: originX - 8, y: originY))
+                        beam.addLine(to: CGPoint(x: originX + 10, y: originY))
+                        beam.addLine(to: CGPoint(x: spreadRight, y: h * 0.78))
+                        beam.addLine(to: CGPoint(x: spreadLeft, y: h * 0.78))
+                        beam.closeSubpath()
+                        let rayShimmer = 0.72 + 0.28 * sin(phase * 0.55 + fr * 1.4)
                         ctx.fill(
-                            Path(ellipseIn: CGRect(x: cx - cw, y: cy - ch, width: cw * 2, height: ch * 2)),
-                            with: .radialGradient(
-                                Gradient(colors: [
-                                    p.mistTint.opacity(isDark ? 0.14 : 0.36),
-                                    p.mistTint.opacity(isDark ? 0.05 : 0.14),
-                                    .clear
+                            beam,
+                            with: .linearGradient(
+                                Gradient(stops: [
+                                    .init(color: p.mistTint.opacity((isDark ? 0.13 : 0.28) * rayShimmer), location: 0.0),
+                                    .init(color: p.horizonGlow.opacity((isDark ? 0.07 : 0.15) * rayShimmer), location: 0.55),
+                                    .init(color: .clear, location: 1.0)
                                 ]),
-                                center: CGPoint(x: cx, y: cy),
-                                startRadius: 2,
-                                endRadius: max(cw, ch)
+                                startPoint: CGPoint(x: originX, y: 0),
+                                endPoint: CGPoint(x: spreadLeft, y: h * 0.78)
                             )
                         )
                     }
 
-                    // 4. Two Aerial-Perspective Distant Misty Valley Ridges (Smooth Natural FBM Topography)
-                    let steps = 44
-                    for tier in 0..<2 {
-                        let isNearTier = (tier == 1)
-                        let baseFrac: CGFloat = isNearTier ? 0.66 : 0.56
-                        let ampFrac: CGFloat = isNearTier ? 0.13 : 0.16
-                        let tierSeed = isNearTier ? 2.15 : 0.45
+                    // 3. Sculpted Sunlit Cumulus & Troposphere Cloud Banks Drifting Across the Upper Sky (y: 0.14h ... 0.38h)
+                    for band in 0..<3 {
+                        let fb = Double(band)
+                        let drift = fmod(phase * (0.011 + fb * 0.004) + fb * 0.34 + seed * 0.07, 1.46) - 0.23
+                        let cx = w * CGFloat(drift)
+                        let cy = h * CGFloat(0.16 + fb * 0.095)
+                        let cw = w * CGFloat(0.28 + fb * 0.05)
+                        let ch = h * CGFloat(0.075 + fb * 0.012)
+                        for lobe in 0..<4 {
+                            let fl = CGFloat(lobe) - 1.5
+                            let lx = cx + fl * cw * 0.28
+                            let ly = cy + abs(fl) * ch * 0.22
+                            let lrX = cw * (0.48 - abs(fl) * 0.08)
+                            let lrY = ch * (0.72 - abs(fl) * 0.10)
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: lx - lrX, y: ly - lrY, width: lrX * 2, height: lrY * 2)),
+                                with: .linearGradient(
+                                    Gradient(stops: [
+                                        .init(color: p.mistTint.opacity(isDark ? 0.24 : 0.54), location: 0.0),
+                                        .init(color: p.horizonGlow.opacity(isDark ? 0.12 : 0.24), location: 0.58),
+                                        .init(color: .clear, location: 1.0)
+                                    ]),
+                                    startPoint: CGPoint(x: lx, y: ly - lrY),
+                                    endPoint: CGPoint(x: lx, y: ly + lrY)
+                                )
+                            )
+                        }
+                    }
+
+                    // 4. Three 3D-Shaded Distant Mountain & Valley Ridges (Visible from y = 0.28h downward with sunlit & shaded facets!)
+                    let steps = 56
+                    let ridgeConfigs: [(base: CGFloat, amp: CGFloat, seedOff: Double, color: Color, alpha: Double)] = [
+                        (0.46, 0.15, 0.45, p.farRidge, isDark ? 0.52 : 0.42),
+                        (0.57, 0.14, 1.95, p.midRidge, isDark ? 0.72 : 0.56),
+                        (0.70, 0.12, 3.65, p.nearWater, isDark ? 0.86 : 0.68)
+                    ]
+
+                    for (tIdx, cfg) in ridgeConfigs.enumerated() {
+                        var pts: [CGPoint] = []
+                        pts.reserveCapacity(steps + 1)
                         var ridge = Path()
                         ridge.move(to: CGPoint(x: 0, y: h))
                         for s in 0...steps {
                             let u = Double(s) / Double(steps)
-                            let elev = Self.fbmRidgeHeight(u: u, seed: seed, tierOffset: tierSeed)
-                            let py = h * (baseFrac - ampFrac * CGFloat(elev))
-                            ridge.addLine(to: CGPoint(x: w * CGFloat(u), y: py))
+                            let elev = Self.fbmRidgeHeight(u: u, seed: seed, tierOffset: cfg.seedOff)
+                            let py = h * (cfg.base - cfg.amp * CGFloat(elev))
+                            let pt = CGPoint(x: w * CGFloat(u), y: py)
+                            pts.append(pt)
+                            ridge.addLine(to: pt)
                         }
                         ridge.addLine(to: CGPoint(x: w, y: h))
                         ridge.closeSubpath()
 
-                        let ridgeColor = isNearTier ? p.midRidge : p.farRidge
                         ctx.fill(
                             ridge,
                             with: .linearGradient(
                                 Gradient(colors: [
-                                    ridgeColor.opacity(isNearTier ? (isDark ? 0.72 : 0.52) : (isDark ? 0.46 : 0.34)),
-                                    p.nearWater.opacity(isDark ? 0.84 : 0.58)
+                                    cfg.color.opacity(cfg.alpha),
+                                    p.nearWater.opacity(min(0.95, cfg.alpha + 0.18))
                                 ]),
-                                startPoint: CGPoint(x: w * 0.5, y: h * 0.42),
-                                endPoint: CGPoint(x: w * 0.5, y: h)
+                                startPoint: CGPoint(x: lightCenter.x, y: h * (cfg.base - cfg.amp)),
+                                endPoint: CGPoint(x: w * 0.45, y: h)
                             )
                         )
 
-                        // Aerial valley mist veil nestled between distant ridges
-                        let mistY = h * (baseFrac + 0.02)
-                        ctx.fill(
-                            Path(CGRect(x: 0, y: mistY - h * 0.10, width: w, height: h * 0.20)),
+                        // 3D Sunlit Ridge Facets on sunward slopes + golden rim contour!
+                        for k in stride(from: 4, to: steps - 4, by: 7) {
+                            if pts[k].y <= pts[k - 2].y && pts[k].y <= pts[k + 2].y {
+                                let peak = pts[k]
+                                let sunIsRight = CGFloat(lightU) * w >= peak.x
+                                let flankIdx = sunIsRight ? min(steps, k + 5) : max(0, k - 5)
+                                let flank = pts[flankIdx]
+                                let spineBaseX = peak.x + (sunIsRight ? -w * 0.045 : w * 0.045)
+                                var litFacet = Path()
+                                litFacet.move(to: peak)
+                                litFacet.addLine(to: flank)
+                                litFacet.addLine(to: CGPoint(x: flank.x + (sunIsRight ? w * 0.03 : -w * 0.03), y: min(h, peak.y + h * 0.24)))
+                                litFacet.addLine(to: CGPoint(x: spineBaseX, y: min(h, peak.y + h * 0.24)))
+                                litFacet.closeSubpath()
+                                ctx.fill(
+                                    litFacet,
+                                    with: .linearGradient(
+                                        Gradient(colors: [
+                                            p.horizonGlow.opacity(isDark ? 0.22 : 0.34),
+                                            .clear
+                                        ]),
+                                        startPoint: peak,
+                                        endPoint: CGPoint(x: peak.x, y: min(h, peak.y + h * 0.22))
+                                    )
+                                )
+                            }
+                        }
+
+                        var crestLine = Path()
+                        if let first = pts.first {
+                            crestLine.move(to: first)
+                            for pt in pts.dropFirst() { crestLine.addLine(to: pt) }
+                        }
+                        ctx.stroke(
+                            crestLine,
                             with: .linearGradient(
-                                Gradient(colors: [
-                                    .clear,
-                                    p.mistTint.opacity(isNearTier ? (isDark ? 0.11 : 0.26) : (isDark ? 0.15 : 0.34)),
-                                    .clear
+                                Gradient(stops: [
+                                    .init(color: p.mistTint.opacity(0.08), location: 0.0),
+                                    .init(color: p.horizonGlow.opacity(isDark ? 0.42 : 0.62), location: min(0.95, max(0.15, lightU))),
+                                    .init(color: p.mistTint.opacity(0.14), location: 1.0)
                                 ]),
-                                startPoint: CGPoint(x: w * 0.5, y: mistY - h * 0.10),
-                                endPoint: CGPoint(x: w * 0.5, y: mistY + h * 0.10)
-                            )
+                                startPoint: CGPoint(x: 0, y: h * cfg.base),
+                                endPoint: CGPoint(x: w, y: h * cfg.base)
+                            ),
+                            style: StrokeStyle(lineWidth: 0.80, lineCap: .round)
                         )
+
+                        if tIdx < 2 {
+                            let mistY = h * (cfg.base + 0.02)
+                            ctx.fill(
+                                Path(CGRect(x: 0, y: mistY - h * 0.08, width: w, height: h * 0.16)),
+                                with: .linearGradient(
+                                    Gradient(colors: [
+                                        .clear,
+                                        p.mistTint.opacity(isDark ? 0.14 : 0.32),
+                                        .clear
+                                    ]),
+                                    startPoint: CGPoint(x: w * 0.5, y: mistY - h * 0.08),
+                                    endPoint: CGPoint(x: w * 0.5, y: mistY + h * 0.08)
+                                )
+                            )
+                        }
                     }
 
-                    // 5. Calm Mirror-Lake Water Shimmer Filaments Across the Lower Horizon
-                    for rIdx in 0..<7 {
-                        let fr = Double(rIdx) / 6.0
-                        let ry = horizonY + (h - horizonY) * CGFloat(0.14 + fr * 0.74)
+                    // 5. Calm Mirror-Lake Water Shimmer Filaments Across the Foreground Basin
+                    let waterTop = h * 0.68
+                    for rIdx in 0..<8 {
+                        let fr = Double(rIdx) / 7.0
+                        let ry = waterTop + (h - waterTop) * CGFloat(0.10 + fr * 0.78)
                         let shimmerPhase = sin(phase * 0.85 + Double(rIdx) * 1.47 + seed)
-                        let rx = lightCenter.x + CGFloat(shimmerPhase) * w * 0.045
-                        let rw = w * CGFloat(0.14 + (1.0 - fr) * 0.16)
-                        let rh: CGFloat = 1.15 + CGFloat(fr) * 0.75
-                        let alpha = (isDark ? 0.15 : 0.28) * (1.0 - fr * 0.55) * (0.65 + 0.35 * abs(shimmerPhase))
+                        let rx = lightCenter.x + CGFloat(shimmerPhase) * w * 0.05
+                        let rw = w * CGFloat(0.15 + (1.0 - fr) * 0.18)
+                        let rh: CGFloat = 1.1 + CGFloat(fr) * 0.75
+                        let alpha = (isDark ? 0.20 : 0.36) * (1.0 - fr * 0.50) * (0.65 + 0.35 * abs(shimmerPhase))
                         ctx.fill(
-                            Path( roundedRect: CGRect(x: rx - rw * 0.5, y: ry, width: rw, height: rh), cornerRadius: rh * 0.5 ),
+                            Path(roundedRect: CGRect(x: rx - rw * 0.5, y: ry, width: rw, height: rh), cornerRadius: rh * 0.5),
                             with: .color(p.mistTint.opacity(alpha))
                         )
                     }
                 }
             }
 
-            // Soft readability veil so 7-day botanical mood blooms and typography stay crisp in all 15 themes
+            // Ultra-light optical contrast veil (Zero noisy paper grain texture!)
             LinearGradient(
                 stops: [
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.26 : 0.34), location: 0.0),
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.14 : 0.18), location: 0.52),
-                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.36 : 0.38), location: 1.0)
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.10 : 0.12), location: 0.0),
+                    .init(color: Color.clear, location: 0.48),
+                    .init(color: tokens.elevatedSurface.opacity(isDark ? 0.18 : 0.16), location: 1.0)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
 
-            QuranTactileGrainOverlay(
-                isDark: isDark,
-                intensity: isDark ? 0.56 : 0.50
-            )
-            .blendMode(isDark ? .overlay : .multiply)
-
             // Studio optical top-edge specular sheen
             LinearGradient(
                 stops: [
-                    .init(color: Color.white.opacity(isDark ? 0.075 : 0.48), location: 0.0),
-                    .init(color: Color.white.opacity(0.0), location: 0.38)
+                    .init(color: Color.white.opacity(isDark ? 0.08 : 0.44), location: 0.0),
+                    .init(color: Color.white.opacity(0.0), location: 0.32)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottom

@@ -1003,9 +1003,9 @@ private enum SurahColorHarmonics {
         let phi2 = fmod(n * 0.5698402910 + 0.19, 1.0)
         let phi3 = fmod(n * 0.3247179572 + 0.37, 1.0)
 
-        let surahHueOffset = (phi1 - 0.5) * 0.145   // ±26° analogous atmospheric hue variation per Surah
-        let glowHueOffset = (phi2 - 0.5) * 0.115
-        let brightDelta = (phi3 - 0.5) * (isDark || isNocturnal ? 0.055 : 0.068)
+        let surahHueOffset = (phi1 - 0.5) * 0.30   // ±54° natural atmospheric hue dispersion so all 114 Surahs have distinct color identity!
+        let glowHueOffset = (phi2 - 0.5) * 0.22
+        let brightDelta = (phi3 - 0.5) * (isDark || isNocturnal ? 0.085 : 0.095)
 
         let canvasRGB = RGBA.from(tokens.canvas, isDark: isDark)
         let surfaceRGB = RGBA.from(tokens.elevatedSurface, isDark: isDark)
@@ -1039,16 +1039,17 @@ private enum SurahColorHarmonics {
         let satScale = (0.86 + phi2 * 0.28) * baseSatFactor
         let effectiveDark = isDark || isNocturnal
 
-        let skyMinSat = isMonochromeTheme ? 0.0 : (effectiveDark ? 0.16 : 0.06)
-        let skyMaxSat = isMonochromeTheme ? 0.03 : (effectiveDark ? 0.50 : 0.30)
-        let ridgeMinSat = isMonochromeTheme ? 0.0 : (effectiveDark ? 0.18 : 0.14)
-        let ridgeMaxSat = isMonochromeTheme ? 0.035 : (effectiveDark ? 0.54 : 0.50)
-        let glowMinSat = isMonochromeTheme ? 0.02 : (effectiveDark ? 0.16 : 0.14)
-        let glowMaxSat = isMonochromeTheme ? 0.12 : (effectiveDark ? 0.52 : 0.46)
+        let skyMinSat = isMonochromeTheme ? 0.0 : (effectiveDark ? 0.20 : 0.10)
+        let skyMaxSat = isMonochromeTheme ? 0.03 : (effectiveDark ? 0.58 : 0.42)
+        let ridgeMinSat = isMonochromeTheme ? 0.0 : (effectiveDark ? 0.22 : 0.18)
+        let ridgeMaxSat = isMonochromeTheme ? 0.035 : (effectiveDark ? 0.62 : 0.58)
+        let glowMinSat = isMonochromeTheme ? 0.02 : (effectiveDark ? 0.20 : 0.18)
+        let glowMaxSat = isMonochromeTheme ? 0.12 : (effectiveDark ? 0.60 : 0.54)
 
-        // Allow natural biome character (ocean blue, desert amber, alpine slate, nocturnal indigo) to breathe at 0.72 pull while still harmonizing with the active theme!
-        let huePull = isMonochromeTheme ? 0.94 : 0.72
-        let surfaceMix = isNocturnal && !isDark ? 0.06 : (isDark ? 0.24 : 0.22)
+        // Preserve each Surah's unique natural biome & time-of-day palette (ocean sapphire, oasis emerald, desert saffron, alpine dusk)
+        // at 0.38 optical theme marriage so every Surah looks distinct while never clashing with any of the 15 app themes!
+        let huePull = isMonochromeTheme ? 0.94 : 0.38
+        let surfaceMix = isNocturnal && !isDark ? 0.04 : (isDark ? 0.16 : 0.14)
 
         let zenith = RGBA.from(p.skyZenith, isDark: isDark)
             .gradedToThemeHue(targetHue: targetHue, huePull: huePull, satScale: satScale * 0.90, minSat: skyMinSat, maxSat: skyMaxSat, brightDelta: brightDelta)
@@ -1260,7 +1261,20 @@ private struct SurahSceneBlueprint: Sendable {
             case 2, 3, 4, 16, 23, 60, 65, 66, 80, 83, 85, 93, 95, 103:
                 return .terracedHighlands            // An-Nahl, At-Tin, Ad-Duha, Al-'Asr, Al-Buruj, Al-Baqarah, Ali 'Imran...
             default:
-                return .emeraldMistValleys           // Al-Fatihah, At-Tawbah, Al-Anbiya', Al-Ahzab, Az-Zumar, Al-Jumu'ah, Ash-Sharh, An-Nasr...
+                // Distribute all remaining Surahs deterministically across distinct scenic archetypes so ZERO Surahs get dumped into a single duplicate bucket!
+                let variedPool: [SurahTerrainArchetype] = [
+                    .emeraldMistValleys,
+                    .coastalCapeAndFjord,
+                    .windingRiverEstuary,
+                    .foldedAlpineMassif,
+                    .archipelagoMistySea,
+                    .troposphereCloudSea,
+                    .sheerCanyonMonoliths,
+                    .terracedHighlands,
+                    .silverRainNimbusLake,
+                    .sculptedDesertErgs
+                ]
+                return variedPool[(n * 7 + Int((u2 * 11.0).rounded())) % variedPool.count]
             }
         }()
 
@@ -1820,6 +1834,7 @@ struct QuranSurahAtmosphereBackground: View {
         let polygon = QuranHorizonOptics.closedTerrainPolygon(from: pts, w: w, h: h)
         let topY = pts.map(\.y).min() ?? (h * baseYFrac)
 
+        // 1. Base Atmospheric Elevation Body Fill
         ctx.fill(
             polygon,
             with: .linearGradient(
@@ -1831,6 +1846,126 @@ struct QuranSurahAtmosphereBackground: View {
                 endPoint: CGPoint(x: w * 0.5, y: h)
             )
         )
+
+        // 2. True 3D Chiaroscuro Mountain/Cliff Arête Spines & Sunlit vs Shaded Valley Facets (Rich Painterly Realism — Zero Flat Vector Hills!)
+        ctx.drawLayer { facetCtx in
+            facetCtx.clip(to: polygon)
+            let count = pts.count
+            let sunX = w * CGFloat(lightU)
+            var lastPeakIdx = -10
+
+            for k in 3..<(count - 3) {
+                let pCur = pts[k]
+                let isProminentPeak = pCur.y <= pts[k - 1].y
+                    && pCur.y <= pts[k + 1].y
+                    && pCur.y <= pts[k - 3].y + 1.2
+                    && pCur.y <= pts[k + 3].y + 1.2
+                guard isProminentPeak, (k - lastPeakIdx) >= 7 else { continue }
+                lastPeakIdx = k
+
+                let sunOnRight = sunX >= pCur.x
+                let ridgeDrop = max(24, h - pCur.y)
+                let spineBend = CGFloat(sin(seed * 2.1 + Double(k) * 0.73)) * w * 0.035
+                let midSpinePt = CGPoint(
+                    x: pCur.x + (sunOnRight ? -w * 0.022 : w * 0.022) + spineBend * 0.55,
+                    y: pCur.y + ridgeDrop * 0.46
+                )
+                let botSpinePt = CGPoint(
+                    x: pCur.x + (sunOnRight ? -w * 0.052 : w * 0.052) + spineBend,
+                    y: h + 4
+                )
+
+                // Sun-facing illuminated slope facet
+                let litSpan = min(count - 1, max(0, sunOnRight ? (k + 8) : (k - 8)))
+                var litPoly = Path()
+                litPoly.move(to: pCur)
+                if sunOnRight {
+                    for j in k...litSpan { litPoly.addLine(to: pts[j]) }
+                } else {
+                    for j in stride(from: k, through: litSpan, by: -1) { litPoly.addLine(to: pts[j]) }
+                }
+                litPoly.addLine(to: CGPoint(x: pts[litSpan].x + (sunOnRight ? w * 0.03 : -w * 0.03), y: h + 4))
+                litPoly.addLine(to: botSpinePt)
+                litPoly.addQuadCurve(to: pCur, control: midSpinePt)
+                litPoly.closeSubpath()
+
+                facetCtx.fill(
+                    litPoly,
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: rimColor.opacity(min(0.62, 0.22 + rimAlpha * 0.68)), location: 0.0),
+                            .init(color: crestColor.opacity(0.24), location: 0.52),
+                            .init(color: .clear, location: 1.0)
+                        ]),
+                        startPoint: pCur,
+                        endPoint: CGPoint(x: pCur.x, y: min(h, pCur.y + ridgeDrop * 0.85))
+                    )
+                )
+
+                // Leeward cool shaded valley facet + erosion gully rib
+                let shdSpan = min(count - 1, max(0, sunOnRight ? (k - 8) : (k + 8)))
+                var shdPoly = Path()
+                shdPoly.move(to: pCur)
+                shdPoly.addQuadCurve(to: botSpinePt, control: midSpinePt)
+                shdPoly.addLine(to: CGPoint(x: pts[shdSpan].x, y: h + 4))
+                if sunOnRight {
+                    for j in stride(from: shdSpan, through: k, by: 1) { shdPoly.addLine(to: pts[j]) }
+                } else {
+                    for j in stride(from: shdSpan, through: k, by: -1) { shdPoly.addLine(to: pts[j]) }
+                }
+                shdPoly.closeSubpath()
+
+                facetCtx.fill(
+                    shdPoly,
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: Color.black.opacity(0.22), location: 0.0),
+                            .init(color: baseColor.opacity(0.32), location: 0.58),
+                            .init(color: .clear, location: 1.0)
+                        ]),
+                        startPoint: pCur,
+                        endPoint: botSpinePt
+                    )
+                )
+
+                // Crisp sunlit arête spine edge highlight descending from the peak
+                var spineStroke = Path()
+                spineStroke.move(to: pCur)
+                spineStroke.addQuadCurve(to: botSpinePt, control: midSpinePt)
+                facetCtx.stroke(
+                    spineStroke,
+                    with: .linearGradient(
+                        Gradient(colors: [
+                            rimColor.opacity(min(0.70, rimAlpha * 0.95)),
+                            rimColor.opacity(0.0)
+                        ]),
+                        startPoint: pCur,
+                        endPoint: midSpinePt
+                    ),
+                    style: StrokeStyle(lineWidth: 0.75, lineCap: .round)
+                )
+            }
+
+            // Sedimentary cliff & terraced highland contour striations for canyon & terraced Surahs
+            if crease > 0.16 {
+                let strataBands = crease > 0.34 ? 4 : 2
+                for sIdx in 0..<strataBands {
+                    let depthShift = h * CGFloat(0.032 + Double(sIdx) * 0.038)
+                    var strataPath = Path()
+                    if let first = pts.first {
+                        strataPath.move(to: CGPoint(x: first.x, y: first.y + depthShift))
+                        for pPt in pts.dropFirst() {
+                            strataPath.addLine(to: CGPoint(x: pPt.x, y: pPt.y + depthShift * 0.86))
+                        }
+                    }
+                    facetCtx.stroke(
+                        strataPath,
+                        with: .color(rimColor.opacity(0.11 * (1.0 - Double(sIdx) * 0.22))),
+                        style: StrokeStyle(lineWidth: 0.65, lineCap: .round)
+                    )
+                }
+            }
+        }
 
         if rimAlpha > 0.01 {
             ctx.stroke(
@@ -2644,8 +2779,43 @@ struct QuranSurahAtmosphereBackground: View {
         drawHighCirrusFilaments(
             ctx: &ctx, w: w, h: h, p: p, seed: seed, phase: phase,
             isEffectiveDark: isEffectiveDark,
-            strength: bp.celestial.isNocturnal ? 0.10 : bp.cloudDensity * 0.85
+            strength: bp.celestial.isNocturnal ? 0.12 : max(0.18, bp.cloudDensity * 0.92)
         )
+
+        // Volumetric Crepuscular Tyndall Light Shafts Slanting Through Mountain Passes & Clouds (Per-Surah Angle & Intensity!)
+        if !bp.celestial.isNocturnal || bp.surahNumber == 97 || bp.surahNumber == 54 {
+            let rayCount = 3 + (bp.surahNumber % 3)
+            let rayOriginX = w * CGFloat(lightU)
+            let rayOriginY = bp.celestial.isNocturnal ? (h * 0.18) : (horizonY - h * 0.14)
+            let tiltSign: CGFloat = (bp.surahNumber % 2 == 0) ? -1.0 : 1.0
+            for rIdx in 0..<rayCount {
+                let fr = CGFloat(rIdx) / CGFloat(max(1, rayCount - 1))
+                let topX = rayOriginX + (fr - 0.5) * w * 0.16
+                let botCenter = topX + tiltSign * w * (0.14 + fr * 0.12)
+                let halfSpread = w * (0.045 + fr * 0.025)
+                var rayPoly = Path()
+                rayPoly.move(to: CGPoint(x: topX - 5, y: max(-10, rayOriginY - h * 0.24)))
+                rayPoly.addLine(to: CGPoint(x: topX + 5, y: max(-10, rayOriginY - h * 0.24)))
+                rayPoly.addLine(to: CGPoint(x: botCenter + halfSpread, y: h * 0.92))
+                rayPoly.addLine(to: CGPoint(x: botCenter - halfSpread, y: h * 0.92))
+                rayPoly.closeSubpath()
+
+                let rayPulse = 0.72 + 0.28 * sin(phase * 0.46 + Double(rIdx) * 1.55 + seed)
+                let baseRayAlpha = (bp.celestial.isNocturnal ? 0.08 : (isDark ? 0.13 : 0.22)) * rayPulse
+                ctx.fill(
+                    rayPoly,
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: p.horizonGlow.opacity(baseRayAlpha), location: 0.0),
+                            .init(color: p.waterOrMist.opacity(baseRayAlpha * 0.55), location: 0.52),
+                            .init(color: .clear, location: 1.0)
+                        ]),
+                        startPoint: CGPoint(x: topX, y: max(0, rayOriginY - h * 0.18)),
+                        endPoint: CGPoint(x: botCenter, y: h * 0.90)
+                    )
+                )
+            }
+        }
 
         let dFar = phase * 0.010
         let dMid = phase * 0.019
@@ -2790,44 +2960,25 @@ struct QuranSurahAtmosphereBackground: View {
             let tiers = max(3, bp.ridgeTiers)
             for idx in 0..<tiers {
                 let frac = CGFloat(idx) / CGFloat(max(1, tiers - 1))
-                let y = bp.horizonYFrac + 0.06 + frac * (0.86 - bp.horizonYFrac)
-                let amp = (0.085 + 0.020 * sin(frac * .pi)) * bp.amplitudeScale
-                let pts = sampleSculptedRidgePoints(
-                    w: w, h: h, baseYFrac: y, amplitudeFrac: amp,
-                    seed: seed + Double(idx) * 2.7, roughness: 0.22, crease: bp.crease,
-                    profile: idx == 0 ? bp.slopeProfile : (idx % 2 == 0 ? .diagonalAscending : .diagonalDescending),
-                    focalU: bp.focalU, steps: 84, uScrollOffset: dFar * Double(idx + 1) * 0.5
-                )
-                let poly = QuranHorizonOptics.closedTerrainPolygon(from: pts, w: w, h: h)
-                let topY = pts.map(\.y).min() ?? (h * y)
+                let y = bp.horizonYFrac + 0.05 + frac * (0.86 - bp.horizonYFrac)
+                let amp = (0.095 + 0.024 * sin(frac * .pi)) * bp.amplitudeScale
                 let litTone = idx == 0 ? p.horizonGlow : p.farRidge
-                let shdTone = p.nearRidge
-                let litA = 0.52 + Double(frac) * 0.34
-                let shdA = 0.34 + Double(frac) * 0.42
-                ctx.fill(
-                    poly,
-                    with: .linearGradient(
-                        Gradient(stops: [
-                            .init(color: shdTone.opacity(shdA), location: 0.0),
-                            .init(color: litTone.opacity(litA), location: min(0.95, max(0.20, lightU))),
-                            .init(color: shdTone.opacity(shdA * 0.90), location: 1.0)
-                        ]),
-                        startPoint: CGPoint(x: 0, y: topY),
-                        endPoint: CGPoint(x: w, y: h)
-                    )
-                )
-                ctx.stroke(
-                    QuranHorizonOptics.smoothOpenContour(from: pts),
-                    with: .linearGradient(
-                        Gradient(stops: [
-                            .init(color: p.horizonGlow.opacity(0.08), location: 0.0),
-                            .init(color: p.horizonGlow.opacity(isEffectiveDark ? 0.48 : 0.68), location: min(0.95, max(0.20, lightU))),
-                            .init(color: p.horizonGlow.opacity(0.14), location: 1.0)
-                        ]),
-                        startPoint: CGPoint(x: 0, y: topY),
-                        endPoint: CGPoint(x: w, y: topY)
-                    ),
-                    style: StrokeStyle(lineWidth: 0.85, lineCap: .round)
+                let litA = 0.56 + Double(frac) * 0.36
+                let shdA = 0.38 + Double(frac) * 0.46
+                drawSculptedRidge(
+                    ctx: &ctx, w: w, h: h,
+                    baseYFrac: y, amplitudeFrac: amp,
+                    seed: seed + Double(idx) * 2.7, roughness: 0.20, crease: 0.28,
+                    profile: idx == 0 ? bp.slopeProfile : (idx % 2 == 0 ? .diagonalAscending : .diagonalDescending),
+                    focalU: bp.focalU,
+                    crestColor: litTone.opacity(min(0.96, litA)),
+                    baseColor: p.nearRidge.opacity(min(0.98, shdA)),
+                    rimColor: p.horizonGlow,
+                    rimAlpha: isEffectiveDark ? 0.54 : 0.74,
+                    lightU: lightU,
+                    mistColor: p.waterOrMist,
+                    mistAlpha: idx < tiers - 1 ? bp.mistDensity * 0.45 : 0.0,
+                    uScrollOffset: dFar * Double(idx + 1) * 0.45
                 )
             }
 
