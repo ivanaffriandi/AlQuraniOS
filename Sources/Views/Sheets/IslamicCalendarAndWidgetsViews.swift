@@ -72,9 +72,7 @@ struct HijriCalendarSettingsPageView: View {
         let hSuffix: String = {
             switch lang {
             case .english: return "AH"
-            case .chinese: return "伊历"
-            case .japanese: return "ヒジュラ暦"
-            default: return "H"
+            case .indonesian, .malay: return "H"
             }
         }()
         let pageTitle = L.m(
@@ -216,7 +214,7 @@ struct HijriCalendarSettingsPageView: View {
 
                                 Spacer()
 
-                                Text(lang == .chinese || lang == .japanese ? "\(hSuffix) \(targetYear)" : "\(targetYear) \(hSuffix)")
+                                Text("\(targetYear) \(hSuffix)")
                                     .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
                                     .foregroundStyle(t.accent)
                             }
@@ -872,28 +870,16 @@ struct SpecialOccasionWelcomeView: View {
     }
 
     private func shortDayMonthLabel(for date: Date, lang: AppLanguage) -> String {
-        let fmt = (lang == .chinese || lang == .japanese) ? "M/d" : "d MMM"
-        return IslamicWelcomeFormatterPool.string(from: date, localeID: lang.localeIdentifier, format: fmt)
+        IslamicWelcomeFormatterPool.string(from: date, localeID: lang.localeIdentifier, format: "d MMM")
     }
 
     private func ramadanStartSummaryLabel(for date: Date, lang: AppLanguage) -> String {
-        let fmt: String = {
-            switch lang {
-            case .chinese: return "M月d日 EEE"
-            case .japanese: return "M月d日(EEE)"
-            default: return "EEE, d MMM"
-            }
-        }()
-        let dateStr = IslamicWelcomeFormatterPool.string(from: date, localeID: lang.localeIdentifier, format: fmt)
+        let dateStr = IslamicWelcomeFormatterPool.string(from: date, localeID: lang.localeIdentifier, format: "EEE, d MMM")
         return L.m(
             lang,
             en: "1 Ramadan · \(dateStr)",
             id: "Awal Ramadhan · \(dateStr)",
-            nl: "1 Ramadan · \(dateStr)",
-            fr: "1er Ramadan · \(dateStr)",
-            de: "1. Ramadan · \(dateStr)",
-            zh: "斋月起始 · \(dateStr)",
-            ja: "ラマダン開始 · \(dateStr)"
+            ms: "Awal Ramadan · \(dateStr)"
         )
     }
 
@@ -905,18 +891,9 @@ struct SpecialOccasionWelcomeView: View {
         let liveMonth = liveComps.month ?? 1
         let liveDay = liveComps.day ?? 1
         let baseYear = ramadanOptions.first?.hijriYear ?? (liveComps.year ?? 1448)
-        let suffix: String = {
-            switch lang {
-            case .english: return "AH"
-            case .chinese: return "伊历"
-            default: return "H"
-            }
-        }()
+        let suffix: String = (lang == .english) ? "AH" : "H"
         func formatCanonical(day: Int, month: Int, year: Int) -> String {
             let mName = QuranStore.canonicalHijriMonthName(month, short: false, language: lang)
-            if lang == .chinese {
-                return "伊历 \(year)年 \(mName) \(day)日"
-            }
             return "\(day) \(mName) \(year) \(suffix)"
         }
 

@@ -592,15 +592,9 @@ struct QuranLiveInAppQiblaWidgetView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 1.5) {
-                            HStack(spacing: 4.5) {
-                                Circle()
-                                    .fill(isAligned ? Color.green : (qibla.hasLiveHeading ? tokens.accent : tokens.secondaryInk.opacity(0.45)))
-                                    .frame(width: 5.5, height: 5.5)
-
-                                Text(L.qiblaTitle(lang))
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(isAligned ? tokens.accent : tokens.secondaryInk)
-                            }
+                            Text(L.qiblaTitle(lang))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(isAligned ? tokens.accent : tokens.secondaryInk)
 
                             Text("\(Int(info.bearing.rounded()))° \(info.cardinal)")
                                 .font(.system(size: 17.5, weight: .bold).monospacedDigit())
@@ -645,10 +639,6 @@ struct QuranLiveInAppQiblaWidgetView: View {
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 6) {
-                            Circle()
-                                .fill(isAligned ? Color.green : (qibla.hasLiveHeading ? tokens.accent : tokens.secondaryInk.opacity(0.45)))
-                                .frame(width: 6, height: 6)
-
                             Text(L.qiblaTitle(lang))
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(tokens.secondaryInk)
@@ -793,5 +783,192 @@ struct QuranLiveInAppQiblaWidgetView: View {
                 .overlay(Circle().strokeBorder(activeColor, lineWidth: 1.5))
         }
         .frame(width: size, height: size)
+    }
+}
+
+// MARK: - Cached Optical Window-Light & Fine Analog Paper/Silk Texture for Me Tab Mood Summary Card
+
+struct QuranMoodSummaryOpticalBackdrop: View {
+    let tokens: QuranThemeTokens
+    let isDark: Bool
+    let valence: Double?
+
+    private static let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 28
+        return c
+    }()
+
+    private static func splitMix64(_ seed: UInt64) -> UInt64 {
+        var z = seed &+ 0x9E3779B97F4A7C15
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
+    }
+
+    private static func rgba(_ color: Color, isDark: Bool) -> (Double, Double, Double) {
+        let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
+        let resolved = UIColor(color).resolvedColor(with: traits)
+        var r: CGFloat = 0
+        var g: CGFloat = 0
+        var b: CGFloat = 0
+        var a: CGFloat = 1
+        resolved.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return (Double(r), Double(g), Double(b))
+    }
+
+    private var quantizedValenceBucket: Int {
+        guard let v = valence else { return 999 }
+        return Int((min(1.0, max(-1.0, v)) * 12.0).rounded())
+    }
+
+    private func renderedTexture() -> UIImage {
+        let baseRGB = Self.rgba(tokens.elevatedSurface, isDark: isDark)
+        let accentRGB: (Double, Double, Double) = {
+            if let v = valence, abs(v) >= 0.06 {
+                // Blend subtle valence warmth/coolness with active theme accent so it never clashes with the app theme
+                let themeRGB = Self.rgba(tokens.accent, isDark: isDark)
+                let t = (min(1.0, max(-1.0, v)) + 1.0) * 0.5 // 0 = quiet cool slate, 0.5 = calm sage/gold, 1.0 = warm sunlit amber-rose
+                let moodR = 0.40 + 0.54 * t
+                let moodG = 0.52 + 0.24 * sin(t * .pi) + 0.14 * t
+                let moodB = 0.78 - 0.34 * t
+                return (
+                    themeRGB.0 * 0.46 + moodR * 0.54,
+                    themeRGB.1 * 0.46 + moodG * 0.54,
+                    themeRGB.2 * 0.46 + moodB * 0.54
+                )
+            }
+            return Self.rgba(tokens.accent, isDark: isDark)
+        }()
+        let secondaryRGB = Self.rgba(tokens.softGold, isDark: isDark)
+
+        let key = String(
+            format: "mood-opt-%d-%d-%.3f-%.3f-%.3f-%.3f-%.3f-%.3f",
+            isDark ? 1 : 0,
+            quantizedValenceBucket,
+            baseRGB.0, baseRGB.1, baseRGB.2,
+            accentRGB.0, accentRGB.1, accentRGB.2
+        ) as NSString
+
+        if let hit = Self.cache.object(forKey: key) {
+            return hit
+        }
+
+        let w = 360
+        let h = 216
+        var pixels = [UInt8](repeating: 255, count: w * h * 4)
+
+        // Dark mode gets an elevated tonal lift matching editorial cards while carrying natural atmospheric depth
+        let baseLift = isDark ? 0.052 : 0.0
+        let br0 = min(1.0, baseRGB.0 + baseLift)
+        let bg0 = min(1.0, baseRGB.1 + baseLift)
+        let bb0 = min(1.0, baseRGB.2 + baseLift)
+
+        let primaryStrength = isDark ? 0.165 : 0.105
+        let warmRimStrength = isDark ? 0.095 : 0.068
+        let grainAmp = isDark ? 0.015 : 0.013
+
+        let invW = 1.0 / Double(w - 1)
+        let invH = 1.0 / Double(h - 1)
+
+        for y in 0..<h {
+            let ny = Double(y) * invH
+            // Soft top daylight sheen fading naturally down the card
+            let topSheen = pow(max(0.0, 1.0 - ny * 1.18), 2.2) * (isDark ? 0.040 : 0.032)
+
+            for x in 0..<w {
+                let nx = Double(x) * invW
+
+                // 1. Diffused oblique natural window-light wash from upper-right (wide photographic cosine falloff)
+                let dx1 = (nx - 0.84) * 0.92
+                let dy1 = (ny - 0.14) * 1.18
+                let d1 = min(1.0, sqrt(dx1 * dx1 + dy1 * dy1))
+                let wash1 = pow(0.5 + 0.5 * cos(d1 * .pi), 1.85) * primaryStrength
+
+                // 2. Gentle counter-reflection bounce in lower-left corner
+                let dx2 = (nx - 0.12) * 1.05
+                let dy2 = (ny - 0.88) * 1.25
+                let d2 = min(1.0, sqrt(dx2 * dx2 + dy2 * dy2))
+                let wash2 = pow(0.5 + 0.5 * cos(d2 * .pi), 2.10) * warmRimStrength
+
+                // 3. Subtle diagonal frosted-glass caustic band (ultra-wide, natural optical light falloff — zero sharp stripes)
+                let diag = (nx * 0.72 + ny * 0.69)
+                let causticEnv = exp(-pow((diag - 0.52) / 0.28, 2.0)) * (1.0 - ny * 0.45)
+                let caustic = causticEnv * (isDark ? 0.028 : 0.026)
+
+                // 4. Physical cotton-paper / fine film micro-grain + subtle horizontal weave
+                let seed = UInt64(y * w + x) &+ 0x517CC1B727220A95
+                let hash = Self.splitMix64(seed)
+                let noise = (Double(hash & 0xFFFF) / 65535.0 - 0.5) * 2.0
+                let fiber = sin(Double(x) * 0.65 + Double(y) * 0.17) * (isDark ? 0.003 : 0.0035)
+                let grain = noise * grainAmp + fiber
+
+                var r = br0 * (1.0 - wash1 - wash2) + accentRGB.0 * wash1 + secondaryRGB.0 * wash2
+                var g = bg0 * (1.0 - wash1 - wash2) + accentRGB.1 * wash1 + secondaryRGB.1 * wash2
+                var b = bb0 * (1.0 - wash1 - wash2) + accentRGB.2 * wash1 + secondaryRGB.2 * wash2
+
+                let lightAdd = topSheen + caustic + grain
+                r = min(1.0, max(0.0, r + lightAdd))
+                g = min(1.0, max(0.0, g + lightAdd))
+                b = min(1.0, max(0.0, b + lightAdd))
+
+                let idx = (y * w + x) * 4
+                pixels[idx] = UInt8((r * 255.0).rounded())
+                pixels[idx + 1] = UInt8((g * 255.0).rounded())
+                pixels[idx + 2] = UInt8((b * 255.0).rounded())
+                pixels[idx + 3] = 255
+            }
+        }
+
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let generated: UIImage = pixels.withUnsafeMutableBytes { rawBuf in
+            guard let baseAddr = rawBuf.baseAddress,
+                  let ctx = CGContext(
+                      data: baseAddr,
+                      width: w,
+                      height: h,
+                      bitsPerComponent: 8,
+                      bytesPerRow: w * 4,
+                      space: cs,
+                      bitmapInfo: bitmapInfo.rawValue
+                  ),
+                  let cg = ctx.makeImage() else {
+                return UIImage()
+            }
+            return UIImage(cgImage: cg, scale: 2.0, orientation: .up)
+        }
+
+        Self.cache.setObject(generated, forKey: key)
+        return generated
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        Image(uiImage: renderedTexture())
+            .resizable()
+            .interpolation(.high)
+            .clipShape(shape)
+            .overlay(
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            isDark ? Color.white.opacity(0.14) : Color.white.opacity(0.72),
+                            isDark ? tokens.hairline.opacity(0.45) : tokens.hairline.opacity(0.82)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.75
+                )
+            )
+            .shadow(
+                color: Color.black.opacity(isDark ? 0.36 : 0.048),
+                radius: isDark ? 15 : 9,
+                x: 0,
+                y: isDark ? 7 : 3
+            )
+            .animation(.easeInOut(duration: 0.28), value: quantizedValenceBucket)
+            .allowsHitTesting(false)
     }
 }

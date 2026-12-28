@@ -6,23 +6,15 @@ import ActivityKit
 
 // Minimal shared enum for standalone WidgetKit module compilation alongside QuranPrayerTimes.swift
 enum AppLanguage: String, Sendable {
-    case english = "en"
     case indonesian = "id"
-    case dutch = "nl"
-    case french = "fr"
-    case german = "de"
-    case chinese = "zh"
-    case japanese = "ja"
+    case malay = "ms"
+    case english = "en"
 
     var localeIdentifier: String {
         switch self {
-        case .english: return "en_US"
         case .indonesian: return "id_ID"
-        case .dutch: return "nl_NL"
-        case .french: return "fr_FR"
-        case .german: return "de_DE"
-        case .chinese: return "zh_CN"
-        case .japanese: return "ja_JP"
+        case .malay: return "ms_MY"
+        case .english: return "en_US"
         }
     }
 
@@ -30,37 +22,57 @@ enum AppLanguage: String, Sendable {
         guard let primary = Locale.preferredLanguages.first?.lowercased(), !primary.isEmpty else {
             return .english
         }
-        let prefix = primary.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? primary
+        let parts = primary.split(whereSeparator: { $0 == "-" || $0 == "_" }).map(String.init)
+        let prefix = parts.first ?? primary
         switch prefix {
-        case "en": return .english
         case "id", "in": return .indonesian
-        case "nl": return .dutch
-        case "fr": return .french
-        case "de": return .german
-        case "zh": return .chinese
-        case "ja": return .japanese
-        default: return .english
+        case "ms": return .malay
+        case "en": return .english
+        default:
+            if parts.contains("my") || parts.contains("bn") { return .malay }
+            if parts.contains("id") { return .indonesian }
+            return .english
         }
+    }
+
+    private static let malayTermPairs: [(String, String)] = [
+        ("Waktu Sholat", "Waktu Solat"),
+        ("Sholat", "Solat"),
+        ("sholat", "solat"),
+        ("Dzuhur", "Zohor"),
+        ("Ashar", "Asar"),
+        ("Isya", "Isyak"),
+        ("Dzikir", "Zikir"),
+        ("dzikir", "zikir"),
+        ("Ramadhan", "Ramadan"),
+        ("Layar Utama", "Skrin Utama"),
+        ("Terakhir Dibaca", "Bacaan Terakhir"),
+        ("hal.", "hlm.")
+    ]
+
+    private static func adaptToMalay(_ id: String) -> String {
+        var out = id
+        for (src, dst) in malayTermPairs where out.contains(src) {
+            out = out.replacingOccurrences(of: src, with: dst)
+        }
+        return out
     }
 
     static func m(
         _ l: AppLanguage,
         en: String,
         id: String,
-        nl: String,
-        fr: String,
-        de: String,
-        zh: String,
-        ja: String
+        ms: String? = nil,
+        nl: String = "",
+        fr: String = "",
+        de: String = "",
+        zh: String = "",
+        ja: String = ""
     ) -> String {
         switch l {
         case .english: return en
         case .indonesian: return id
-        case .dutch: return nl
-        case .french: return fr
-        case .german: return de
-        case .chinese: return zh
-        case .japanese: return ja
+        case .malay: return ms ?? adaptToMalay(id)
         }
     }
 
@@ -3197,9 +3209,7 @@ private struct ReadingProgressWidgetView: View {
         let pillFill: Color = isGlass ? Color.primary.opacity(0.14) : p.subtlePillFill
         let lang = entry.language
         let verseWord = AppLanguage.m(lang, en: "Verse", id: "Ayat", nl: "Vers", fr: "Verset", de: "Vers", zh: "第", ja: "第")
-        let verseText = (lang == .chinese || lang == .japanese)
-            ? "\(verseWord) \(entry.ayahNumber) \(lang == .chinese ? "节" : "節")"
-            : "\(verseWord) \(entry.ayahNumber)"
+        let verseText = "\(verseWord) \(entry.ayahNumber)"
         let pageText = AppLanguage.pageLabel(lang, entry.pageNumber)
         let pct = Int((min(1.0, Double(entry.allTimePages) / 604.0) * 100.0).rounded())
         let dailyFrac = min(1.0, Double(entry.todayPages) / Double(max(1, entry.dailyGoal)))
@@ -3992,13 +4002,8 @@ private struct LunarStreakWidgetView: View {
         }()
         let daysWord: String = {
             switch lang {
-            case .indonesian: return "hari"
+            case .indonesian, .malay: return "hari"
             case .english: return entry.streakDays == 1 ? "day" : "days"
-            case .dutch: return entry.streakDays == 1 ? "dag" : "dagen"
-            case .french: return entry.streakDays == 1 ? "jour" : "jours"
-            case .german: return entry.streakDays == 1 ? "Tag" : "Tage"
-            case .chinese: return "天"
-            case .japanese: return "日"
             }
         }()
 

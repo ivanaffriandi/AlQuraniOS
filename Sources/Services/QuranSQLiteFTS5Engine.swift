@@ -181,10 +181,6 @@ final class QuranSQLiteFTS5Engine: @unchecked Sendable {
         restrictSurahNumber: Int? = nil
     ) -> [QuranFTS5Hit]? {
         guard isReady else { return nil }
-        // CJK scripts (Chinese/Japanese) rely on QuranMultilingualCorpus without whitespace word boundaries
-        if !isArabicQuery && (language == .chinese || language == .japanese) {
-            return nil
-        }
 
         let normalized = isArabicQuery
             ? QuranTextNormalizer.normalizeArabic(trimmedQuery)
@@ -246,6 +242,9 @@ final class QuranSQLiteFTS5Engine: @unchecked Sendable {
                 )
             }
 
+            if language == .malay && results.isEmpty && !isArabicQuery {
+                return nil
+            }
             return results
         }
     }
@@ -264,8 +263,9 @@ final class QuranSQLiteFTS5Engine: @unchecked Sendable {
     ) {
         guard limit > 0 else { return }
 
-        let enWeight = (language == .indonesian) ? "1.6" : "2.4"
-        let idWeight = (language == .indonesian) ? "2.4" : "1.6"
+        let prefersNusantara = (language == .indonesian || language == .malay)
+        let enWeight = prefersNusantara ? "1.6" : "2.4"
+        let idWeight = prefersNusantara ? "2.4" : "1.6"
         let bm25Weights = "bm25(ayahs_fts, 0.0, 0.0, 2.5, \(enWeight), \(idWeight), 1.5, 1.2)"
 
         let sql: String

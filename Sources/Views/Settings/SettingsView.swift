@@ -5337,13 +5337,8 @@ private struct MeManazilLunarStreakWidget: View {
 
     private var dayUnitLabel: String {
         switch lang {
-        case .indonesian: return "hari"
+        case .indonesian, .malay: return "hari"
         case .english: return displayedDays == 1 ? "day" : "days"
-        case .dutch: return displayedDays == 1 ? "dag" : "dagen"
-        case .french: return displayedDays == 1 ? "jour" : "jours"
-        case .german: return displayedDays == 1 ? "Tag" : "Tage"
-        case .chinese: return "天"
-        case .japanese: return "日"
         }
     }
 

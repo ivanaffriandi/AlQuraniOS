@@ -31,90 +31,51 @@ enum PrayerKind: String, CaseIterable, Identifiable, Sendable {
 
     func title(for lang: AppLanguage) -> String {
         switch (self, lang) {
-        case (.fajr, .indonesian): return "Subuh"
-        case (.fajr, .dutch): return "Fajr"
-        case (.fajr, .french): return "Fajr"
-        case (.fajr, .german): return "Fajr"
-        case (.fajr, .chinese): return "晨礼"
-        case (.fajr, .japanese): return "ファジュル"
+        case (.fajr, .indonesian), (.fajr, .malay): return "Subuh"
         case (.fajr, .english): return "Fajr"
 
         case (.sunrise, .indonesian): return "Terbit"
-        case (.sunrise, .dutch): return "Zonsopgang"
-        case (.sunrise, .french): return "Lever"
-        case (.sunrise, .german): return "Sonnenaufgang"
-        case (.sunrise, .chinese): return "日出"
-        case (.sunrise, .japanese): return "日の出"
+        case (.sunrise, .malay): return "Syuruk"
         case (.sunrise, .english): return "Sunrise"
 
         case (.dhuhr, .indonesian): return "Dzuhur"
-        case (.dhuhr, .dutch): return "Dhuhr"
-        case (.dhuhr, .french): return "Dhuhr"
-        case (.dhuhr, .german): return "Dhuhr"
-        case (.dhuhr, .chinese): return "晌礼"
-        case (.dhuhr, .japanese): return "ズフル"
+        case (.dhuhr, .malay): return "Zohor"
         case (.dhuhr, .english): return "Dhuhr"
 
         case (.asr, .indonesian): return "Ashar"
-        case (.asr, .dutch): return "Asr"
-        case (.asr, .french): return "Asr"
-        case (.asr, .german): return "Asr"
-        case (.asr, .chinese): return "晡礼"
-        case (.asr, .japanese): return "アスル"
+        case (.asr, .malay): return "Asar"
         case (.asr, .english): return "Asr"
 
-        case (.maghrib, .indonesian): return "Maghrib"
-        case (.maghrib, .dutch): return "Maghrib"
-        case (.maghrib, .french): return "Maghrib"
-        case (.maghrib, .german): return "Maghrib"
-        case (.maghrib, .chinese): return "昏礼"
-        case (.maghrib, .japanese): return "マグリブ"
+        case (.maghrib, .indonesian), (.maghrib, .malay): return "Maghrib"
         case (.maghrib, .english): return "Maghrib"
 
         case (.isha, .indonesian): return "Isya"
-        case (.isha, .dutch): return "Isha"
-        case (.isha, .french): return "Isha"
-        case (.isha, .german): return "Isha"
-        case (.isha, .chinese): return "宵礼"
-        case (.isha, .japanese): return "イシャー"
+        case (.isha, .malay): return "Isyak"
         case (.isha, .english): return "Isha"
         }
     }
 
     func shortLabel(for lang: AppLanguage) -> String {
         switch (self, lang) {
-        case (.fajr, .indonesian): return "Sbh"
-        case (.fajr, .dutch), (.fajr, .french), (.fajr, .german), (.fajr, .english): return "Fajr"
-        case (.fajr, .chinese): return "晨礼"
-        case (.fajr, .japanese): return "暁礼"
+        case (.fajr, .indonesian), (.fajr, .malay): return "Sbh"
+        case (.fajr, .english): return "Fajr"
 
         case (.sunrise, .indonesian): return "Trb"
-        case (.sunrise, .dutch): return "Zon"
-        case (.sunrise, .french): return "Lev"
-        case (.sunrise, .german): return "Aufg"
-        case (.sunrise, .chinese): return "日出"
-        case (.sunrise, .japanese): return "日出"
+        case (.sunrise, .malay): return "Syr"
         case (.sunrise, .english): return "Sun"
 
         case (.dhuhr, .indonesian): return "Dzh"
-        case (.dhuhr, .dutch), (.dhuhr, .french), (.dhuhr, .german), (.dhuhr, .english): return "Dhuhr"
-        case (.dhuhr, .chinese): return "晌礼"
-        case (.dhuhr, .japanese): return "昼礼"
+        case (.dhuhr, .malay): return "Zhr"
+        case (.dhuhr, .english): return "Dhuhr"
 
         case (.asr, .indonesian): return "Ash"
-        case (.asr, .dutch), (.asr, .french), (.asr, .german), (.asr, .english): return "Asr"
-        case (.asr, .chinese): return "晡礼"
-        case (.asr, .japanese): return "午礼"
+        case (.asr, .malay), (.asr, .english): return "Asr"
 
-        case (.maghrib, .indonesian): return "Mgh"
-        case (.maghrib, .dutch), (.maghrib, .french), (.maghrib, .german), (.maghrib, .english): return "Magh"
-        case (.maghrib, .chinese): return "昏礼"
-        case (.maghrib, .japanese): return "夕礼"
+        case (.maghrib, .indonesian), (.maghrib, .malay): return "Mgh"
+        case (.maghrib, .english): return "Magh"
 
-        case (.isha, .indonesian): return "Isy"
-        case (.isha, .dutch), (.isha, .french), (.isha, .german), (.isha, .english): return "Isha"
-        case (.isha, .chinese): return "宵礼"
-        case (.isha, .japanese): return "夜礼"
+        case (.isha, .indonesian), (.isha, .malay): return "Isy"
+        case (.isha, .english): return "Isha"
         }
     }
 }
@@ -400,20 +361,11 @@ struct PrayerSnapshot: Equatable, Sendable {
         let weekday = cal.component(.weekday, from: now) // 6 == Friday
 
         if now >= imsakTime && now < fajrTime {
-            switch language {
-            case .chinese: return "封斋"
-            case .japanese: return "イムサック"
-            default: return "Imsak"
-            }
+            return "Imsak"
         }
         if now >= lastThirdNightTime && now < imsakTime {
             switch language {
-            case .indonesian: return "Sepertiga Malam"
-            case .dutch: return "Tahajjud"
-            case .french: return "Tahajjud"
-            case .german: return "Tahajjud"
-            case .chinese: return "夜间拜（后三分之一夜）"
-            case .japanese: return "タハッジュド"
+            case .indonesian, .malay: return "Sepertiga Malam"
             case .english: return "Tahajjud"
             }
         }
@@ -421,20 +373,12 @@ struct PrayerSnapshot: Equatable, Sendable {
             if weekday == 6 && now >= dhuhaTime && now < dhuhr {
                 switch language {
                 case .indonesian: return "Jumat"
-                case .dutch: return "Jumu'ah"
-                case .french: return "Joumou'a"
-                case .german: return "Jumu'ah"
-                case .chinese: return "主麻聚礼"
-                case .japanese: return "金曜礼拝"
+                case .malay: return "Jumaat"
                 case .english: return "Jumu'ah"
                 }
             }
             if now >= dhuhaTime && now < dhuhr.addingTimeInterval(-900) {
-                switch language {
-                case .chinese: return "杜哈拜"
-                case .japanese: return "ドゥハー"
-                default: return "Dhuha"
-                }
+                return "Dhuha"
             }
         }
         return nil
@@ -1339,18 +1283,14 @@ enum QuranWidgetSharedBridge {
         let fullText: String = {
             switch lang {
             case .english: return "\(dayNum) \(mFull) \(yearNum) AH"
-            case .chinese: return "伊历 \(yearNum)年 \(mFull) \(dayNum)日"
-            case .japanese: return "ヒジュラ暦 \(yearNum)年 \(mFull) \(dayNum)日"
-            default: return "\(dayNum) \(mFull) \(yearNum) H"
+            case .indonesian, .malay: return "\(dayNum) \(mFull) \(yearNum) H"
             }
         }()
 
         let shortText: String = {
             switch lang {
             case .english: return "\(dayNum) \(mShort) \(yearNum) AH"
-            case .chinese: return "伊历 \(yearNum)年 \(mShort)\(dayNum)日"
-            case .japanese: return "ヒジュラ暦 \(yearNum)年 \(mShort)\(dayNum)日"
-            default: return "\(dayNum) \(mShort) \(yearNum) H"
+            case .indonesian, .malay: return "\(dayNum) \(mShort) \(yearNum) H"
             }
         }()
 
@@ -1364,19 +1304,11 @@ enum QuranWidgetSharedBridge {
             let full = ["Muharram", "Safar", "Rabiul Awal", "Rabiul Akhir", "Jumadil Awal", "Jumadil Akhir", "Rajab", "Sya'ban", "Ramadhan", "Syawal", "Dzulqa'dah", "Dzulhijjah"]
             let abbr = ["Muh", "Saf", "R.Awl", "R.Akh", "J.Awl", "J.Akh", "Raj", "Sya", "Ram", "Syw", "Dz.Qa", "Dz.Hj"]
             return short ? abbr[idx] : full[idx]
-        case .chinese:
-            let full = ["穆哈兰姆月", "色法尔月", "伊历三月", "伊历四月", "伊历五月", "伊历六月", "莱哲卜月", "舍尔邦月", "斋月", "闪瓦鲁月", "伊历十一月", "朝觐月"]
-            let abbr = ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "斋月", "十月", "十一月", "十二月"]
+        case .malay:
+            let full = ["Muharam", "Safar", "Rabiulawal", "Rabiulakhir", "Jamadilawal", "Jamadilakhir", "Rejab", "Syaaban", "Ramadan", "Syawal", "Zulkaedah", "Zulhijjah"]
+            let abbr = ["Muh", "Saf", "R.Awl", "R.Akh", "J.Awl", "J.Akh", "Rej", "Sya", "Ram", "Syw", "Z.Kdh", "Z.Hjh"]
             return short ? abbr[idx] : full[idx]
-        case .japanese:
-            let full = ["ムハッラム", "サファル", "ラビー・アル＝アウワル", "ラビー・アッ＝サーニー", "ジュマーダー・アル＝ウーラー", "ジュマーダー・アル＝アーヒラ", "ラジャブ", "シャアバーン", "ラマダン", "シャウワール", "ズー・アル＝カアダ", "ズー・アル＝ヒッジャ"]
-            let abbr = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "ラマダン", "10月", "11月", "12月"]
-            return short ? abbr[idx] : full[idx]
-        case .french:
-            let full = ["Mouharram", "Safar", "Rabi' al-Awwal", "Rabi' ath-Thani", "Joumada al-Oula", "Joumada al-Akhira", "Rajab", "Cha'ban", "Ramadan", "Chawwal", "Dhou al-Qi'da", "Dhou al-Hijja"]
-            let abbr = ["Mouh", "Saf", "Rab I", "Rab II", "Joum I", "Joum II", "Raj", "Cha", "Ram", "Chaw", "Dh-Q", "Dh-H"]
-            return short ? abbr[idx] : full[idx]
-        case .english, .dutch, .german:
+        case .english:
             let full = ["Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", "Jumada al-Ula", "Jumada al-Akhirah", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"]
             let abbr = ["Muh", "Saf", "Rab I", "Rab II", "Jum I", "Jum II", "Raj", "Sha", "Ram", "Shaw", "Dhu-Q", "Dhu-H"]
             return short ? abbr[idx] : full[idx]

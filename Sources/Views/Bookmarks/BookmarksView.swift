@@ -164,6 +164,7 @@ private struct JournalVerseCrossLinkBadgeStrip: View {
             }
             .padding(.vertical, 2)
         }
+        .frame(height: 27)
         .scrollClipDisabled()
     }
 }
@@ -2389,8 +2390,14 @@ struct BookmarksView: View {
                     return !cal.isDate(notes[index - 1].createdAt, inSameDayAs: note.createdAt)
                 }()
                 let isLastItem = (index == notes.count - 1)
+                let hasCustomNoteBackground = (note.tint != .none || note.atmosphere != .none)
                 let dotColor: Color = {
-                    if note.tint != .none { return note.tint.swatchColor }
+                    if note.tint != .none {
+                        return note.tint.swatchColor
+                    }
+                    if let atmDot = note.atmosphere.indicatorDotColor(isDark: isDarkResolved) {
+                        return atmDot
+                    }
                     let dayMoodVal = cal.isDateInToday(note.createdAt)
                         ? (liveMoodValenceScrub ?? store.existingDailyMoodValence(for: note.createdAt))
                         : store.existingDailyMoodValence(for: note.createdAt)
@@ -2402,9 +2409,9 @@ struct BookmarksView: View {
                 let dayMoodValence: Double? = cal.isDateInToday(note.createdAt)
                     ? (liveMoodValenceScrub ?? store.existingDailyMoodValence(for: note.createdAt))
                     : store.existingDailyMoodValence(for: note.createdAt)
-                let dateTopPad: CGFloat = (index == 0) ? 2 : 4
+                let dateTopPad: CGFloat = (index == 0) ? 2 : 0
                 let datePillH: CGFloat = 22
-                let dateBottomPad: CGFloat = 7
+                let dateBottomPad: CGFloat = 10
                 let expandedHeaderH: CGFloat = dateTopPad + datePillH + dateBottomPad
                 let activeHeaderH: CGFloat = isFirstOfDay ? expandedHeaderH : 0
 
@@ -2437,7 +2444,7 @@ struct BookmarksView: View {
                         pillTopY: dateTopPad,
                         pillBottomY: dateTopPad + datePillH,
                         noteDotY: activeHeaderH + 22.0,
-                        isActiveNode: isFirstOfDay,
+                        isActiveNode: isFirstOfDay || hasCustomNoteBackground,
                         isFirstOfDay: isFirstOfDay,
                         dotColor: dotColor,
                         solidRailColor: solidRailColor,
@@ -2504,10 +2511,9 @@ struct BookmarksView: View {
 
     private func noteCard(_ note: QuranJournalNote, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let isDark = isDarkResolved
-        let accent = note.tint != .none ? note.tint.swatchColor : t.accent
-        let wash = note.tint != .none ? note.tint.washColor(isDark: isDark).opacity(0.42) : Color.clear
+        let accent = t.accent
 
-        return noteCardBody(note, accent: accent, wash: wash, isDark: isDark, tokens: t, lang: lang)
+        return noteCardBody(note, accent: accent, wash: .clear, isDark: isDark, tokens: t, lang: lang)
             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
             .contextMenu {
                 noteContextMenu(note, isDark: isDark, lang: lang)
@@ -2920,7 +2926,6 @@ struct BookmarksView: View {
     ) -> some View {
         let allPreviewSlices = orderedPreviewSlices(for: note)
         let previewSlices = note.isPinned ? Array(allPreviewSlices.prefix(2)) : allPreviewSlices
-        let pageFill = note.tint.journalPageColor(isDark: isDark, fallback: t.elevatedSurface)
         let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         let explicitTitle = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasExplicitTitle = !explicitTitle.isEmpty
@@ -2928,16 +2933,16 @@ struct BookmarksView: View {
         return VStack(alignment: .leading, spacing: 9) {
             // Only show a Title Row if the user actually filled in a Title — zero redundant date on card (date already lives on timeline!)
             if hasExplicitTitle {
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: 7) {
                     if note.isPinned {
                         ZStack {
                             Circle()
                                 .fill(accent.opacity(isDark ? 0.22 : 0.13))
-                            QuranSymmetricalPinIcon(size: 12.5, filled: true, strokeWidth: 1.75)
+                            QuranSymmetricalPinIcon(size: 10.5, filled: true, strokeWidth: 1.75)
                                 .foregroundStyle(accent)
                         }
-                        .frame(width: 24, height: 24)
-                        .padding(.top, 0.5)
+                        .frame(width: 19, height: 19)
+                        .frame(height: 18.5, alignment: .center)
                     }
 
                     Text(explicitTitle)
@@ -2953,10 +2958,10 @@ struct BookmarksView: View {
                     ZStack {
                         Circle()
                             .fill(accent.opacity(isDark ? 0.22 : 0.13))
-                        QuranSymmetricalPinIcon(size: 11.5, filled: true, strokeWidth: 1.75)
+                        QuranSymmetricalPinIcon(size: 10.5, filled: true, strokeWidth: 1.75)
                             .foregroundStyle(accent)
                     }
-                    .frame(width: 22, height: 22)
+                    .frame(width: 19, height: 19)
 
                     Spacer(minLength: 4)
                 }
@@ -2979,48 +2984,22 @@ struct BookmarksView: View {
             }
         }
         .padding(14)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            // Distinct Elevated Tonal Surface in Dark Mode (Zero Harsh Outline!) & Crisp Soft Paper in Light Mode
+            // Uniform Elevated Card Surface Across All Notes (Note background color is represented exclusively on the left timeline dot!)
             ZStack {
+                cardShape.fill(t.elevatedSurface)
                 if isDark {
-                    cardShape.fill(t.elevatedSurface)
-                }
-                cardShape.fill(pageFill)
-                if isDark {
-                    if note.tint == .none && note.atmosphere.previewGradientColors(isDark: true) == nil {
-                        cardShape.fill(Color.white.opacity(0.068))
-                        cardShape.fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.036),
-                                    Color.clear
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                    } else if note.tint != .none {
-                        cardShape.fill(Color.white.opacity(0.028))
-                    }
-                }
-                if let gradColors = note.atmosphere.previewGradientColors(isDark: isDark) {
-                    cardShape.fill(
-                        LinearGradient(
-                            colors: gradColors.map { $0.opacity(note.tint == .none ? 0.92 : 0.56) },
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                } else if note.isPinned && note.tint == .none {
+                    cardShape.fill(Color.white.opacity(0.068))
                     cardShape.fill(
                         LinearGradient(
                             colors: [
-                                accent.opacity(isDark ? 0.14 : 0.055),
+                                Color.white.opacity(0.036),
                                 Color.clear
                             ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
                     )
                 }
@@ -3030,10 +3009,8 @@ struct BookmarksView: View {
         .overlay {
             if !isDark {
                 cardShape.strokeBorder(
-                    note.isPinned
-                        ? accent.opacity(0.22)
-                        : (note.tint != .none ? accent.opacity(0.16) : t.hairline.opacity(0.75)),
-                    lineWidth: note.isPinned ? 0.85 : 0.65
+                    t.hairline.opacity(0.75),
+                    lineWidth: 0.65
                 )
             }
         }
@@ -3065,22 +3042,20 @@ struct BookmarksView: View {
                 .frame(height: 20)
                 .background(accent.opacity(isDark ? 0.20 : 0.12), in: Capsule())
 
-                Spacer(minLength: 4)
-
-                Image(systemName: "sparkles")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(accent.opacity(0.55))
+                Spacer(minLength: 0)
             }
 
             Text("“\(quote.translation(for: lang))”")
                 .font(.system(size: 12, weight: .regular))
                 .italic()
                 .foregroundStyle(t.primaryInk.opacity(isDark ? 0.88 : 0.82))
-                .lineLimit(quote.isRange ? 2 : 2)
+                .lineLimit(2)
                 .lineSpacing(2.2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 9.5)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             LinearGradient(
@@ -11857,10 +11832,11 @@ private struct JournalTimelineDateDividerPill: View {
                     .padding(.horizontal, 8.5)
                     .frame(height: 22)
                     .quranGlassCapsule(interactive: false)
-
-                Spacer(minLength: 0)
             }
         }
+        .fixedSize()
+        .frame(height: 22)
+        .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
         .opacity(isVisible ? 1.0 : 0.0)
         .scaleEffect(isVisible ? 1.0 : 0.90, anchor: .leading)
         .blur(radius: isVisible ? 0.0 : 3.5)
@@ -12064,8 +12040,7 @@ private struct LockedJournalVaultSubpageView: View {
 
     private func vaultNoteSummaryCard(note: QuranJournalNote, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
         let isDark = isDarkResolved
-        let accent = note.tint != .none ? note.tint.swatchColor : t.accent
-        let pageFill = note.tint.journalPageColor(isDark: isDark, fallback: t.elevatedSurface)
+        let accent = t.accent
         let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         let cleanTitle = note.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanBody = note.body.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -12108,9 +12083,8 @@ private struct LockedJournalVaultSubpageView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             ZStack {
-                if isDark { cardShape.fill(t.elevatedSurface) }
-                cardShape.fill(pageFill)
-                if isDark && note.tint == .none {
+                cardShape.fill(t.elevatedSurface)
+                if isDark {
                     cardShape.fill(Color.white.opacity(0.068))
                 }
             }

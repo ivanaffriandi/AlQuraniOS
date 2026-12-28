@@ -621,9 +621,9 @@ final class QuranRepository: ObservableObject {
                     switch language {
                     case .english: return entry.normalizedEN
                     case .indonesian: return entry.normalizedID
-                    case .dutch, .french, .german, .chinese, .japanese:
-                        let raw = QuranMultilingualCorpus.ayahTranslation(globalNumber: entry.ayah.globalNumber, language: language) ?? ""
-                        return QuranTextNormalizer.normalizeLatin(raw)
+                    case .malay:
+                        let raw = QuranMultilingualCorpus.ayahTranslation(globalNumber: entry.ayah.globalNumber, language: .malay) ?? ""
+                        return raw.isEmpty ? entry.normalizedID : QuranTextNormalizer.normalizeLatin(raw)
                     }
                 }()
                 let fallbackEN = entry.normalizedEN
@@ -719,11 +719,9 @@ final class QuranRepository: ObservableObject {
             let nEN = QuranTextNormalizer.normalizeLatin(s.meaningEN)
             let nID = QuranTextNormalizer.normalizeLatin(s.meaningID)
             if nName.contains(norm) || nEN.contains(norm) || nID.contains(norm) { return true }
-            for extraLang in [AppLanguage.dutch, .french, .german, .chinese, .japanese] {
-                if let m = QuranMultilingualCorpus.surahMeaning(surahNumber: s.number, language: extraLang),
-                   QuranTextNormalizer.normalizeLatin(m).contains(norm) {
-                    return true
-                }
+            if let m = QuranMultilingualCorpus.surahMeaning(surahNumber: s.number, language: .malay),
+               QuranTextNormalizer.normalizeLatin(m).contains(norm) {
+                return true
             }
             if !slugCore.isEmpty && slugCore.count >= 2 {
                 let sFull = QuranTextNormalizer.compactSurahSlug(s.name, stripArticle: false)
@@ -779,7 +777,7 @@ final class QuranRepository: ObservableObject {
             }
         }
 
-        // Load compressed offline multilingual corpus (NL, FR, DE, ZH, JA · 6,236 ayahs + 114 meanings each)
+        // Load compressed offline Bahasa Melayu corpus (Tafsir Pimpinan Ar-Rahman · 6,236 ayahs + 114 meanings)
         let i18nCandidates: [URL?] = [
             Bundle.main.url(forResource: "quran_i18n", withExtension: "zlib"),
             Bundle.main.url(forResource: "quran_i18n", withExtension: "zlib", subdirectory: "Data")
@@ -790,13 +788,11 @@ final class QuranRepository: ObservableObject {
            let archive = try? JSONDecoder().decode(BundledExtraTranslationsArchive.self, from: rawData) {
             var ayahsMap: [AppLanguage: [String]] = [:]
             var meaningsMap: [AppLanguage: [String]] = [:]
-            for lang in [AppLanguage.dutch, .french, .german, .chinese, .japanese] {
-                if let list = archive.ayahs[lang.rawValue], list.count == 6236 {
-                    ayahsMap[lang] = list
-                }
-                if let mList = archive.meanings[lang.rawValue], mList.count == 114 {
-                    meaningsMap[lang] = mList
-                }
+            if let list = archive.ayahs[AppLanguage.malay.rawValue], list.count == 6236 {
+                ayahsMap[.malay] = list
+            }
+            if let mList = archive.meanings[AppLanguage.malay.rawValue], mList.count == 114 {
+                meaningsMap[.malay] = mList
             }
             QuranMultilingualCorpus.install(
                 ayahs: ayahsMap,

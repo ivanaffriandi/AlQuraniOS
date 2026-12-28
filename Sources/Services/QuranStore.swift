@@ -1278,43 +1278,19 @@ final class QuranStore: ObservableObject {
                 "Ram", "Syw", "Dz.Qa", "Dz.Hj"
             ]
             return short ? abbr[idx] : full[idx]
-        case .chinese:
+        case .malay:
             let full = [
-                "穆哈兰姆月", "色法尔月", "伊历三月", "伊历四月",
-                "伊历五月", "伊历六月", "莱哲卜月", "舍尔邦月",
-                "斋月", "闪瓦鲁月", "伊历十一月", "朝觐月"
+                "Muharam", "Safar", "Rabiulawal", "Rabiulakhir",
+                "Jamadilawal", "Jamadilakhir", "Rejab", "Syaaban",
+                "Ramadan", "Syawal", "Zulkaedah", "Zulhijjah"
             ]
             let abbr = [
-                "一月", "二月", "三月", "四月",
-                "五月", "六月", "七月", "八月",
-                "斋月", "十月", "十一月", "十二月"
+                "Muh", "Saf", "R.Awl", "R.Akh",
+                "J.Awl", "J.Akh", "Rej", "Sya",
+                "Ram", "Syw", "Z.Kdh", "Z.Hjh"
             ]
             return short ? abbr[idx] : full[idx]
-        case .japanese:
-            let full = [
-                "ムハッラム", "サファル", "ラビー・アル＝アウワル", "ラビー・アッ＝サーニー",
-                "ジュマーダー・アル＝ウーラー", "ジュマーダー・アル＝アーヒラ", "ラジャブ", "シャアバーン",
-                "ラマダン", "シャウワール", "ズー・アル＝カアダ", "ズー・アル＝ヒッジャ"
-            ]
-            let abbr = [
-                "1月", "2月", "3月", "4月",
-                "5月", "6月", "7月", "8月",
-                "ラマダン", "10月", "11月", "12月"
-            ]
-            return short ? abbr[idx] : full[idx]
-        case .french:
-            let full = [
-                "Mouharram", "Safar", "Rabi' al-Awwal", "Rabi' ath-Thani",
-                "Joumada al-Oula", "Joumada al-Akhira", "Rajab", "Cha'ban",
-                "Ramadan", "Chawwal", "Dhou al-Qi'da", "Dhou al-Hijja"
-            ]
-            let abbr = [
-                "Mouh", "Saf", "Rab I", "Rab II",
-                "Joum I", "Joum II", "Raj", "Cha",
-                "Ram", "Chaw", "Dh-Q", "Dh-H"
-            ]
-            return short ? abbr[idx] : full[idx]
-        case .english, .dutch, .german:
+        case .english:
             let full = [
                 "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani",
                 "Jumada al-Ula", "Jumada al-Akhirah", "Rajab", "Sha'ban",
@@ -1332,8 +1308,7 @@ final class QuranStore: ObservableObject {
     private var hijriYearSuffix: String {
         switch language {
         case .english: return "AH"
-        case .chinese: return "伊历"
-        default: return "H"
+        case .indonesian, .malay: return "H"
         }
     }
 
@@ -1342,9 +1317,6 @@ final class QuranStore: ObservableObject {
         let d = comps.day ?? 1
         let m = Self.canonicalHijriMonthName(comps.month ?? 1, short: false, language: language)
         let y = comps.year ?? 1448
-        if language == .chinese {
-            return "伊历 \(y)年 \(m) \(d)日"
-        }
         return "\(d) \(m) \(y) \(hijriYearSuffix)"
     }
 
@@ -1352,9 +1324,6 @@ final class QuranStore: ObservableObject {
         let comps = hijriComponents(for: date)
         let m = Self.canonicalHijriMonthName(comps.month ?? 1, short: false, language: language)
         let y = comps.year ?? 1448
-        if language == .chinese {
-            return "伊历 \(y)年 \(m)"
-        }
         return "\(m) \(y) \(hijriYearSuffix)"
     }
 
@@ -1370,11 +1339,11 @@ final class QuranStore: ObservableObject {
 
         if m1 == m2 && y1 == y2 {
             let n1 = Self.canonicalHijriMonthName(m1, short: false, language: language)
-            return language == .chinese ? "伊历 \(y1)年 \(n1)" : "\(n1) \(y1) \(suffix)"
+            return "\(n1) \(y1) \(suffix)"
         } else if y1 == y2 {
             let n1 = Self.canonicalHijriMonthName(m1, short: false, language: language)
             let n2 = Self.canonicalHijriMonthName(m2, short: false, language: language)
-            return language == .chinese ? "伊历 \(y1)年 \(n1)–\(n2)" : "\(n1) – \(n2) \(y1) \(suffix)"
+            return "\(n1) – \(n2) \(y1) \(suffix)"
         } else {
             let n1 = Self.canonicalHijriMonthName(m1, short: true, language: language)
             let n2 = Self.canonicalHijriMonthName(m2, short: true, language: language)
@@ -1597,6 +1566,19 @@ final class QuranStore: ObservableObject {
         return false
     }
 
+    /// Strict fasting-time discipline: blocks future dates, forbidden days (Eid & Tashreeq), and today before Imsak begins.
+    func canLogFasting(for date: Date, now: Date = Date()) -> Bool {
+        guard isDateLivedOrToday(date) else { return false }
+        if islamicDayContext(for: date)?.isFastingForbidden == true {
+            return false
+        }
+        if Calendar.current.isDateInToday(date) {
+            let snap = QuranPrayerCalculator.snapshot(now: now, presetID: prayerCityPresetID)
+            return now >= snap.imsakTime
+        }
+        return true
+    }
+
     func toggleFastLogged(for date: Date) {
         let key = Self.dateKey(for: date)
         let inRamadan = isHijriRamadan(date: date)
@@ -1608,7 +1590,11 @@ final class QuranStore: ObservableObject {
             recalculateUnifiedHabitStreak()
             QuranHaptics.light()
         } else {
-            guard isDateLivedOrToday(date) else { return }
+            let now = Date()
+            guard canLogFasting(for: date, now: now) else {
+                QuranHaptics.light()
+                return
+            }
             fastedDateKeys.insert(key)
             if inRamadan { ramadanFastedDays.insert(hDay) }
             recordHabitActivity(for: date)
@@ -2447,6 +2433,29 @@ final class QuranStore: ObservableObject {
         return entry
     }
 
+    /// Strict prayer-time discipline: on today's schedule, a prayer cannot be checked off before its scheduled time arrives.
+    func canLogWorshipPrayer(_ prayerID: String, for date: Date, now: Date = Date()) -> Bool {
+        guard isDateLivedOrToday(date) else { return false }
+        guard Calendar.current.isDateInToday(date) else { return true }
+        let snap = QuranPrayerCalculator.snapshot(now: now, presetID: prayerCityPresetID)
+        if let kind = PrayerKind(rawValue: prayerID) {
+            guard let scheduled = snap.todayEntries.first(where: { $0.kind == kind }) else { return false }
+            return now >= scheduled.time
+        }
+        switch prayerID {
+        case "dhuha":
+            return now >= snap.dhuhaTime
+        case "tarawih":
+            guard let ishaTime = snap.todayEntries.first(where: { $0.kind == .isha })?.time else { return false }
+            return now >= ishaTime
+        case "tahajjud":
+            let ishaTime = snap.todayEntries.first(where: { $0.kind == .isha })?.time ?? snap.maghribTime
+            return now < snap.fajrTime || now >= ishaTime
+        default:
+            return true
+        }
+    }
+
     func toggleWorshipPrayer(_ prayerID: String, for date: Date) {
         let key = Self.dateKey(for: date)
         var entry = worshipEntry(for: date)
@@ -2460,7 +2469,11 @@ final class QuranStore: ObservableObject {
             }
             QuranHaptics.light()
         } else {
-            guard isDateLivedOrToday(date) else { return }
+            let now = Date()
+            guard canLogWorshipPrayer(prayerID, for: date, now: now) else {
+                QuranHaptics.light()
+                return
+            }
             entry.completedPrayers.insert(prayerID)
             if prayerID == "tarawih" && inRamadan {
                 ramadanTarawihDays.insert(hDay)

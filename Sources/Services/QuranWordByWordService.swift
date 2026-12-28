@@ -106,15 +106,6 @@ final class QuranWordByWordService: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !full.isEmpty else { return "" }
 
-        if language == .chinese || language == .japanese {
-            let chars = Array(full)
-            guard !chars.isEmpty else { return "" }
-            let count = max(1, totalWords)
-            let start = min(chars.count - 1, Int((Double(wordIndex) / Double(count)) * Double(chars.count)))
-            let end = min(chars.count, max(start + 1, Int((Double(wordIndex + 1) / Double(count)) * Double(chars.count))))
-            return String(chars[start..<end]).trimmingCharacters(in: .punctuationCharacters)
-        }
-
         let tokens = full
             .components(separatedBy: .whitespacesAndNewlines)
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?\"“”()—-")) }
@@ -244,11 +235,7 @@ final class QuranWordByWordService: ObservableObject {
             switch lang {
             case .english: return en
             case .indonesian: return id
-            case .dutch: return nl
-            case .french: return fr
-            case .german: return de
-            case .chinese: return zh
-            case .japanese: return ja
+            case .malay: return L.adaptIndonesianToMalay(id)
             }
         }
     }

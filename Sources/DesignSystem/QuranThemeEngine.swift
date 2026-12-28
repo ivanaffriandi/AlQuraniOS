@@ -31,27 +31,13 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Codable, Sendable {
     func title(for language: AppLanguage) -> String {
         switch (self, language) {
         case (.system, .indonesian): return "Otomatis"
-        case (.system, .dutch): return "Auto"
-        case (.system, .french): return "Auto"
-        case (.system, .german): return "Auto"
-        case (.system, .chinese): return "自动"
-        case (.system, .japanese): return "自動"
+        case (.system, .malay): return "Automatik"
         case (.system, _): return "Auto"
 
-        case (.light, .indonesian): return "Terang"
-        case (.light, .dutch): return "Licht"
-        case (.light, .french): return "Clair"
-        case (.light, .german): return "Hell"
-        case (.light, .chinese): return "浅色"
-        case (.light, .japanese): return "ライト"
+        case (.light, .indonesian), (.light, .malay): return "Terang"
         case (.light, _): return "Light"
 
-        case (.dark, .indonesian): return "Gelap"
-        case (.dark, .dutch): return "Donker"
-        case (.dark, .french): return "Sombre"
-        case (.dark, .german): return "Dunkel"
-        case (.dark, .chinese): return "深色"
-        case (.dark, .japanese): return "ダーク"
+        case (.dark, .indonesian), (.dark, .malay): return "Gelap"
         case (.dark, _): return "Dark"
         }
     }
@@ -231,105 +217,46 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
 
     func title(for language: AppLanguage) -> String {
         switch (self, language) {
-        case (.ivory, .indonesian): return "Gading"
-        case (.ivory, .dutch): return "Ivoor"
-        case (.ivory, .french): return "Ivoire"
-        case (.ivory, .german): return "Elfenbein"
-        case (.ivory, .chinese): return "象牙"
-        case (.ivory, .japanese): return "アイボリー"
+        case (.ivory, .indonesian), (.ivory, .malay): return "Gading"
         case (.ivory, _): return "Ivory"
 
-        case (.madinah, .chinese): return "麦地那"
-        case (.madinah, .japanese): return "マディーナ"
         case (.madinah, _): return "Madinah"
 
-        case (.linen, .dutch): return "Linnen"
-        case (.linen, .french): return "Lin"
-        case (.linen, .german): return "Leinen"
-        case (.linen, .chinese): return "亚麻"
-        case (.linen, .japanese): return "リネン"
         case (.linen, _): return "Linen"
 
-        case (.ink, .indonesian): return "Tinta"
-        case (.ink, .dutch): return "Inkt"
-        case (.ink, .french): return "Encre"
-        case (.ink, .german): return "Tinte"
-        case (.ink, .chinese): return "水墨"
-        case (.ink, .japanese): return "墨"
+        case (.ink, .indonesian), (.ink, .malay): return "Tinta"
         case (.ink, _): return "Ink"
 
-        case (.fuchsia, .chinese): return "品红"
-        case (.fuchsia, .japanese): return "フクシア"
         case (.fuchsia, _): return "Fuchsia"
 
-        case (.crimson, .indonesian): return "Krimson"
-        case (.crimson, .dutch): return "Karmozijn"
-        case (.crimson, .french): return "Cramoisi"
-        case (.crimson, .german): return "Karmesin"
-        case (.crimson, .chinese): return "绯红"
-        case (.crimson, .japanese): return "クリムゾン"
+        case (.crimson, .indonesian), (.crimson, .malay): return "Krimson"
         case (.crimson, _): return "Crimson"
 
-        case (.cobalt, .indonesian): return "Kobalt"
-        case (.cobalt, .dutch): return "Kobalt"
-        case (.cobalt, .german): return "Kobalt"
-        case (.cobalt, .chinese): return "钴蓝"
-        case (.cobalt, .japanese): return "コバルト"
+        case (.cobalt, .indonesian), (.cobalt, .malay): return "Kobalt"
         case (.cobalt, _): return "Cobalt"
 
-        case (.violet, .dutch): return "Violet"
-        case (.violet, .german): return "Violett"
-        case (.violet, .chinese): return "紫罗兰"
-        case (.violet, .japanese): return "バイオレット"
         case (.violet, _): return "Violet"
 
-        case (.sage, .dutch): return "Salie"
-        case (.sage, .french): return "Sauge"
-        case (.sage, .german): return "Salbei"
-        case (.sage, .chinese): return "青绿"
-        case (.sage, .japanese): return "セージ"
         case (.sage, _): return "Sage"
 
-        case (.mist, .indonesian): return "Kabut"
-        case (.mist, .dutch): return "Nevel"
-        case (.mist, .french): return "Brume"
-        case (.mist, .german): return "Nebel"
-        case (.mist, .chinese): return "晨雾"
-        case (.mist, .japanese): return "霞"
+        case (.mist, .indonesian), (.mist, .malay): return "Kabut"
         case (.mist, _): return "Mist"
 
-        case (.dusk, .indonesian): return "Senja"
-        case (.dusk, .dutch): return "Schemering"
-        case (.dusk, .french): return "Crépuscule"
-        case (.dusk, .german): return "Dämmerung"
-        case (.dusk, .chinese): return "暮色"
-        case (.dusk, .japanese): return "宵"
+        case (.dusk, .indonesian), (.dusk, .malay): return "Senja"
         case (.dusk, _): return "Dusk"
 
-        case (.dune, .indonesian): return "Pasir"
-        case (.dune, .dutch): return "Duin"
-        case (.dune, .french): return "Dune"
-        case (.dune, .german): return "Düne"
-        case (.dune, .chinese): return "沙丘"
-        case (.dune, .japanese): return "砂丘"
+        case (.dune, .indonesian), (.dune, .malay): return "Pasir"
         case (.dune, _): return "Dune"
 
         case (.jumuah, .indonesian): return "Jum'at"
-        case (.jumuah, .chinese): return "主麻日"
-        case (.jumuah, .japanese): return "金曜礼拝"
+        case (.jumuah, .malay): return "Jumaat"
         case (.jumuah, _): return "Jumu'ah"
 
         case (.ramadan, .indonesian): return "Ramadhan"
-        case (.ramadan, .chinese): return "斋月"
-        case (.ramadan, .japanese): return "ラマダン"
-        case (.ramadan, _): return "Ramadan"
+        case (.ramadan, .malay), (.ramadan, _): return "Ramadan"
 
         case (.eid, .indonesian): return "Hari Besar"
-        case (.eid, .dutch): return "Eid & Feestdagen"
-        case (.eid, .french): return "Aïd & Fêtes"
-        case (.eid, .german): return "Eid & Festtage"
-        case (.eid, .chinese): return "节日盛典"
-        case (.eid, .japanese): return "イード・祝祭"
+        case (.eid, .malay): return "Hari Kebesaran"
         case (.eid, _): return "Eid & Holidays"
         }
     }
@@ -337,17 +264,8 @@ enum QuranAppTheme: String, CaseIterable, Identifiable, Codable, Sendable {
     /// Clean, single-word minimalist label for the Start Page inline expanding pillbar.
     func startPillTitle(for language: AppLanguage) -> String {
         switch (self, language) {
-        case (.eid, .indonesian): return "Hari Raya"
-        case (.eid, .dutch): return "Eid"
-        case (.eid, .french): return "Aïd"
-        case (.eid, .german): return "Eid"
-        case (.eid, .chinese): return "节日"
-        case (.eid, .japanese): return "イード"
+        case (.eid, .indonesian), (.eid, .malay): return "Hari Raya"
         case (.eid, _): return "Eid"
-        case (.dusk, .german): return "Abend"
-        case (.dusk, .dutch): return "Schemer"
-        case (.jumuah, .chinese): return "主麻"
-        case (.jumuah, .japanese): return "金曜"
         default:
             return title(for: language)
         }

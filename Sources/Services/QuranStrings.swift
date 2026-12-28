@@ -1,26 +1,115 @@
 import Foundation
 
-// MARK: - 7-Language Localized UI Strings (English, Bahasa Indonesia, Nederlands, Français, Deutsch, 中文, 日本語)
+// MARK: - 3-Language Localized UI Strings (Bahasa Indonesia · Bahasa Melayu · English)
 
 enum L {
+    private static let malayExactMap: [String: String] = [
+        "Beranda": "Utama",
+        "Atur": "Tetapan",
+        "Pengaturan": "Tetapan",
+        "Ubah": "Sunting",
+        "Ubah Entri": "Sunting Entri",
+        "Geser untuk Mulai": "Leret untuk Mula",
+        "Mulai Membaca": "Mula Membaca",
+        "Waktu Sholat": "Waktu Solat",
+        "Sholat Berikutnya": "Solat Seterusnya",
+        "Otomatis · Zona Waktu": "Automatik · Zon Masa",
+        "Jadwal Hari Ini": "Jadual Hari Ini",
+        "Berikutnya": "Seterusnya",
+        "Terakhir Dibaca": "Bacaan Terakhir",
+        "Lanjutkan": "Teruskan",
+        "Beruntun": "Berturut",
+        "Hapus": "Padam",
+        "Bagikan": "Kongsi",
+        "Pencarian Terakhir": "Carian Terkini",
+        "Buka Mood": "Buka Mood",
+        "Ringkasan Mood": "Ringkasan Mood",
+        "Tambah Widget": "Tambah Widget",
+        "Tampilkan Widget Beranda": "Paparkan Widget Utama",
+        "Jadwal Puasa": "Jadual Puasa",
+        "Puasa Sunnah": "Puasa Sunat"
+    ]
+
+    private static let malayTermPairs: [(String, String)] = [
+        ("Waktu Sholat", "Waktu Solat"),
+        ("waktu sholat", "waktu solat"),
+        ("Sholat Sunnah", "Solat Sunat"),
+        ("sholat sunnah", "solat sunat"),
+        ("Puasa Sunnah", "Puasa Sunat"),
+        ("puasa sunnah", "puasa sunat"),
+        ("Ba'da Sholat", "Selepas Solat"),
+        ("Sholat", "Solat"),
+        ("sholat", "solat"),
+        ("Shalat", "Solat"),
+        ("shalat", "solat"),
+        ("Dzuhur", "Zohor"),
+        ("dzuhur", "zohor"),
+        ("Ashar", "Asar"),
+        ("ashar", "asar"),
+        ("Isya", "Isyak"),
+        ("isya", "isyak"),
+        ("Dzikir", "Zikir"),
+        ("dzikir", "zikir"),
+        ("Shalawat", "Selawat"),
+        ("shalawat", "selawat"),
+        ("Sholawat", "Selawat"),
+        ("sholawat", "selawat"),
+        ("Ramadhan", "Ramadan"),
+        ("Idul Fitri", "Aidilfitri"),
+        ("Idul Adha", "Aidiladha"),
+        ("Jum'at", "Jumaat"),
+        ("Jumat", "Jumaat"),
+        ("Senin", "Isnin"),
+        ("Kamis", "Khamis"),
+        ("Minggu", "Ahad"),
+        ("Dzulqa'dah", "Zulkaedah"),
+        ("Dzulhijjah", "Zulhijjah"),
+        ("Pengaturan", "Tetapan"),
+        ("pengaturan", "tetapan"),
+        ("Jadwal", "Jadual"),
+        ("jadwal", "jadual"),
+        ("Otomatis", "Automatik"),
+        ("otomatis", "automatik"),
+        ("Pencarian", "Carian"),
+        ("pencarian", "carian"),
+        ("Tempat Sampah", "Tong Sampah"),
+        ("tempat sampah", "tong sampah"),
+        ("Dihapus", "Dipadam"),
+        ("dihapus", "dipadam"),
+        ("Hapus", "Padam"),
+        ("hapus", "padam"),
+        ("Bagikan", "Kongsi"),
+        ("bagikan", "kongsi"),
+        ("Geser ", "Leret "),
+        ("Mulai ", "Mula "),
+        ("Berikutnya", "Seterusnya"),
+        ("berikutnya", "seterusnya")
+    ]
+
+    static func adaptIndonesianToMalay(_ id: String) -> String {
+        if let exact = malayExactMap[id] { return exact }
+        var out = id
+        for (src, dst) in malayTermPairs where out.contains(src) {
+            out = out.replacingOccurrences(of: src, with: dst)
+        }
+        return out
+    }
+
     static func m(
         _ lang: AppLanguage,
         en: String,
         id: String,
-        nl: String,
-        fr: String,
-        de: String,
-        zh: String,
-        ja: String
+        ms: String? = nil,
+        nl: String = "",
+        fr: String = "",
+        de: String = "",
+        zh: String = "",
+        ja: String = ""
     ) -> String {
         switch lang {
         case .english: return en
         case .indonesian: return id
-        case .dutch: return nl
-        case .french: return fr
-        case .german: return de
-        case .chinese: return zh
-        case .japanese: return ja
+        case .malay: return ms ?? adaptIndonesianToMalay(id)
         }
     }
 
@@ -76,21 +165,9 @@ enum L {
         case .indonesian:
             // Kementerian Agama Republik Indonesia (QS. 1:1)
             return "Dengan nama Allah Yang Maha Pengasih, Maha Penyayang."
-        case .dutch:
-            // Sofian S. Siregar — De Edele Koran (QS. 1:1)
-            return "In de naam van Allah, de Erbarmer, de Meest Barmhartige."
-        case .french:
-            // Muhammad Hamidullah — Complexe du Roi Fahd (QS. 1:1)
-            return "Au nom d’Allah, le Tout Miséricordieux, le Très Miséricordieux."
-        case .german:
-            // Frank Bubenheim & Nadeem Elyas — König-Fahd-Komplex (QS. 1:1)
-            return "Im Namen Allahs, des Allerbarmers, des Barmherzigen."
-        case .chinese:
-            // 马坚译本 — 麦地那法赫德国王古兰经印制局 (QS. 1:1)
-            return "奉至仁至慈的真主之名"
-        case .japanese:
-            // 三田了一訳 — 宗教法人日本ムスリム協会『聖クルアーン』(QS. 1:1)
-            return "慈悲あまねく慈愛深きアッラーの御名において。"
+        case .malay:
+            // Tafsir Pimpinan Ar-Rahman — Abdullah Muhammad Basmeih (QS. 1:1)
+            return "Dengan nama Allah, Yang Maha Pemurah, lagi Maha Mengasihani."
         }
     }
 
@@ -270,11 +347,7 @@ enum L {
         switch l {
         case .english: return ["patience", "mercy", "light", "gratitude", "prayer", "forgiveness"]
         case .indonesian: return ["sabar", "syukur", "doa", "ampunan", "rezeki", "cahaya"]
-        case .dutch: return ["geduld", "barmhartigheid", "licht", "dankbaar", "gebed", "vergeving"]
-        case .french: return ["patience", "miséricorde", "lumière", "prière", "pardon", "paix"]
-        case .german: return ["Geduld", "Barmherzigkeit", "Licht", "Dankbarkeit", "Gebet", "Vergebung"]
-        case .chinese: return ["忍耐", "慈悯", "光明", "感恩", "祈祷", "宽恕"]
-        case .japanese: return ["忍耐", "慈悲", "光", "感謝", "祈り", "赦し"]
+        case .malay: return ["sabar", "syukur", "doa", "keampunan", "rezeki", "cahaya"]
         }
     }
     static func matchArabic(_ l: AppLanguage) -> String {

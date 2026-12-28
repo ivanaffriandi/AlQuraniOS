@@ -537,11 +537,7 @@ struct QuranAgendaView: View {
             switch lang {
             case .english:    return ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
             case .indonesian: return ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"]
-            case .dutch:      return ["ZON", "MAA", "DIN", "WOE", "DON", "VRI", "ZAT"]
-            case .french:     return ["DIM", "LUN", "MAR", "MER", "JEU", "VEN", "SAM"]
-            case .german:     return ["SO", "MO", "DI", "MI", "DO", "FR", "SA"]
-            case .chinese:    return ["日", "一", "二", "三", "四", "五", "六"]
-            case .japanese:   return ["日", "月", "火", "水", "木", "金", "土"]
+            case .malay:      return ["AHA", "ISN", "SEL", "RAB", "KHA", "JUM", "SAB"]
             }
         }()
 

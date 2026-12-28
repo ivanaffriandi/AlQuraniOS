@@ -1,6 +1,6 @@
 # Al-Qur'an for iOS
 
-Native Al-Qur'an app for iPhone and iPad built with SwiftUI. Works offline with the complete Uthmani script, translations in seven languages, verse-by-verse audio recitations, tafsir, prayer schedule, and a personal study journal.
+Native Al-Qur'an app for iPhone and iPad built with SwiftUI. Works offline with the complete Uthmani script, translations in Bahasa Indonesia, Bahasa Melayu, and English, verse-by-verse audio recitations, tafsir, prayer schedule, and a personal study journal.
 
 ## Downloads
 
@@ -23,13 +23,9 @@ Prebuilt `.ipa` packages are available on the [Releases](https://github.com/ivan
 
 | Language | Edition |
 | :--- | :--- |
-| English | Saheeh International |
 | Bahasa Indonesia | Kementerian Agama RI |
-| Nederlands | Sofian S. Siregar |
-| Français | Muhammad Hamidullah |
-| Deutsch | Bubenheim & Elyas |
-| 中文 | Ma Jian |
-| 日本語 | Ryoichi Mita |
+| Bahasa Melayu | Tafsir Pimpinan Ar-Rahman (Abdullah Muhammad Basmeih) |
+| English | Saheeh International |
 
 ## Project Structure
 
