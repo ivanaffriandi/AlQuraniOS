@@ -1,6 +1,5 @@
 import SwiftUI
 import Charts
-import UniformTypeIdentifiers
 
 struct QuranHomeView: View {
     @EnvironmentObject private var repository: QuranRepository
@@ -51,6 +50,11 @@ struct QuranHomeView: View {
     @State private var dailyTafsirTarget: TafsirSheetTarget? = nil
     @State private var isEditingWidgets: Bool = false
     @State private var draggingWidgetSlotID: UUID? = nil
+    @State private var isDropSettling: Bool = false
+    @State private var dropSettleTask: Task<Void, Never>? = nil
+    @State private var dragLiveCenterInBento: CGPoint = .zero
+    @State private var dragGrabOffsetFromCenter: CGSize = .zero
+    @State private var lastWidgetSwapUptime: TimeInterval = 0
     @State private var jiggleInactivityTask: Task<Void, Never>? = nil
     @State private var widgetGridWidth: CGFloat = 354
     @State private var showEmptyCanvasAddWidgetPrompt: Bool = false
@@ -87,39 +91,14 @@ struct QuranHomeView: View {
         }
     }
 
-    // Pairs consecutive `.small` (Square) widget slots into 2-up rows just like iOS Home Screen!
-    private enum WidgetGridRow: Identifiable {
-        case wide(HomeWidgetSlot)
-        case pair(HomeWidgetSlot, HomeWidgetSlot?)
-
-        var id: String {
-            switch self {
-            case .wide(let s): return "wide-\(s.id.uuidString)"
-            case .pair(let a, let b): return "pair-\(a.id.uuidString)-\(b?.id.uuidString ?? "single")"
-            }
-        }
-    }
-
-    private var widgetGridRows: [WidgetGridRow] {
+    private func currentWidgetBentoPlan() -> HomeBentoWidgetFlowLayout.BentoPlan {
         let slots = store.homeWidgetSlots
-        var rows: [WidgetGridRow] = []
-        var idx = 0
-        while idx < slots.count {
-            let current = slots[idx]
-            if current.size == .medium {
-                rows.append(.wide(current))
-                idx += 1
-            } else {
-                if idx + 1 < slots.count && slots[idx + 1].size == .small {
-                    rows.append(.pair(current, slots[idx + 1]))
-                    idx += 2
-                } else {
-                    rows.append(.pair(current, nil))
-                    idx += 1
-                }
-            }
-        }
-        return rows
+        return HomeBentoWidgetFlowLayout.computePlan(
+            slots: slots,
+            showsTrailingAddTile: isEditingWidgets && HomeBentoWidgetFlowLayout.hasUnpairedTrailingSmallSlot(slots),
+            containerWidth: max(240, widgetGridWidth),
+            spacing: 12
+        )
     }
 
     private static func smoothStep(_ edge0: CGFloat, _ edge1: CGFloat, _ x: CGFloat) -> CGFloat {
@@ -2084,48 +2063,123 @@ struct QuranHomeView: View {
         slot: HomeWidgetSlot,
         isSquare: Bool,
         squareSide: CGFloat,
+        wideHeight: CGFloat,
         phaseSeed: Double,
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
         let wp = widgetMorphProgress(for: slot.id)
+        let isDragged = (draggingWidgetSlotID == slot.id)
+
         IOSJiggleWidgetContainer(
             slot: slot,
             isSquare: isSquare,
             squareSide: squareSide,
+            wideHeight: wideHeight,
             isEditing: isEditingWidgets,
-            isBeingDragged: draggingWidgetSlotID == slot.id,
+            isBeingDragged: isDragged,
             phaseSeed: phaseSeed,
             onEnterEditMode: enterWidgetJiggleMode,
             onPrimaryTap: { handleWidgetPrimaryTap(slot.kind) },
             onRemove: {
                 scheduleJiggleAutoExit()
-                withAnimation(QuranLiquidSpring.morph) {
+                withAnimation(.interpolatingSpring(mass: 0.72, stiffness: 320, damping: 25)) {
                     store.removeHomeWidget(id: slot.id)
                 }
             },
-            onBeginDrag: {
+            onInteractiveDragBegan: { startPointInBento in
+                dropSettleTask?.cancel()
+                isDropSettling = false
                 jiggleInactivityTask?.cancel()
-                draggingWidgetSlotID = slot.id
-                return NSItemProvider(object: slot.id.uuidString as NSString)
+                if !isEditingWidgets {
+                    QuranHaptics.medium()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        isEditingWidgets = true
+                    }
+                } else {
+                    QuranHaptics.selection()
+                }
+                let plan = currentWidgetBentoPlan()
+                let slotRect = plan.framesByID[slot.id] ?? CGRect(
+                    x: 0,
+                    y: 0,
+                    width: isSquare ? squareSide : max(240, widgetGridWidth),
+                    height: isSquare ? squareSide : wideHeight
+                )
+                let anchorCenter = CGPoint(x: slotRect.midX, y: slotRect.midY)
+                dragGrabOffsetFromCenter = CGSize(
+                    width: startPointInBento.x - anchorCenter.x,
+                    height: startPointInBento.y - anchorCenter.y
+                )
+                dragLiveCenterInBento = anchorCenter
+                withAnimation(.interpolatingSpring(mass: 0.62, stiffness: 380, damping: 27)) {
+                    draggingWidgetSlotID = slot.id
+                }
+            },
+            onInteractiveDragChanged: { fingerPointInBento in
+                guard draggingWidgetSlotID == slot.id, !isDropSettling else { return }
+                jiggleInactivityTask?.cancel()
+                let nextCenter = CGPoint(
+                    x: fingerPointInBento.x - dragGrabOffsetFromCenter.width,
+                    y: fingerPointInBento.y - dragGrabOffsetFromCenter.height
+                )
+                dragLiveCenterInBento = nextCenter
+
+                let nowUptime = ProcessInfo.processInfo.systemUptime
+                guard (nowUptime - lastWidgetSwapUptime) >= 0.15 else { return }
+
+                let liveFrames = currentWidgetBentoPlan().framesByID
+                for candidate in store.homeWidgetSlots where candidate.id != slot.id {
+                    guard let targetRect = liveFrames[candidate.id] else { continue }
+                    let hitZone = targetRect.insetBy(
+                        dx: targetRect.width * 0.14,
+                        dy: targetRect.height * 0.16
+                    )
+                    if hitZone.contains(fingerPointInBento) {
+                        lastWidgetSwapUptime = nowUptime
+                        QuranHaptics.selection()
+                        withAnimation(.interpolatingSpring(mass: 0.70, stiffness: 315, damping: 24.5)) {
+                            store.relocateHomeWidget(fromID: slot.id, toID: candidate.id)
+                        }
+                        break
+                    }
+                }
+            },
+            onInteractiveDragEnded: {
+                guard draggingWidgetSlotID == slot.id, !isDropSettling else { return }
+                QuranHaptics.light()
+                let settledFrames = currentWidgetBentoPlan().framesByID
+                withAnimation(.interpolatingSpring(mass: 0.64, stiffness: 390, damping: 28)) {
+                    isDropSettling = true
+                    if let settled = settledFrames[slot.id] {
+                        dragLiveCenterInBento = CGPoint(x: settled.midX, y: settled.midY)
+                    }
+                }
+                let settlingID = slot.id
+                dropSettleTask?.cancel()
+                dropSettleTask = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 210_000_000)
+                    guard !Task.isCancelled else { return }
+                    if draggingWidgetSlotID == settlingID {
+                        var tx = Transaction()
+                        tx.disablesAnimations = true
+                        withTransaction(tx) {
+                            draggingWidgetSlotID = nil
+                            isDropSettling = false
+                        }
+                    }
+                    dragGrabOffsetFromCenter = .zero
+                    scheduleJiggleAutoExit()
+                }
             }
         ) {
             widgetCardBody(kind: slot.kind, isSquare: isSquare, tokens: t, lang: lang)
         }
-        .onDrop(
-            of: [UTType.text],
-            delegate: HomeWidgetReorderDropDelegate(
-                targetSlotID: slot.id,
-                draggingSlotID: $draggingWidgetSlotID,
-                onRelocate: { fromID, toID in
-                    jiggleInactivityTask?.cancel()
-                    withAnimation(QuranLiquidSpring.morph) {
-                        store.relocateHomeWidget(fromID: fromID, toID: toID)
-                    }
-                },
-                onFinishDrop: {
-                    scheduleJiggleAutoExit()
-                }
+        .zIndex(isDragged ? 40 : 1)
+        .transition(
+            .asymmetric(
+                insertion: .scale(scale: 0.84).combined(with: .opacity),
+                removal: .scale(scale: 0.80).combined(with: .opacity)
             )
         )
         .opacity(wp > 0.002 ? 0.0 : 1.0)
@@ -2133,28 +2187,86 @@ struct QuranHomeView: View {
         .onGeometryChange(for: CGRect.self) { geo in
             geo.frame(in: .named("readScrollContentSpace"))
         } action: { nextRect in
-            if nextRect.width > 40 && widgetRestingRects[slot.id] != nextRect {
+            if !isDragged && nextRect.width > 40 && widgetRestingRects[slot.id] != nextRect {
                 widgetRestingRects[slot.id] = nextRect
             }
         }
     }
 
-    // MARK: - Native iOS Home Screen Widgets (Touch & Hold Jiggle Mode with `−` Delete & `+` Add Gallery!)
+    /// Live-animated floating lifted widget overlay decoupled from `HomeBentoWidgetFlowLayout` placement so
+    /// 2D Bento reflow springs underneath never fight 120Hz finger tracking!
+    @ViewBuilder
+    private func floatingDraggedWidgetOverlay(
+        slot: HomeWidgetSlot,
+        squareSide: CGFloat,
+        wideHeight: CGFloat,
+        containerWidth: CGFloat,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage
+    ) -> some View {
+        let isSq = (slot.size == .small)
+        let isDark = isDarkResolved
+        let cardW = isSq ? squareSide : containerWidth
+        let cardH = isSq ? squareSide : wideHeight
+        let lifted = !isDropSettling
+
+        widgetCardBody(kind: slot.kind, isSquare: isSq, tokens: t, lang: lang)
+            .padding(16)
+            .frame(width: cardW, height: cardH, alignment: .topLeading)
+            .clipped()
+            .background(
+                HomeWidgetAtmosphericBackdrop(
+                    kind: slot.kind,
+                    tokens: t,
+                    isDark: isDark,
+                    isSquare: isSq,
+                    presetID: store.prayerCityPresetID
+                )
+            )
+            .frame(width: cardW, height: cardH)
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(isDark ? 0.44 : 0.92),
+                                t.accent.opacity(0.40)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.25
+                    )
+                    .opacity(lifted ? 1.0 : 0.0)
+            }
+            .scaleEffect(lifted ? 1.048 : 1.0)
+            .rotationEffect(.degrees(lifted ? 0.85 : 0.0))
+            .shadow(
+                color: Color.black.opacity(lifted ? (isDark ? 0.50 : 0.22) : 0.0),
+                radius: lifted ? 22 : 0,
+                x: 0,
+                y: lifted ? 12 : 0
+            )
+            .offset(
+                x: dragLiveCenterInBento.x - cardW * 0.5,
+                y: dragLiveCenterInBento.y - cardH * 0.5
+            )
+            .allowsHitTesting(false)
+            .zIndex(90)
+    }
+
+    // MARK: - Native iOS Home Screen Widgets (120Hz Direct Touch-Hold-Drag Bento Flow Layout + Jiggle Mode!)
 
     @ViewBuilder
     private var iosWidgetStackGridSection: some View {
         let t = theme.tokens
         let lang = store.language
-        let rows = widgetGridRows
+        let slots = store.homeWidgetSlots
         let addWidgetLabel = L.m(
             lang,
             en: "Add Widget",
             id: "Tambah Widget",
-            nl: "Widget toevoegen",
-            fr: "Ajouter un widget",
-            de: "Widget hinzufügen",
-            zh: "添加小组件",
-            ja: "ウィジェットを追加"
+            ms: "Tambah Widget"
         )
 
         VStack(alignment: .leading, spacing: 11) {
@@ -2181,8 +2293,11 @@ struct QuranHomeView: View {
 
                     Button {
                         QuranHaptics.selection()
+                        dropSettleTask?.cancel()
                         jiggleInactivityTask?.cancel()
                         withAnimation(QuranLiquidSpring.morph) {
+                            draggingWidgetSlotID = nil
+                            isDropSettling = false
                             isEditingWidgets = false
                         }
                     } label: {
@@ -2199,7 +2314,7 @@ struct QuranHomeView: View {
                 .transition(QuranTransition.glassExpandTop)
             }
 
-            if rows.isEmpty {
+            if slots.isEmpty {
                 if showEmptyCanvasAddWidgetPrompt {
                     HStack {
                         Spacer()
@@ -2230,73 +2345,68 @@ struct QuranHomeView: View {
                     .transition(QuranTransition.microPop)
                 }
             } else {
-                let squareSide = floor((max(240, widgetGridWidth) - 12) / 2)
-                VStack(spacing: 12) {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { rowIdx, row in
-                        switch row {
-                        case .wide(let slot):
+                let gridW = max(240, widgetGridWidth)
+                let layoutPlan = currentWidgetBentoPlan()
+
+                ZStack(alignment: .topLeading) {
+                    HomeBentoWidgetFlowLayout(spacing: 12) {
+                        ForEach(Array(slots.enumerated()), id: \.element.id) { idx, slot in
+                            let isSq = (slot.size == .small)
                             morphTrackedHomeWidget(
                                 slot: slot,
-                                isSquare: false,
-                                squareSide: squareSide,
-                                phaseSeed: Double(rowIdx) * 1.37,
+                                isSquare: isSq,
+                                squareSide: layoutPlan.squareSide,
+                                wideHeight: layoutPlan.wideHeight,
+                                phaseSeed: Double(idx) * 1.63 + 0.35,
                                 tokens: t,
                                 lang: lang
                             )
+                            .layoutValue(key: HomeBentoSlotSizeLayoutKey.self, value: slot.size)
+                        }
 
-                        case .pair(let leftSlot, let rightSlot):
-                            HStack(spacing: 12) {
-                                morphTrackedHomeWidget(
-                                    slot: leftSlot,
-                                    isSquare: true,
-                                    squareSide: squareSide,
-                                    phaseSeed: Double(rowIdx) * 1.71 + 0.3,
-                                    tokens: t,
-                                    lang: lang
-                                )
-
-                                if let rightSlot {
-                                    morphTrackedHomeWidget(
-                                        slot: rightSlot,
-                                        isSquare: true,
-                                        squareSide: squareSide,
-                                        phaseSeed: Double(rowIdx) * 2.13 + 1.4,
-                                        tokens: t,
-                                        lang: lang
-                                    )
-                                } else if isEditingWidgets {
-                                    Button {
-                                        QuranHaptics.selection()
-                                        store.showStackCustomizerSheet = true
-                                    } label: {
-                                        Color.clear
-                                            .frame(width: squareSide, height: squareSide)
-                                            .overlay {
-                                                VStack(spacing: 7) {
-                                                    Image(systemName: "plus")
-                                                        .font(.system(size: 17, weight: .semibold))
-                                                        .foregroundStyle(t.accent)
-                                                        .frame(width: 34, height: 34)
-                                                        .background(t.accent.opacity(0.12), in: Circle())
-                                                    Text(addWidgetLabel)
-                                                        .font(.system(size: 12, weight: .semibold))
-                                                        .foregroundStyle(t.secondaryInk)
-                                                }
-                                            }
-                                            .background(
-                                                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                                    .strokeBorder(t.strongHairline, style: StrokeStyle(lineWidth: 1.1, dash: [6, 5]))
-                                            )
+                        if isEditingWidgets && HomeBentoWidgetFlowLayout.hasUnpairedTrailingSmallSlot(slots) {
+                            Button {
+                                QuranHaptics.selection()
+                                store.showStackCustomizerSheet = true
+                            } label: {
+                                Color.clear
+                                    .frame(width: layoutPlan.squareSide, height: layoutPlan.squareSide)
+                                    .overlay {
+                                        VStack(spacing: 7) {
+                                            Image(systemName: "plus")
+                                                .font(.system(size: 17, weight: .semibold))
+                                                .foregroundStyle(t.accent)
+                                                .frame(width: 34, height: 34)
+                                                .background(t.accent.opacity(0.12), in: Circle())
+                                            Text(addWidgetLabel)
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundStyle(t.secondaryInk)
+                                        }
                                     }
-                                    .buttonStyle(.plain)
-                                } else {
-                                    Spacer(minLength: 0)
-                                        .frame(width: squareSide, height: squareSide)
-                                }
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                            .strokeBorder(t.strongHairline, style: StrokeStyle(lineWidth: 1.1, dash: [6, 5]))
+                                    )
                             }
+                            .buttonStyle(.plain)
+                            .layoutValue(key: HomeBentoSlotSizeLayoutKey.self, value: .small)
+                            .transition(.scale(scale: 0.86).combined(with: .opacity))
                         }
                     }
+
+                    if let draggedID = draggingWidgetSlotID,
+                       let draggedSlot = slots.first(where: { $0.id == draggedID }) {
+                        floatingDraggedWidgetOverlay(
+                            slot: draggedSlot,
+                            squareSide: layoutPlan.squareSide,
+                            wideHeight: layoutPlan.wideHeight,
+                            containerWidth: gridW,
+                            tokens: t,
+                            lang: lang
+                        )
+                    }
                 }
+                .coordinateSpace(name: "widgetBentoSpace")
             }
         }
         .animation(QuranLiquidSpring.morph, value: isEditingWidgets)
@@ -2305,8 +2415,11 @@ struct QuranHomeView: View {
 
     private func handleEmptyReadCanvasTap() {
         if isEditingWidgets {
+            dropSettleTask?.cancel()
             jiggleInactivityTask?.cancel()
             withAnimation(QuranLiquidSpring.morph) {
+                draggingWidgetSlotID = nil
+                isDropSettling = false
                 isEditingWidgets = false
             }
         } else if store.homeWidgetSlots.isEmpty {
@@ -2351,7 +2464,7 @@ struct QuranHomeView: View {
         jiggleInactivityTask = Task {
             try? await Task.sleep(nanoseconds: 4_200_000_000)
             guard !Task.isCancelled else { return }
-            if isEditingWidgets && !store.showStackCustomizerSheet {
+            if isEditingWidgets && !store.showStackCustomizerSheet && draggingWidgetSlotID == nil {
                 withAnimation(QuranLiquidSpring.morph) {
                     isEditingWidgets = false
                 }
@@ -2442,13 +2555,34 @@ struct QuranHomeView: View {
         return Group {
             if isSquare {
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .center, spacing: 6) {
+                    // Left-column header leaves the entire upper-right 64pt sky window 100% clear for the rotating Moon / Sun!
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(snap.preset.cityName)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(skySecondary)
-                            .lineLimit(1)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.78)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                        Spacer(minLength: 4)
+                        Text(nextKind.title(for: lang))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(skyGold)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                    }
+                    .padding(.trailing, 62)
+
+                    Spacer(minLength: 6)
+
+                    HStack(alignment: .lastTextBaseline, spacing: 6) {
+                        Text(snap.formattedTime(snap.nextPrayer.time))
+                            .font(.system(size: 26, weight: .bold).monospacedDigit())
+                            .tracking(-0.8)
+                            .foregroundStyle(skyPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+
+                        Spacer(minLength: 2)
 
                         if !isEditingWidgets, let activeKind = activeEnteredKind {
                             let activeDone = completedToday.contains(activeKind.rawValue)
@@ -2457,36 +2591,24 @@ struct QuranHomeView: View {
                                     store.toggleWorshipPrayer(activeKind.rawValue, for: now)
                                 }
                             } label: {
-                                HStack(spacing: 3.5) {
+                                HStack(spacing: 3) {
                                     Image(systemName: "checkmark")
                                         .font(.system(size: 8.5, weight: .bold))
                                     Text(activeKind.shortLabel(for: lang))
                                         .font(.system(size: 9.5, weight: .semibold))
                                         .lineLimit(1)
                                 }
-                                .foregroundStyle(activeDone ? pearlInk : skyPrimary.opacity(0.90))
-                                .padding(.horizontal, 7.5)
+                                .foregroundStyle(activeDone ? pearlInk : skyPrimary.opacity(0.92))
+                                .padding(.horizontal, 7)
                                 .frame(height: 22)
                                 .background(
-                                    activeDone ? Color.white.opacity(0.92) : Color.white.opacity(0.18),
+                                    activeDone ? Color.white.opacity(0.92) : Color.white.opacity(0.19),
                                     in: Capsule(style: .continuous)
                                 )
                             }
                             .buttonStyle(.plain)
                         }
                     }
-
-                    Spacer(minLength: 6)
-
-                    Text(nextKind.title(for: lang))
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(skyGold)
-                        .lineLimit(1)
-
-                    Text(snap.formattedTime(snap.nextPrayer.time))
-                        .font(.system(size: 29, weight: .bold).monospacedDigit())
-                        .tracking(-0.9)
-                        .foregroundStyle(skyPrimary)
 
                     Text(snap.formattedCountdown)
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -2507,29 +2629,35 @@ struct QuranHomeView: View {
                 .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    // Left-aligned Prayer Header leaves the entire upper-right sky window unobstructed for the 3D Moon / Sun!
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    // Left-aligned Prayer Header leaves the entire upper-right 114pt sky window unobstructed for the 3D Moon / Sun!
+                    VStack(alignment: .leading, spacing: 2.5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
                             Text(snap.preset.cityName)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(skySecondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.78)
 
                             Text("· \(snap.formattedCountdown)")
                                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(skyGold)
+                                .lineLimit(1)
                         }
 
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(nextKind.title(for: lang))
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(skyGold)
+                                .lineLimit(1)
 
                             Text(snap.formattedTime(snap.nextPrayer.time))
                                 .font(.system(size: 25, weight: .bold).monospacedDigit())
                                 .tracking(-0.8)
                                 .foregroundStyle(skyPrimary)
+                                .lineLimit(1)
                         }
                     }
+                    .padding(.trailing, 108)
                     .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
 
                     Spacer(minLength: 18)
@@ -2921,20 +3049,33 @@ struct QuranHomeView: View {
 
         return Group {
             if isSquare {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .center, spacing: 6) {
-                        Text(
-                            inRamadan
-                                ? L.ramadanTitle(lang)
-                                : (ctx?.isSunnahFast == true
-                                    ? L.m(lang, en: "Sunnah Fast", id: "Puasa Sunnah", nl: "Sunnah-vasten", fr: "Jeûne Sunnah", de: "Sunnah-Fasten", zh: "圣行斋", ja: "スンナ断食")
-                                    : fastingWord)
-                        )
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(skyGold)
-                        .lineLimit(1)
+                VStack(alignment: .leading, spacing: 4) {
+                    // Left-aligned title keeps the upper-right 64pt sky window 100% unobstructed for the rotating Moon / Sun!
+                    Text(
+                        inRamadan
+                            ? L.ramadanTitle(lang)
+                            : (ctx?.isSunnahFast == true
+                                ? L.m(lang, en: "Sunnah Fast", id: "Puasa Sunnah", ms: "Puasa Sunat")
+                                : fastingWord)
+                    )
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(skyGold)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.80)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.trailing, 62)
 
-                        Spacer(minLength: 4)
+                    Spacer(minLength: 6)
+
+                    HStack(alignment: .lastTextBaseline, spacing: 6) {
+                        Text(snap.formattedTime(snap.maghribTime))
+                            .font(.system(size: 26, weight: .bold).monospacedDigit())
+                            .tracking(-0.8)
+                            .foregroundStyle(skyPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+
+                        Spacer(minLength: 2)
 
                         if !isEditingWidgets && ctx?.isFastingForbidden != true {
                             let canLogFastNow = fasted || (now >= snap.imsakTime)
@@ -2958,10 +3099,10 @@ struct QuranHomeView: View {
                             } label: {
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 9.5, weight: .bold))
-                                    .foregroundStyle(fasted ? pearlInk : skyPrimary.opacity(canLogFastNow ? 0.86 : 0.42))
+                                    .foregroundStyle(fasted ? pearlInk : skyPrimary.opacity(canLogFastNow ? 0.88 : 0.42))
                                     .frame(width: 24, height: 22)
                                     .background(
-                                        fasted ? Color.white.opacity(0.92) : Color.white.opacity(canLogFastNow ? 0.17 : 0.09),
+                                        fasted ? Color.white.opacity(0.92) : Color.white.opacity(canLogFastNow ? 0.18 : 0.09),
                                         in: Capsule(style: .continuous)
                                     )
                             }
@@ -2969,17 +3110,11 @@ struct QuranHomeView: View {
                         }
                     }
 
-                    Spacer(minLength: 6)
-
-                    Text(snap.formattedTime(snap.maghribTime))
-                        .font(.system(size: 28, weight: .bold).monospacedDigit())
-                        .tracking(-0.8)
-                        .foregroundStyle(skyPrimary)
-
                     Text("\(L.imsakLabel(lang)) \(snap.formattedTime(snap.imsakTime)) · \(L.maghribLabel(lang))")
                         .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                         .foregroundStyle(skySecondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.80)
 
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
@@ -2994,38 +3129,69 @@ struct QuranHomeView: View {
                 }
                 .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .center) {
-                        Text(
-                            inRamadan
-                                ? L.m(
+                VStack(alignment: .leading, spacing: 6) {
+                    // Left-aligned header & times keep the upper-right 114pt sky window 100% clear for the rotating Moon / Sun!
+                    Text(
+                        inRamadan
+                            ? L.m(
+                                lang,
+                                en: "Ramadan Day \(store.hijriDayNumber(date: now))",
+                                id: "Ramadhan Hari ke-\(store.hijriDayNumber(date: now))",
+                                ms: "Ramadan Hari ke-\(store.hijriDayNumber(date: now))"
+                            )
+                            : (ctx?.label
+                                ?? L.m(
                                     lang,
-                                    en: "Ramadan Day \(store.hijriDayNumber(date: now))",
-                                    id: "Ramadhan Hari ke-\(store.hijriDayNumber(date: now))",
-                                    nl: "Ramadan dag \(store.hijriDayNumber(date: now))",
-                                    fr: "Ramadan jour \(store.hijriDayNumber(date: now))",
-                                    de: "Ramadan Tag \(store.hijriDayNumber(date: now))",
-                                    zh: "斋月第 \(store.hijriDayNumber(date: now)) 天",
-                                    ja: "ラマダン\(store.hijriDayNumber(date: now))日目"
-                                )
-                                : (ctx?.label
-                                    ?? L.m(
-                                        lang,
-                                        en: "Fasting Schedule",
-                                        id: "Jadwal Puasa",
-                                        nl: "Vastenschema",
-                                        fr: "Horaires de jeûne",
-                                        de: "Fastenplan",
-                                        zh: "斋戒时间表",
-                                        ja: "断食スケジュール"
-                                    ))
-                        )
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(skyGold)
-                        .lineLimit(1)
-                        .shadow(color: Color.black.opacity(0.36), radius: 3, x: 0, y: 1)
+                                    en: "Fasting Schedule",
+                                    id: "Jadwal Puasa",
+                                    ms: "Jadual Puasa"
+                                ))
+                    )
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(skyGold)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.82)
+                    .padding(.trailing, 108)
+                    .shadow(color: Color.black.opacity(0.36), radius: 3, x: 0, y: 1)
 
-                        Spacer(minLength: 8)
+                    Spacer(minLength: 0)
+
+                    HStack(alignment: .firstTextBaseline, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(L.imsakLabel(lang))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(skySecondary)
+                            Text(snap.formattedTime(snap.imsakTime))
+                                .font(.system(size: 22, weight: .bold).monospacedDigit())
+                                .tracking(-0.6)
+                                .foregroundStyle(skyPrimary)
+                        }
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(L.maghribLabel(lang))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(skyGold)
+                            Text(snap.formattedTime(snap.maghribTime))
+                                .font(.system(size: 22, weight: .bold).monospacedDigit())
+                                .tracking(-0.6)
+                                .foregroundStyle(skyPrimary)
+                        }
+
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.trailing, 96)
+                    .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
+
+                    HStack(alignment: .center, spacing: 10) {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.white.opacity(0.20))
+                                Capsule()
+                                    .fill(fasted ? Color.white : skyGold)
+                                    .frame(width: max(8, geo.size.width * max(0.08, dayProg)))
+                            }
+                        }
+                        .frame(height: 4)
 
                         if !isEditingWidgets && ctx?.isFastingForbidden != true {
                             let canLogFastNow = fasted || (now >= snap.imsakTime)
@@ -3057,50 +3223,13 @@ struct QuranHomeView: View {
                                 .padding(.horizontal, 11)
                                 .frame(height: 24)
                                 .background(
-                                    fasted ? Color.white.opacity(0.92) : Color.white.opacity(canLogFastNow ? 0.16 : 0.09),
+                                    fasted ? Color.white.opacity(0.92) : Color.white.opacity(canLogFastNow ? 0.17 : 0.09),
                                     in: Capsule(style: .continuous)
                                 )
                             }
                             .buttonStyle(.plain)
                         }
                     }
-
-                    Spacer(minLength: 0)
-
-                    HStack(alignment: .firstTextBaseline, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(L.imsakLabel(lang))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(skySecondary)
-                            Text(snap.formattedTime(snap.imsakTime))
-                                .font(.system(size: 22, weight: .bold).monospacedDigit())
-                                .tracking(-0.6)
-                                .foregroundStyle(skyPrimary)
-                        }
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(L.maghribLabel(lang))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(skyGold)
-                            Text(snap.formattedTime(snap.maghribTime))
-                                .font(.system(size: 22, weight: .bold).monospacedDigit())
-                                .tracking(-0.6)
-                                .foregroundStyle(skyPrimary)
-                        }
-
-                        Spacer()
-                    }
-                    .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
-
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color.white.opacity(0.20))
-                            Capsule()
-                                .fill(fasted ? Color.white : skyGold)
-                                .frame(width: max(8, geo.size.width * max(0.08, dayProg)))
-                        }
-                    }
-                    .frame(height: 4)
                 }
             }
         }
@@ -3489,22 +3618,11 @@ struct HomeWidgetAtmosphericBackdrop: View {
                 }
 
             case .qibla:
-                LinearGradient(
-                    colors: [
-                        Self.mix(surface, with: accent, amount: isDark ? 0.08 : 0.05, isDark: isDark),
-                        Self.mix(surface, with: inset, amount: isDark ? 0.42 : 0.30, isDark: isDark)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                QuranInAppQiblaAtmosphericBackdrop(
+                    tokens: tokens,
+                    isDark: isDark,
+                    isSquare: isSquare
                 )
-                Canvas { ctx, sz in
-                    let center = CGPoint(x: sz.width * 0.80, y: sz.height * 0.62)
-                    let lineColor = accent.opacity(isDark ? 0.11 : 0.09)
-                    for r in [sz.width * 0.24, sz.width * 0.42, sz.width * 0.62] {
-                        let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
-                        ctx.stroke(Path(ellipseIn: rect), with: .color(lineColor), lineWidth: 0.75)
-                    }
-                }
 
             case .khatam:
                 LinearGradient(
@@ -3561,25 +3679,140 @@ struct HomeWidgetAtmosphericBackdrop: View {
     }
 }
 
-private struct HomeWidgetReorderDropDelegate: DropDelegate {
-    let targetSlotID: UUID
-    @Binding var draggingSlotID: UUID?
-    let onRelocate: (UUID, UUID) -> Void
-    let onFinishDrop: () -> Void
+private struct HomeBentoSlotSizeLayoutKey: LayoutValueKey {
+    static let defaultValue: HomeWidgetSize = .small
+}
 
-    func dropEntered(info: DropInfo) {
-        guard let dragged = draggingSlotID, dragged != targetSlotID else { return }
-        onRelocate(dragged, targetSlotID)
+/// Single-Pass 2D Bento Flow Layout Keeping Permanent `slot.id` View Identity Across All Drag-and-Drop Reorders!
+private struct HomeBentoWidgetFlowLayout: Layout {
+    var spacing: CGFloat = 12
+
+    struct BentoPlan {
+        let squareSide: CGFloat
+        let wideHeight: CGFloat
+        let framesByID: [UUID: CGRect]
+        let orderedFrames: [CGRect]
+        let totalHeight: CGFloat
     }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
+    static func hasUnpairedTrailingSmallSlot(_ slots: [HomeWidgetSlot]) -> Bool {
+        var idx = 0
+        while idx < slots.count {
+            if slots[idx].size == .medium {
+                idx += 1
+            } else if idx + 1 < slots.count && slots[idx + 1].size == .small {
+                idx += 2
+            } else {
+                return true
+            }
+        }
+        return false
     }
 
-    func performDrop(info: DropInfo) -> Bool {
-        draggingSlotID = nil
-        onFinishDrop()
-        return true
+    static func computePlan(
+        slots: [HomeWidgetSlot],
+        showsTrailingAddTile: Bool,
+        containerWidth: CGFloat,
+        spacing: CGFloat = 12
+    ) -> BentoPlan {
+        let safeW = max(220, containerWidth)
+        let sq = floor((safeW - spacing) / 2.0)
+        let wideH = max(162, min(174, sq))
+
+        var sizes: [(UUID?, HomeWidgetSize)] = slots.map { ($0.id, $0.size) }
+        if showsTrailingAddTile {
+            sizes.append((nil, .small))
+        }
+
+        var framesByID: [UUID: CGRect] = Dictionary(minimumCapacity: slots.count)
+        var ordered: [CGRect] = []
+        ordered.reserveCapacity(sizes.count)
+
+        var y: CGFloat = 0
+        var idx = 0
+        while idx < sizes.count {
+            let (idA, sizeA) = sizes[idx]
+            if sizeA == .medium {
+                let rect = CGRect(x: 0, y: y, width: safeW, height: wideH)
+                if let idA { framesByID[idA] = rect }
+                ordered.append(rect)
+                y += wideH + spacing
+                idx += 1
+            } else {
+                let leftRect = CGRect(x: 0, y: y, width: sq, height: sq)
+                if let idA { framesByID[idA] = leftRect }
+                ordered.append(leftRect)
+
+                if idx + 1 < sizes.count && sizes[idx + 1].1 == .small {
+                    let (idB, _) = sizes[idx + 1]
+                    let rightRect = CGRect(x: sq + spacing, y: y, width: sq, height: sq)
+                    if let idB { framesByID[idB] = rightRect }
+                    ordered.append(rightRect)
+                    idx += 2
+                } else {
+                    idx += 1
+                }
+                y += sq + spacing
+            }
+        }
+
+        let totalH = max(0, y - (ordered.isEmpty ? 0 : spacing))
+        return BentoPlan(
+            squareSide: sq,
+            wideHeight: wideH,
+            framesByID: framesByID,
+            orderedFrames: ordered,
+            totalHeight: totalH
+        )
+    }
+
+    private func computeSubviewFrames(subviews: Subviews, containerWidth: CGFloat) -> (frames: [CGRect], totalHeight: CGFloat) {
+        let safeW = max(220, containerWidth)
+        let sq = floor((safeW - spacing) / 2.0)
+        let wideH = max(162, min(174, sq))
+
+        var frames: [CGRect] = []
+        frames.reserveCapacity(subviews.count)
+        var y: CGFloat = 0
+        var idx = 0
+
+        while idx < subviews.count {
+            let sizeA = subviews[idx][HomeBentoSlotSizeLayoutKey.self]
+            if sizeA == .medium {
+                frames.append(CGRect(x: 0, y: y, width: safeW, height: wideH))
+                y += wideH + spacing
+                idx += 1
+            } else {
+                frames.append(CGRect(x: 0, y: y, width: sq, height: sq))
+                if idx + 1 < subviews.count && subviews[idx + 1][HomeBentoSlotSizeLayoutKey.self] == .small {
+                    frames.append(CGRect(x: sq + spacing, y: y, width: sq, height: sq))
+                    idx += 2
+                } else {
+                    idx += 1
+                }
+                y += sq + spacing
+            }
+        }
+        let totalH = max(0, y - (frames.isEmpty ? 0 : spacing))
+        return (frames, totalH)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = max(220, proposal.width ?? 354)
+        let (_, totalH) = computeSubviewFrames(subviews: subviews, containerWidth: w)
+        return CGSize(width: w, height: totalH)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (frames, _) = computeSubviewFrames(subviews: subviews, containerWidth: bounds.width)
+        for (idx, subview) in subviews.enumerated() where idx < frames.count {
+            let f = frames[idx]
+            subview.place(
+                at: CGPoint(x: bounds.minX + f.minX, y: bounds.minY + f.minY),
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: f.width, height: f.height)
+            )
+        }
     }
 }
 
@@ -3592,26 +3825,89 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
     let slot: HomeWidgetSlot
     let isSquare: Bool
     let squareSide: CGFloat
+    let wideHeight: CGFloat
     let isEditing: Bool
     let isBeingDragged: Bool
     let phaseSeed: Double
     let onEnterEditMode: () -> Void
     let onPrimaryTap: () -> Void
     let onRemove: () -> Void
-    let onBeginDrag: () -> NSItemProvider
+    let onInteractiveDragBegan: (CGPoint) -> Void
+    let onInteractiveDragChanged: (CGPoint) -> Void
+    let onInteractiveDragEnded: () -> Void
     @ViewBuilder let content: () -> Content
 
     @State private var isPressing: Bool = false
+    @State private var isHoldSequenceActive: Bool = false
+    @GestureState private var isTouchGestureLive: Bool = false
 
     var body: some View {
         let t = theme.tokens
         let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
+        let slotW: CGFloat? = isSquare ? squareSide : nil
+        let slotH: CGFloat = isSquare ? squareSide : wideHeight
 
-        TimelineView(.animation(paused: !isEditing)) { timeline in
-            let now = isEditing ? timeline.date.timeIntervalSinceReferenceDate : 0
-            let angle = isEditing ? sin(now * 22.5 + phaseSeed) * 1.35 : 0
-            let dy = isEditing ? cos(now * 18.0 + phaseSeed * 1.3) * 0.65 : 0
-            let wideHeight = max(162, min(174, squareSide))
+        let instantEditDragGesture = DragGesture(minimumDistance: 3, coordinateSpace: .named("widgetBentoSpace"))
+            .updating($isTouchGestureLive) { _, state, _ in
+                state = true
+            }
+            .onChanged { value in
+                if !isBeingDragged {
+                    onInteractiveDragBegan(value.startLocation)
+                }
+                onInteractiveDragChanged(value.location)
+            }
+            .onEnded { _ in
+                onInteractiveDragEnded()
+            }
+
+        let holdThenDragGesture = LongPressGesture(minimumDuration: 0.32, maximumDistance: 22)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("widgetBentoSpace")))
+            .updating($isTouchGestureLive) { phase, state, _ in
+                switch phase {
+                case .first(true), .second(true, _):
+                    state = true
+                default:
+                    break
+                }
+            }
+            .onChanged { phase in
+                switch phase {
+                case .first(true):
+                    if !isPressing { isPressing = true }
+                case .first(false):
+                    if isPressing { isPressing = false }
+                case .second(true, let dragOpt):
+                    if isPressing { isPressing = false }
+                    if let drag = dragOpt {
+                        if !isHoldSequenceActive {
+                            isHoldSequenceActive = true
+                            onInteractiveDragBegan(drag.startLocation)
+                        }
+                        onInteractiveDragChanged(drag.location)
+                    } else if !isHoldSequenceActive {
+                        onEnterEditMode()
+                    }
+                case .second(false, _):
+                    isPressing = false
+                }
+            }
+            .onEnded { phase in
+                isPressing = false
+                if case .second(true, _) = phase {
+                    if isBeingDragged {
+                        onInteractiveDragEnded()
+                    } else if !isEditing {
+                        onEnterEditMode()
+                    }
+                }
+                isHoldSequenceActive = false
+            }
+
+        TimelineView(.animation(paused: !isEditing || isBeingDragged)) { timeline in
+            let now = (isEditing && !isBeingDragged) ? timeline.date.timeIntervalSinceReferenceDate : 0
+            let angle = (isEditing && !isBeingDragged) ? sin(now * 21.5 + phaseSeed) * 1.25 : 0
+            let dy = (isEditing && !isBeingDragged) ? cos(now * 17.5 + phaseSeed * 1.3) * 0.60 : 0
 
             let cardSurface = Group {
                 if isSquare {
@@ -3636,41 +3932,45 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
                     presetID: store.prayerCityPresetID
                 )
             )
-            .frame(width: isSquare ? squareSide : nil, height: isSquare ? squareSide : wideHeight)
-            .scaleEffect(isPressing ? 0.972 : 1.0)
-            .opacity(isBeingDragged ? 0.45 : 1.0)
+            .frame(width: slotW, height: slotH)
+            .scaleEffect(isPressing && !isBeingDragged ? 0.972 : 1.0)
             .animation(QuranLiquidSpring.cardSquish, value: isPressing)
+            // Keep alpha >= 0.015 while dragged so UIKit never drops the active gesture recognizer mid-drag!
+            .opacity(isBeingDragged ? 0.015 : 1.0)
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .onTapGesture {
+                onPrimaryTap()
+            }
+            .highPriorityGesture(
+                instantEditDragGesture,
+                including: (isEditing && !isHoldSequenceActive) ? .all : .subviews
+            )
+            .gesture(
+                holdThenDragGesture,
+                including: (!isEditing || isHoldSequenceActive) ? .all : .subviews
+            )
 
             ZStack(alignment: .topLeading) {
-                if isEditing {
-                    cardSurface
-                        .onDrag {
-                            onBeginDrag()
-                        } preview: {
-                            cardSurface
-                                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        }
-                } else {
-                    cardSurface
-                        .onTapGesture {
-                            onPrimaryTap()
-                        }
-                        .onLongPressGesture(
-                            minimumDuration: 0.36,
-                            maximumDistance: 24,
-                            pressing: { pressing in
-                                isPressing = pressing
-                            },
-                            perform: {
-                                isPressing = false
-                                onEnterEditMode()
-                            }
+                if isBeingDragged {
+                    // Recessed Liquid Glass Landing Socket glides smoothly through 2D Bento reflow underneath!
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(t.insetSurface.opacity(isDark ? 0.45 : 0.58))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .strokeBorder(
+                                    t.accent.opacity(isDark ? 0.36 : 0.25),
+                                    style: StrokeStyle(lineWidth: 1.15, dash: [6, 4])
+                                )
                         )
+                        .frame(width: slotW, height: slotH)
+                        .frame(maxWidth: isSquare ? nil : .infinity)
+                        .allowsHitTesting(false)
                 }
 
-                // Authentic iOS Top-Leading `−` Remove Badge (Zero bottom-right arrow/resize clutter!)
-                if isEditing {
+                cardSurface
+
+                // Authentic iOS Top-Leading `−` Remove Badge (Hidden cleanly while actively dragging!)
+                if isEditing && !isBeingDragged {
                     Button(action: onRemove) {
                         ZStack {
                             Circle()
@@ -3696,8 +3996,17 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
             .rotationEffect(.degrees(angle))
             .offset(y: dy)
         }
-        .frame(width: isSquare ? squareSide : nil)
+        .frame(width: slotW)
         .frame(maxWidth: isSquare ? nil : .infinity)
+        .onChange(of: isTouchGestureLive) { _, live in
+            if !live {
+                if isPressing { isPressing = false }
+                if isHoldSequenceActive { isHoldSequenceActive = false }
+                if isBeingDragged {
+                    onInteractiveDragEnded()
+                }
+            }
+        }
     }
 }
 
@@ -5603,6 +5912,7 @@ struct HabitJourneySummaryPageView: View {
         .padding(16)
         .background(
             QuranMoodSummaryOpticalBackdrop(
+                edition: theme,
                 tokens: t,
                 isDark: isDark,
                 valence: headlineValence

@@ -10,6 +10,12 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>id</string>
+		<string>ms</string>
+		<string>en</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Al-Qur'an</string>
 	<key>CFBundleExecutable</key>
@@ -45,6 +51,8 @@
 	<string>Allow Al-Qur'an to record personal voice notes and listen to your Hifz recitation.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Allow Al-Qur'an to recognize your Arabic recitation in real time during Hifz Voice Reveal.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Allow Al-Qur'an to find accurate Qibla direction and local prayer times.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>AmiriQuran-Regular.ttf</string>

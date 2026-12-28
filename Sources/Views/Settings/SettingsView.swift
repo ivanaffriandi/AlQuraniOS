@@ -147,9 +147,6 @@ private struct IssueMailComposeView: UIViewControllerRepresentable {
 // MARK: - Root Settings Screen (Isolated View Graph — Zero Cross-HostingController Namespace, Zero Blank Collapse!)
 
 struct SettingsView: View {
-    // MARK: - PRE-RELEASE TRIAL SWITCH (Ubah ke `false` saat rilis publik App Store untuk menyembunyikan menu Pengembangan!)
-    fileprivate static let showDeveloperPreviewMenu: Bool = true
-
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
@@ -814,6 +811,19 @@ struct SettingsView: View {
 // MARK: - Dedicated Full-Bleed Subpage Host (Own Namespace, True Edge-to-Edge Bottom Bezel Scrolling — Zero Cut-Off!)
 
 private struct SettingsSubpageHostView: View {
+    // MARK: - APP STORE SAFE DEVELOPER PREVIEW GATE (Hidden by default in Release builds; unlockable via 7 taps on Version in About)
+    #if DEBUG
+    fileprivate static let defaultDeveloperPreviewVisible: Bool = true
+    #else
+    fileprivate static let defaultDeveloperPreviewVisible: Bool = false
+    #endif
+    @AppStorage("alquran.devPreviewUnlocked") fileprivate var devPreviewUnlocked: Bool = false
+    @State fileprivate var versionTapCounter: Int = 0
+
+    fileprivate var isDeveloperPreviewVisible: Bool {
+        Self.defaultDeveloperPreviewVisible || devPreviewUnlocked
+    }
+
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
     @EnvironmentObject private var audio: QuranAudioPlayer
@@ -2966,54 +2976,18 @@ private struct SettingsSubpageHostView: View {
                     Divider().overlay(t.hairline).padding(.horizontal, 16)
 
                     inlineSourceColophonRow(
+                        label: "Bahasa Melayu",
+                        edition: "Tafsir Pimpinan Ar-Rahman",
+                        archive: "Abdullah Muhammad Basmeih · JAKIM",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    inlineSourceColophonRow(
                         label: "English",
                         edition: "Saheeh International",
                         archive: "Abul-Qasim Publishing · AlQuran Cloud",
-                        tokens: t
-                    )
-
-                    Divider().overlay(t.hairline).padding(.horizontal, 16)
-
-                    inlineSourceColophonRow(
-                        label: "Nederlands (Dutch)",
-                        edition: "De Edele Koran — Sofian S. Siregar",
-                        archive: "Stichting ICCN · King Fahd Complex",
-                        tokens: t
-                    )
-
-                    Divider().overlay(t.hairline).padding(.horizontal, 16)
-
-                    inlineSourceColophonRow(
-                        label: "Français (French)",
-                        edition: "Le Saint Coran — Muhammad Hamidullah",
-                        archive: "Complexe du Roi Fahd, Médine",
-                        tokens: t
-                    )
-
-                    Divider().overlay(t.hairline).padding(.horizontal, 16)
-
-                    inlineSourceColophonRow(
-                        label: "Deutsch (German)",
-                        edition: "Der edle Qur'an — Frank Bubenheim & Nadeem Elyas",
-                        archive: "König-Fahd-Komplex, Medina",
-                        tokens: t
-                    )
-
-                    Divider().overlay(t.hairline).padding(.horizontal, 16)
-
-                    inlineSourceColophonRow(
-                        label: "中文 (Chinese)",
-                        edition: "《古兰经》马坚译本 (Ma Jian)",
-                        archive: "中国社会科学出版社 · 法赫德国王古兰经印制局",
-                        tokens: t
-                    )
-
-                    Divider().overlay(t.hairline).padding(.horizontal, 16)
-
-                    inlineSourceColophonRow(
-                        label: "日本語 (Japanese)",
-                        edition: "『聖クルアーン』三田了一訳 (Ryoichi Mita)",
-                        archive: "宗教法人日本ムスリム協会 (JMA)",
                         tokens: t
                     )
 
@@ -3024,11 +2998,7 @@ private struct SettingsSubpageHostView: View {
                             lang,
                             en: "Classical Tafsir",
                             id: "Kitab Tafsir",
-                            nl: "Klassieke Tafsir",
-                            fr: "Tafsir classique",
-                            de: "Klassischer Tafsir",
-                            zh: "经典经注",
-                            ja: "古典タフスィール"
+                            ms: "Kitab Tafsir"
                         ),
                         edition: "Ibn Kathir · Al-Jalalayn · Ma'ariful Qur'an · Kemenag",
                         archive: "Quran.com v4 · Open Tafsir Library",
@@ -3042,14 +3012,24 @@ private struct SettingsSubpageHostView: View {
                             lang,
                             en: "Adhkar & Audio",
                             id: "Dzikir & Audio",
-                            nl: "Adhkar & Audio",
-                            fr: "Adhkar & Audio",
-                            de: "Adhkar & Audio",
-                            zh: "赞词与诵读音频",
-                            ja: "ズィクルと音声"
+                            ms: "Zikir & Audio"
                         ),
                         edition: "Hisnul Muslim · Forced-Aligned Murattal",
                         archive: "Quran.com Audio · EveryAyah",
+                        tokens: t
+                    )
+
+                    Divider().overlay(t.hairline).padding(.horizontal, 16)
+
+                    inlineSourceColophonRow(
+                        label: L.m(
+                            lang,
+                            en: "Arabic Typography",
+                            id: "Tipografi Arab",
+                            ms: "Tipografi Arab"
+                        ),
+                        edition: "Amiri Qur'an · Scheherazade New",
+                        archive: "SIL Open Font License 1.1",
                         tokens: t
                     )
                 }
@@ -3096,10 +3076,60 @@ private struct SettingsSubpageHostView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
+                sectionTitle(
+                    L.m(
+                        lang,
+                        en: "Privacy & Data",
+                        id: "Privasi & Data",
+                        ms: "Privasi & Data"
+                    )
+                )
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(
+                        L.m(
+                            lang,
+                            en: "On-Device & Private by Design",
+                            id: "Tersimpan di Perangkat & Privat",
+                            ms: "Tersimpan di Peranti & Peribadi"
+                        )
+                    )
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(t.primaryInk)
+
+                    Text(
+                        L.m(
+                            lang,
+                            en: "Al-Qur'an requires no account, contains no ads, and uses zero third-party analytics or tracking SDKs. Your reading history, habits, journal notes, photos, and voice recordings stay on your device (and your personal iCloud container if enabled). Location is processed locally for prayer times and Qibla direction, and microphone audio for Hifz Voice Reveal is never uploaded to developer servers.",
+                            id: "Al-Qur'an tidak memerlukan akun, bebas iklan, dan tidak memakai pelacak atau analitik pihak ketiga. Riwayat bacaan, ibadah harian, jurnal, foto, dan rekaman suara tetap tersimpan di perangkatmu (serta iCloud pribadimu bila diaktifkan). Lokasi dihitung langsung di perangkat untuk jadwal sholat dan arah Kiblat, serta suara mikrofon untuk Hifz tidak pernah dikirim ke server pengembang.",
+                            ms: "Al-Qur'an tidak memerlukan akaun, bebas iklan, dan tidak menggunakan penjejak atau analitik pihak ketiga. Sejarah bacaan, amalan harian, jurnal, foto, dan rakaman suara kekal di peranti anda (serta iCloud peribadi jika diaktifkan). Lokasi dikira terus di peranti untuk waktu solat dan arah Kiblat, serta audio mikrofon untuk Hifz tidak pernah dimuat naik ke pelayan pembangun."
+                        )
+                    )
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(t.secondaryInk)
+                    .lineSpacing(3.6)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .quranEditorialSurface(cornerRadius: 18)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
                 sectionTitle(L.secAbout(lang))
 
                 VStack(alignment: .leading, spacing: 12) {
                     infoRow(label: L.versionLabel(lang), value: QuranAppVersion.prefixed)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            versionTapCounter += 1
+                            if versionTapCounter >= 7 {
+                                versionTapCounter = 0
+                                devPreviewUnlocked.toggle()
+                                QuranHaptics.success()
+                            }
+                        }
                     Divider().overlay(t.hairline)
                     infoRow(label: L.createdByLabel(lang), value: L.authorName)
                     Divider().overlay(t.hairline)
@@ -4392,7 +4422,7 @@ extension SettingsSubpageHostView {
             .quranEditorialSurface(cornerRadius: 20)
         }
 
-        if SettingsView.showDeveloperPreviewMenu {
+        if isDeveloperPreviewVisible {
             VStack(spacing: 0) {
                 subpageDirectoryRow(
                     icon: "hammer",

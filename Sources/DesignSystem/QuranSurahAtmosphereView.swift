@@ -205,7 +205,7 @@ enum QuranHorizonOptics {
 
 // MARK: - Pre-Baked Physical Celestial Optics Cache (True 3D Selenographic Moon & Optical PSF Sky Sun — Zero Vector Clip-Art!)
 
-private enum SurahCelestialRasterCache {
+enum SurahCelestialRasterCache {
     private static let lock = NSLock()
     private static var moonCache: [Int: CGImage] = [:]
     private static var rotatingMoonCache: [Int: CGImage] = [:]
