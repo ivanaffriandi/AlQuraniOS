@@ -4019,7 +4019,7 @@ private final class HighlightInfiniteColorWheelDriver: ObservableObject {
     private final class DisplayLinkTarget: NSObject {
         weak var owner: HighlightInfiniteColorWheelDriver?
         init(owner: HighlightInfiniteColorWheelDriver) { self.owner = owner }
-        @objc func tick(_ link: CADisplayLink) {
+        @MainActor @objc func tick(_ link: CADisplayLink) {
             owner?.stepCoasting(timestamp: link.timestamp)
         }
     }
