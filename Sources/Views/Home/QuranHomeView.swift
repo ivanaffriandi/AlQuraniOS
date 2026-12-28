@@ -46,6 +46,7 @@ struct QuranHomeView: View {
     @State private var liveScrollY: CGFloat = 0
     @State private var liveScrollVelocityY: CGFloat = 0
     @State private var pendingScrollToTopTick: Int = 0
+    @State private var homeScrollSettleTask: Task<Void, Never>? = nil
     @State private var searchOrbRect: CGRect = .zero
     @State private var dailyTafsirTarget: TafsirSheetTarget? = nil
     @State private var isEditingWidgets: Bool = false
@@ -249,10 +250,12 @@ struct QuranHomeView: View {
 
                                     if !store.homeWidgetSlots.isEmpty || isEditingWidgets || showEmptyCanvasAddWidgetPrompt {
                                         iosWidgetStackGridSection
+                                            .id("home-post-hero-anchor")
                                     }
 
                                     browseAndFilterRow
                                         .padding(.top, 2)
+                                        .id(store.homeWidgetSlots.isEmpty && !isEditingWidgets && !showEmptyCanvasAddWidgetPrompt ? "home-post-hero-anchor" : "home-browse-row")
 
                                     if browseMode == .surah {
                                         surahListSection
@@ -301,6 +304,7 @@ struct QuranHomeView: View {
                             }
                         }
                         .onChange(of: pendingScrollToTopTick) { _, _ in
+                            homeScrollSettleTask?.cancel()
                             withAnimation(QuranLiquidSpring.viscous) {
                                 isPrayerSlimPill = false
                                 isHeroCardOffscreen = false
@@ -321,6 +325,24 @@ struct QuranHomeView: View {
                             if nextY <= 1280.0 || oldY <= 1280.0 {
                                 liveScrollY = nextY
                                 liveScrollVelocityY = min(1.0, max(-1.0, (liveScrollVelocityY * 0.55) + (dy / 22.0) * 0.45))
+
+                                homeScrollSettleTask?.cancel()
+                                if abs(dy) > 0.05 && nextY > 1.0 && nextY < 240.0 && !isSearchExpanded && !isEditingWidgets {
+                                    homeScrollSettleTask = Task { @MainActor in
+                                        try? await Task.sleep(nanoseconds: 230_000_000)
+                                        guard !Task.isCancelled else { return }
+                                        let p = heroMorphProgress
+                                        if p > 0.06 && p < 0.94 {
+                                            withAnimation(.interpolatingSpring(mass: 0.72, stiffness: 250, damping: 24)) {
+                                                if p >= 0.44 {
+                                                    homeScrollProxy.scrollTo("home-post-hero-anchor", anchor: UnitPoint(x: 0.5, y: 0.09))
+                                                } else {
+                                                    homeScrollProxy.scrollTo("read-root-top", anchor: .top)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             let oldBand = Int((max(0, oldY) / 24.0).rounded(.down))
@@ -580,10 +602,10 @@ struct QuranHomeView: View {
                     Spacer(minLength: 2)
 
                     // Trailing Cluster: [ Unified Home Cards & Widgets Morph Orb (Left of Search) ] + [ Smart Search Orb ]
+                    // STRICT SINGLE-ORB OWNERSHIP: docked header orb mounts ONLY once morphP >= 0.996 (on the exact frame floatingHeroMorphVessel unmounts!)
                     let morphP = heroMorphProgress
                     let slotOpen = Self.smootherStep(0.06, 0.76, morphP)
-                    let orbDockOpacity = Double(Self.smootherStep(0.84, 0.99, morphP))
-                    let orbBaseScale = 0.84 + 0.16 * Self.smootherStep(0.82, 0.992, morphP)
+                    let isHeroFullyDocked = (morphP >= 0.996)
                     let squish = orbLandingSquish
                     let absorbedWidgets = absorbedWidgetCount
                     let hasIncomingWidget = !store.homeWidgetSlots.isEmpty && (absorbedWidgets > 0 || maxWidgetMorphProgress >= 0.44)
@@ -596,7 +618,7 @@ struct QuranHomeView: View {
                                     .frame(width: (orbSize + 8.0) * slotOpen, height: orbSize)
                                     .allowsHitTesting(false)
 
-                                if orbDockOpacity > 0.01 {
+                                if isHeroFullyDocked {
                                     Button {
                                         QuranHaptics.selection()
                                         if hasIncomingWidget {
@@ -619,14 +641,12 @@ struct QuranHomeView: View {
                                         .contentShape(Circle())
                                         .quranGlassOrb(interactive: true)
                                         .scaleEffect(
-                                            x: orbBaseScale * squish.width,
-                                            y: orbBaseScale * squish.height
+                                            x: squish.width,
+                                            y: squish.height
                                         )
-                                        .opacity(orbDockOpacity)
                                         .animation(QuranLiquidSpring.islandMorph, value: orbGlyph)
                                     }
                                     .buttonStyle(.plain)
-                                    .allowsHitTesting(morphP >= 0.92)
                                     .contextMenu {
                                         Button {
                                             openLastReadFromHeroAction()
@@ -1785,13 +1805,13 @@ struct QuranHomeView: View {
         let baseW = heroW + (orbSize - heroW) * pow(wGather, 0.78)
         let baseH = heroH + (orbSize - heroH) * pow(hGather, 0.72)
 
-        // Volume-conserving viscoelastic ("kenyal") stretch & waist pinch (area = scaleX * scaleY ~ 1.0)
-        let neckSnap = sin(Self.smootherStep(0.28, 0.94, rawP) * .pi)
-        let stretchY = 1.0 + neckSnap * 0.072 + abs(velImpulse) * 0.068
-        let squishX = 1.0 / max(0.82, sqrt(stretchY))
+        // Volume-conserving viscoelastic ("kenyal") stretch & waist pinch converging cleanly to exact (orbSize, orbSize) at rawP == 1.0!
+        let neckSnap = sin(u * .pi)
+        let stretchY = 1.0 + neckSnap * 0.070 + abs(velImpulse) * 0.064
+        let squishX = 1.0 / max(0.84, sqrt(stretchY))
 
-        let liveW = max(orbSize * 0.92, baseW * squishX)
-        let liveH = max(orbSize * 0.92, baseH * stretchY)
+        let liveW = baseW * squishX
+        let liveH = baseH * stretchY
 
         let pillRadiusTarget = min(liveW, liveH) * 0.5
         let cornerEase = Self.smootherStep(0.08, 0.72, rawP)
@@ -1809,15 +1829,15 @@ struct QuranHomeView: View {
 
         let liveMidX = Self.cubicBezier(p0X, p1X, p2X, targetMidX, u)
         let liveMidY = Self.cubicBezier(p0Y, p1Y, p2Y, targetMidY, u)
-        let streamTiltDeg = Double(min(3.8, max(-3.8, (dx / 165.0) * 3.0)) * sin(Self.smootherStep(0.08, 0.92, rawP) * .pi))
+        let streamTiltDeg = Double(min(3.8, max(-3.8, (dx / 165.0) * 3.0)) * sin(u * .pi))
 
-        // Keep real card artwork rich & alive until compact droplet size — zero empty flat intermediate pillow!
-        let cardOpacity = Double(1.0 - Self.smootherStep(0.58, 0.86, rawP))
-        let cardBlur = Self.smoothStep(0.60, 0.88, rawP) * 4.2
-        let vesselVisibility = Double(1.0 - Self.smootherStep(0.88, 0.992, rawP))
-        let glassOrbOpacity = Double(Self.smootherStep(0.46, 0.78, rawP)) * vesselVisibility
-        let orbIconOpacity = Double(Self.smootherStep(0.66, 0.90, rawP)) * vesselVisibility
-        let orbIconScale = 0.70 + 0.34 * Self.smootherStep(0.64, 0.93, rawP)
+        // Keep 100% opaque right up to the exact 0.996 single-frame handoff so two glass orbs NEVER overlap!
+        let cardOpacity = Double(1.0 - Self.smootherStep(0.56, 0.84, rawP))
+        let cardBlur = Self.smoothStep(0.58, 0.86, rawP) * 4.2
+        let vesselVisibility: Double = 1.0
+        let glassOrbOpacity = Double(Self.smootherStep(0.44, 0.78, rawP))
+        let orbIconOpacity = Double(Self.smootherStep(0.66, 0.92, rawP))
+        let orbIconScale = 0.72 + 0.28 * Self.smootherStep(0.64, 0.95, rawP)
         let lensMeniscusOpacity = Double(flowBell) * (isDark ? 0.44 : 0.78) * vesselVisibility
         let shadowAlpha = (isDark ? 0.38 : 0.15) * vesselVisibility
         let shadowRadius = 15.0 - 8.0 * u
