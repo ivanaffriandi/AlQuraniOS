@@ -2204,10 +2204,14 @@ enum HijriCalendarMethod: String, CaseIterable, Identifiable, Codable, Sendable 
 
 enum HomeSmartWidgetKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case prayerSky
+    case lunarStreak
+    case celestialLastRead
     case dailyVerse
-    case adhkar
+    case hijriHorizon
+    case tasbihSanctuary
     case fasting
     case qibla
+    case adhkar
     case khatam
 
     var id: String { rawValue }
@@ -2215,7 +2219,11 @@ enum HomeSmartWidgetKind: String, CaseIterable, Identifiable, Codable, Sendable 
     var systemIcon: String {
         switch self {
         case .prayerSky: return "sun.max.fill"
+        case .lunarStreak: return "moon.stars.fill"
+        case .celestialLastRead: return "mountain.2.fill"
         case .dailyVerse: return "quote.opening"
+        case .hijriHorizon: return "sparkles"
+        case .tasbihSanctuary: return "water.waves"
         case .adhkar: return "circle.dotted"
         case .fasting: return "moon.stars"
         case .qibla: return "location.north.line"
@@ -2229,8 +2237,24 @@ enum HomeSmartWidgetKind: String, CaseIterable, Identifiable, Codable, Sendable 
         case (.prayerSky, .malay): return "Waktu Solat"
         case (.prayerSky, _): return "Prayer Times"
 
+        case (.lunarStreak, .indonesian): return "Streak Bulan"
+        case (.lunarStreak, .malay): return "Streak Bulan"
+        case (.lunarStreak, _): return "Lunar Streak"
+
+        case (.celestialLastRead, .indonesian): return "Ufuk Bacaan"
+        case (.celestialLastRead, .malay): return "Ufuk Bacaan"
+        case (.celestialLastRead, _): return "Reading Horizon"
+
         case (.dailyVerse, .indonesian), (.dailyVerse, .malay): return "Ayat Hari Ini"
         case (.dailyVerse, _): return "Daily Verse"
+
+        case (.hijriHorizon, .indonesian): return "Langit Hijriah"
+        case (.hijriHorizon, .malay): return "Langit Hijrah"
+        case (.hijriHorizon, _): return "Hijri Sky"
+
+        case (.tasbihSanctuary, .indonesian): return "Tasbih Alam"
+        case (.tasbihSanctuary, .malay): return "Tasbih Alam"
+        case (.tasbihSanctuary, _): return "Nature Tasbih"
 
         case (.adhkar, .indonesian): return "Dzikir & Tasbih"
         case (.adhkar, .malay): return "Zikir & Tasbih"

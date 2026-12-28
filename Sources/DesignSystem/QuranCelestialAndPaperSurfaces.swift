@@ -212,7 +212,7 @@ struct QuranTwinklingStarfieldView: View {
     }
 }
 
-// MARK: - 3. Animated Photorealistic PSF Sun & 3D Rotating Selenographic Moon In-App Sky Backdrop
+// MARK: - 3. Animated Photorealistic PSF Sun, 3D Rotating Selenographic Moon & Per-Pixel Nature Horizon Backdrop
 
 struct QuranInAppCelestialSkyBackdrop: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -222,12 +222,17 @@ struct QuranInAppCelestialSkyBackdrop: View {
     let snapshot: PrayerSnapshot
     let hijriDay: Int
     let isSquare: Bool
+    var horizonBiome: QuranCelestialHorizonBiome = .alpineRidge
+    var forcedNocturnalIllumination: Double? = nil
+    var allowInSheetPreview: Bool = false
 
     private var isDaytimeSunVisible: Bool {
-        date >= snapshot.sunriseTime && date < snapshot.maghribTime
+        guard forcedNocturnalIllumination == nil else { return false }
+        return date >= snapshot.sunriseTime && date < snapshot.maghribTime
     }
 
     private var isTwilightTransition: Bool {
+        guard forcedNocturnalIllumination == nil else { return false }
         let preSunrise = date >= snapshot.fajrTime && date < snapshot.sunriseTime
         let postSunset = date >= snapshot.maghribTime && date < snapshot.ishaTime
         return preSunrise || postSunset
@@ -248,6 +253,28 @@ struct QuranInAppCelestialSkyBackdrop: View {
     }
 
     private var skyGradientColors: [Color] {
+        if forcedNocturnalIllumination != nil {
+            switch horizonBiome {
+            case .desertDunes:
+                return [
+                    Color(red: 0.026, green: 0.038, blue: 0.098),
+                    Color(red: 0.062, green: 0.088, blue: 0.178),
+                    Color(red: 0.128, green: 0.142, blue: 0.242)
+                ]
+            case .mirrorFjordLake:
+                return [
+                    Color(red: 0.024, green: 0.046, blue: 0.108),
+                    Color(red: 0.052, green: 0.106, blue: 0.198),
+                    Color(red: 0.088, green: 0.182, blue: 0.284)
+                ]
+            default:
+                return [
+                    Color(red: 0.024, green: 0.036, blue: 0.096),
+                    Color(red: 0.052, green: 0.082, blue: 0.176),
+                    Color(red: 0.086, green: 0.132, blue: 0.248)
+                ]
+            }
+        }
         if date >= snapshot.fajrTime && date < snapshot.sunriseTime {
             return [
                 Color(red: 0.08, green: 0.13, blue: 0.28),
@@ -288,23 +315,28 @@ struct QuranInAppCelestialSkyBackdrop: View {
     }
 
     private var lunarIllumination: Double {
+        if let forced = forcedNocturnalIllumination {
+            return min(1.0, max(0.10, forced))
+        }
         let clampedDay = max(1, min(30, hijriDay))
         let phaseAngle = (Double(clampedDay) - 0.5) / 29.53 * 2.0 * .pi
         return min(1.0, max(0.14, 0.5 * (1.0 - cos(phaseAngle))))
     }
 
     private var isWaxingMoon: Bool {
-        hijriDay <= 15
+        forcedNocturnalIllumination != nil ? true : (hijriDay <= 15)
     }
 
     var body: some View {
-        let shouldAnimate = scenePhase == .active && perfPolicy.allowsContinuousAmbientShaders
+        let shouldAnimate = (scenePhase == .active || allowInSheetPreview) && perfPolicy.allowsContinuousAmbientShaders
+        let showSun = isDaytimeSunVisible
 
         GeometryReader { geo in
             let w = geo.size.width
+            let h = geo.size.height
             // Dedicated unobstructed upper-right sky pocket (text & buttons never enter this quadrant!)
             let baseOrbX = isSquare ? (w - 38.0) : (w - 58.0)
-            let baseOrbY = isSquare ? 40.0 : 48.0
+            let baseOrbY = isSquare ? 39.0 : 45.0
 
             ZStack {
                 LinearGradient(
@@ -313,49 +345,67 @@ struct QuranInAppCelestialSkyBackdrop: View {
                     endPoint: .bottom
                 )
 
-                if !isDaytimeSunVisible {
+                // Per-pixel Galactic Milky Way dust nebula & dark rifts across nocturnal skies
+                if !showSun,
+                   let mwCG = QuranPerPixelNatureHorizonAsset.milkyWayImage(
+                       tilt: horizonBiome == .desertDunes ? 0.18 : -0.22,
+                       seed: horizonBiome == .galacticMassif ? 7.3 : 3.9
+                   ) {
+                    Image(decorative: mwCG, scale: 2.0)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: w, height: h * 0.76)
+                        .position(x: w * 0.5, y: h * 0.36)
+                        .opacity(isTwilightTransition ? 0.42 : 0.88)
+                        .blendMode(.screen)
+                }
+
+                if !showSun {
                     QuranTwinklingStarfieldView(
-                        starCount: isSquare ? 22 : 34,
+                        starCount: isSquare ? 26 : 40,
                         animated: true,
-                        brightnessScale: isTwilightTransition ? 0.58 : 0.96
+                        brightnessScale: isTwilightTransition ? 0.58 : 1.02
                     )
                 }
 
-                TimelineView(.animation(minimumInterval: isDaytimeSunVisible ? (1.0 / 20.0) : (1.0 / 12.0), paused: !shouldAnimate)) { timeline in
+                TimelineView(.animation(minimumInterval: showSun ? (1.0 / 20.0) : (1.0 / 15.0), paused: !shouldAnimate)) { timeline in
                     let t = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 8.0
 
-                    if isDaytimeSunVisible {
-                        // Serene, slow rising & setting solar elevation breathing (26-second calm natural period — never rushed!)
-                        let slowCycle = sin(t * (2.0 * .pi / 26.0))
-                        let slowAzimuth = cos(t * (2.0 * .pi / 34.0))
-                        let arcBiasY = CGFloat(1.0 - sin(daytimeArcProgress * .pi)) * (isSquare ? 5.0 : 7.0)
-                        let sunX = baseOrbX + CGFloat(slowAzimuth) * 2.4
-                        let sunY = baseOrbY + arcBiasY + CGFloat(slowCycle) * (isSquare ? 3.8 : 4.8)
-                        let sunDiameter: CGFloat = isSquare ? 44 : 54
+                    ZStack {
+                        if showSun {
+                            // Serene, slow C∞ closed elliptical solar motion (48-second calm natural period — zero seam!)
+                            let omega = (2.0 * .pi) / 48.0
+                            let slowCycle = sin(t * omega)
+                            let slowAzimuth = cos(t * omega)
+                            let arcBiasY = CGFloat(1.0 - sin(daytimeArcProgress * .pi)) * (isSquare ? 4.5 : 6.5)
+                            let sunX = baseOrbX + CGFloat(slowAzimuth) * 3.2
+                            let sunY = baseOrbY + arcBiasY + CGFloat(slowCycle) * (isSquare ? 3.6 : 4.6)
+                            let sunDiameter: CGFloat = isSquare ? 44 : 54
 
-                        ZStack {
-                            // Subtle drifting high-altitude sunlit cirrus filaments
+                            // Subtle C∞ periodic high-altitude sunlit cirrus filaments
                             Canvas { ctx, sz in
                                 for idx in 0..<3 {
                                     let fi = Double(idx)
                                     let span = sz.width * CGFloat(0.36 + fi * 0.08)
-                                    let drift = CGFloat(fmod(t * (1.8 + fi * 0.55) + fi * 64.0, Double(sz.width + span))) - span * 0.65
-                                    let cy = sz.height * CGFloat(0.18 + fi * 0.14)
+                                    let u = fmod(t / (26.0 + fi * 7.0) + fi * 0.31, 1.0)
+                                    let env = pow(sin(u * .pi), 2.0)
+                                    let drift = -span * 0.35 + CGFloat(u) * (sz.width + span * 0.70)
+                                    let cy = sz.height * CGFloat(0.16 + fi * 0.12)
                                     var wisp = Path()
                                     wisp.move(to: CGPoint(x: drift, y: cy))
                                     wisp.addCurve(
-                                        to: CGPoint(x: drift + span, y: cy - 3.0),
-                                        control1: CGPoint(x: drift + span * 0.35, y: cy - 6.0),
+                                        to: CGPoint(x: drift + span, y: cy - 2.5),
+                                        control1: CGPoint(x: drift + span * 0.35, y: cy - 5.5),
                                         control2: CGPoint(x: drift + span * 0.68, y: cy + 2.5)
                                     )
                                     ctx.stroke(
                                         wisp,
                                         with: .linearGradient(
-                                            Gradient(colors: [.clear, Color.white.opacity(0.16 - fi * 0.035), .clear]),
+                                            Gradient(colors: [.clear, Color.white.opacity((0.17 - fi * 0.035) * env), .clear]),
                                             startPoint: CGPoint(x: drift, y: cy),
                                             endPoint: CGPoint(x: drift + span, y: cy)
                                         ),
-                                        style: StrokeStyle(lineWidth: 1.4 - CGFloat(idx) * 0.25, lineCap: .round)
+                                        style: StrokeStyle(lineWidth: 1.35 - CGFloat(idx) * 0.22, lineCap: .round)
                                     )
                                 }
                             }
@@ -366,32 +416,82 @@ struct QuranInAppCelestialSkyBackdrop: View {
                                 breathPhase: t
                             )
                             .position(x: sunX, y: sunY)
-                        }
-                    } else {
-                        // Continuous 360° 3D spherical lunar rotation (full selenographic maria & 3D crater relief!)
-                        let stepCount = SurahCelestialRasterCache.rotationStepCount
-                        let rotStep = Int(floor(t * 1.35)) % stepCount
-                        let floatY = CGFloat(sin(t * (2.0 * .pi / 22.0))) * 1.8
-                        let moonDiameter: CGFloat = isSquare ? 50 : 62
+                        } else {
+                            // Continuous 360° 3D spherical lunar rotation (full selenographic maria & 3D crater relief!)
+                            let stepCount = SurahCelestialRasterCache.rotationStepCount
+                            let rotStep = Int(floor(t * 1.45)) % stepCount
+                            let floatY = CGFloat(sin(t * (2.0 * .pi / 24.0))) * 1.8
+                            let moonDiameter: CGFloat = isSquare ? 50 : 62
 
-                        QuranPhotorealisticMoonDisc(
-                            illumination: lunarIllumination,
-                            isWaxing: isWaxingMoon,
-                            diameter: moonDiameter,
-                            rotationStep: rotStep,
-                            breathPhase: t
-                        )
-                        .position(x: baseOrbX, y: baseOrbY + floatY)
+                            QuranPhotorealisticMoonDisc(
+                                illumination: lunarIllumination,
+                                isWaxing: isWaxingMoon,
+                                diameter: moonDiameter,
+                                rotationStep: rotStep,
+                                breathPhase: t
+                            )
+                            .position(x: baseOrbX, y: baseOrbY + floatY)
+                        }
+
+                        // Per-Pixel 3D Normal-Mapped Foreground Nature Horizon (Alpine Granite Crags, Wind-Rippled Desert Dunes, or Fresnel Mirror Lake!)
+                        if let terrainCG = QuranPerPixelNatureHorizonAsset.horizonImage(
+                            biome: horizonBiome,
+                            isNight: !showSun,
+                            warmth: solarWarmth
+                        ) {
+                            Image(decorative: terrainCG, scale: 2.0)
+                                .resizable()
+                                .interpolation(.high)
+                                .frame(width: w, height: h)
+                                .opacity(horizonBiome == .mirrorFjordLake ? 0.92 : 0.86)
+                        }
+
+                        // Living C∞ Shimmering Water Glints (for mirrorFjordLake) or Drifting Valley Mist Ribbon
+                        Canvas { ctx, sz in
+                            if horizonBiome == .mirrorFjordLake {
+                                let waterTop = sz.height * 0.64
+                                for i in 0..<11 {
+                                    let fi = Double(i)
+                                    let u = fmod(t / (7.5 + Double(i % 4) * 1.8) + fi * 0.137, 1.0)
+                                    let env = pow(sin(u * .pi), 2.0)
+                                    let depthFrac = CGFloat((i % 5)) / 4.0
+                                    let gy = waterTop + depthFrac * (sz.height - waterTop - 8.0)
+                                    let gx = baseOrbX + CGFloat(sin(fi * 2.1 + t * 0.45)) * (16.0 + depthFrac * 22.0)
+                                    let gw: CGFloat = 10.0 + depthFrac * 18.0
+                                    let glintRect = CGRect(x: gx - gw * 0.5, y: gy, width: gw, height: 1.3)
+                                    ctx.fill(
+                                        Path(roundedRect: glintRect, cornerRadius: 0.65),
+                                        with: .color(Color.white.opacity((showSun ? 0.34 : 0.24) * env))
+                                    )
+                                }
+                            } else {
+                                let u = fmod(t / 30.0, 1.0)
+                                let env = pow(sin(u * .pi), 2.0)
+                                let span = sz.width * 0.72
+                                let mx = -span * 0.3 + CGFloat(u) * (sz.width + span * 0.6)
+                                let my = sz.height * 0.72
+                                let mistRect = CGRect(x: mx - span * 0.5, y: my - 9, width: span, height: 18)
+                                ctx.fill(
+                                    Path(ellipseIn: mistRect),
+                                    with: .radialGradient(
+                                        Gradient(colors: [Color.white.opacity((showSun ? 0.12 : 0.08) * env), .clear]),
+                                        center: CGPoint(x: mx, y: my),
+                                        startRadius: 2,
+                                        endRadius: span * 0.5
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
 
-                // Subtle bottom readability vignette so crisp white typography floats cleanly
+                // Subtle bottom readability vignette so crisp white typography floats cleanly above the terrain
                 LinearGradient(
                     colors: [
                         .clear,
-                        Color.black.opacity(isDaytimeSunVisible ? 0.18 : 0.24)
+                        Color.black.opacity(showSun ? 0.22 : 0.28)
                     ],
-                    startPoint: UnitPoint(x: 0.5, y: 0.38),
+                    startPoint: UnitPoint(x: 0.5, y: 0.36),
                     endPoint: .bottom
                 )
             }

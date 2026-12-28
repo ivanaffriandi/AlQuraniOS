@@ -1027,19 +1027,10 @@ struct ThemeAtelierPageView: View {
     @Environment(\.dismiss) private var dismiss
     @Namespace private var modeNamespace
 
-    @State private var initialTheme: QuranAppTheme = .ivory
-    @State private var initialAppearance: AppearanceMode = .system
-    @State private var stagedTheme: QuranAppTheme = .ivory
     @State private var categoryFilter: String = "all"
-    @State private var didSeed: Bool = false
-    @State private var didCommit: Bool = false
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
-    }
-
-    private var hasUnsavedSelection: Bool {
-        stagedTheme != initialTheme || store.appearanceMode != initialAppearance
     }
 
     private var specialThemes: [QuranAppTheme] {
@@ -1065,15 +1056,14 @@ struct ThemeAtelierPageView: View {
         let t = theme.tokens
         let lang = store.language
         let isDark = isDarkResolved
-        let useLabel = L.m(lang, en: "Use", id: "Pilih", nl: "Kies", fr: "Choisir", de: "Wählen", zh: "使用", ja: "設定")
 
         ZStack(alignment: .top) {
             QuranLiquidCanvas()
 
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 15) {
-                    // Crystal-Clear Live Theme Preview Stage
-                    liveThemePreviewStage(edition: stagedTheme, isDark: isDark, lang: lang)
+                    // Crystal-Clear Live Theme Preview Stage (Immediately Reflects Selected Theme)
+                    liveThemePreviewStage(edition: store.effectiveTheme, isDark: isDark, lang: lang)
 
                     // Appearance Mode Segmented Switcher
                     QuranSegmentedPillTrack {
@@ -1169,12 +1159,11 @@ struct ThemeAtelierPageView: View {
             .quranSubpageScrollTopClearance()
             .quranStatusBarScrollBlur()
 
-            // Floating Native Liquid Glass Back Orb + Title Capsule + Trailing Use Action
+            // Floating Native Liquid Glass Back Orb + Title Capsule (Direct Selection — Zero Extra "Use" Button!)
             headerGlassContainer {
                 HStack(spacing: 8) {
                     Button {
                         QuranHaptics.light()
-                        revertIfUncommitted()
                         dismiss()
                     } label: {
                         QuranRoundedIcon(glyph: .backArrow, size: 15, strokeWidth: 2.0)
@@ -1196,26 +1185,6 @@ struct ThemeAtelierPageView: View {
                         .quranGlassCapsule(interactive: false)
 
                     Spacer(minLength: 6)
-
-                    Button {
-                        commitSelection()
-                    } label: {
-                        Text(useLabel)
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundStyle(hasUnsavedSelection ? t.primaryButtonLabel : t.accent)
-                            .padding(.horizontal, 16)
-                            .frame(height: 40)
-                            .background {
-                                if hasUnsavedSelection {
-                                    Capsule(style: .continuous).fill(t.accent)
-                                }
-                            }
-                            .quranGlassCapsule(
-                                prominentTint: hasUnsavedSelection ? t.accent : t.accent.opacity(0.14),
-                                interactive: true
-                            )
-                    }
-                    .buttonStyle(.plain)
                 }
             }
             .quranSubpageFloatingHeaderAnchor()
@@ -1223,17 +1192,6 @@ struct ThemeAtelierPageView: View {
             .zIndex(20)
         }
         .ignoresSafeArea(edges: .bottom)
-        .onAppear {
-            guard !didSeed else { return }
-            didSeed = true
-            initialTheme = store.selectedTheme
-            initialAppearance = store.appearanceMode
-            stagedTheme = store.effectiveTheme
-            didCommit = false
-        }
-        .onDisappear {
-            revertIfUncommitted()
-        }
     }
 
     private func filterPill(id: String, title: String, tokens t: QuranThemeTokens) -> some View {
@@ -1294,8 +1252,7 @@ struct ThemeAtelierPageView: View {
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
-        let isStaged = (stagedTheme == option)
-        let isPreviouslySaved = (initialTheme == option)
+        let isSelected = (store.selectedTheme == option)
         let et = option.previewTokens(isDark: isDark)
         let badgeText: String? = {
             switch option {
@@ -1309,23 +1266,19 @@ struct ThemeAtelierPageView: View {
         }()
 
         return Button {
+            guard store.selectedTheme != option else { return }
             QuranHaptics.selection()
             withAnimation(QuranLiquidSpring.morph) {
-                stagedTheme = option
                 store.selectedTheme = option
             }
         } label: {
             HStack(spacing: 12) {
                 ZStack {
-                    if isStaged {
+                    if isSelected {
                         Image(systemName: "checkmark")
                             .font(.system(size: 13.5, weight: .bold))
                             .foregroundStyle(t.accent)
                             .transition(.scale(scale: 0.7).combined(with: .opacity))
-                    } else if isPreviouslySaved && hasUnsavedSelection {
-                        Circle()
-                            .fill(t.secondaryInk.opacity(0.4))
-                            .frame(width: 5, height: 5)
                     }
                 }
                 .frame(width: 20, height: 20)
@@ -1333,8 +1286,8 @@ struct ThemeAtelierPageView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(option.title(for: lang))
-                            .font(.system(size: 14.5, weight: isStaged ? .semibold : .medium))
-                            .foregroundStyle(isStaged ? t.accent : t.primaryInk)
+                            .font(.system(size: 14.5, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? t.accent : t.primaryInk)
                             .lineLimit(1)
 
                         if let badgeText {
@@ -1355,7 +1308,7 @@ struct ThemeAtelierPageView: View {
 
                 Spacer(minLength: 8)
 
-                themeRowSwatch(option: option, tokens: et, activeAccent: t.accent, isStaged: isStaged, isDark: isDark)
+                themeRowSwatch(option: option, tokens: et, activeAccent: t.accent, isStaged: isSelected, isDark: isDark)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11.5)
@@ -1503,23 +1456,6 @@ struct ThemeAtelierPageView: View {
             RoundedRectangle(cornerRadius: 10.5, style: .continuous)
                 .strokeBorder(isStaged ? activeAccent : et.strongHairline, lineWidth: isStaged ? 1.5 : 0.8)
         )
-    }
-
-    private func revertIfUncommitted() {
-        guard didSeed && !didCommit else { return }
-        if store.selectedTheme != initialTheme || store.appearanceMode != initialAppearance {
-            withAnimation(QuranLiquidSpring.morph) {
-                store.selectedTheme = initialTheme
-                store.appearanceMode = initialAppearance
-            }
-        }
-    }
-
-    private func commitSelection() {
-        didCommit = true
-        store.selectedTheme = stagedTheme
-        QuranHaptics.success()
-        dismiss()
     }
 }
 

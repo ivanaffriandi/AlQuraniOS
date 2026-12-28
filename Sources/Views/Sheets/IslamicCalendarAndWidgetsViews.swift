@@ -1021,7 +1021,8 @@ struct HomeStackCustomizerSheet: View {
                                         tokens: t,
                                         isDark: isDark,
                                         isSquare: isSquarePreview,
-                                        presetID: store.prayerCityPresetID
+                                        presetID: store.prayerCityPresetID,
+                                        allowInSheetPreview: true
                                     )
                                 )
                                 .frame(width: isSquarePreview ? 168 : nil, height: previewHeight)
@@ -1193,6 +1194,7 @@ struct HomeStackCustomizerSheet: View {
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
+        let isDark = (appearance.preferredColorScheme ?? systemScheme) == .dark
         let snap = QuranPrayerCalculator.snapshot(presetID: store.prayerCityPresetID)
         switch kind {
         case .prayerSky:
@@ -1201,6 +1203,7 @@ struct HomeStackCustomizerSheet: View {
                 Text(snap.preset.cityName)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Color.white.opacity(0.82))
+                    .padding(.trailing, 54)
                 Spacer(minLength: 4)
                 Text(snap.nextPrayer.kind.title(for: lang))
                     .font(.system(size: 13.5, weight: .semibold))
@@ -1215,45 +1218,89 @@ struct HomeStackCustomizerSheet: View {
             }
             .shadow(color: Color.black.opacity(0.36), radius: 4, x: 0, y: 1.5)
 
+        case .lunarStreak:
+            let days = store.streakDays
+            let phaseName = QuranHomeView.streakLunarPhaseName(days: days, lang: lang)
+            let lunarGold = Color(red: 1.00, green: 0.92, blue: 0.72)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L.m(lang, en: "Lunar Streak", id: "Streak Bulan", ms: "Streak Bulan"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.80))
+                    .padding(.trailing, 54)
+                Spacer(minLength: 4)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("\(days)")
+                        .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
+                        .tracking(-0.8)
+                        .foregroundStyle(.white)
+                    Text(L.daysUnit(lang))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.82))
+                }
+                Text(phaseName)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(lunarGold)
+                    .lineLimit(1)
+            }
+            .shadow(color: Color.black.opacity(0.38), radius: 4, x: 0, y: 1.5)
+
+        case .celestialLastRead:
+            let sNum = store.lastRead?.surahNumber ?? 1
+            let aNum = store.lastRead?.ayahNumber ?? 1
+            let pNum = store.lastRead?.page ?? 1
+            let s = repository.surah(sNum)
+            let zone = QuranSurahAtmosphereBackground.adaptiveZoneContrast(surahNumber: sNum, isDark: isDark, tokens: t)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L.lastRead(lang))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(zone.eyebrowInk)
+                    .shadow(color: zone.eyebrowShadow, radius: 3, x: 0, y: 1)
+                    .padding(.trailing, 52)
+                Spacer(minLength: 4)
+                Text(s?.name ?? "Al-Fatihah")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(zone.titleInk)
+                    .shadow(color: zone.midLeftShadow, radius: 3, x: 0, y: 1)
+                    .lineLimit(1)
+                Text("\(L.verse(lang)) \(aNum) · \(L.pageShort(lang)) \(pNum)")
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(zone.bottomDetailInk)
+                    .shadow(color: zone.bottomDetailShadow, radius: 3, x: 0, y: 1)
+            }
+
         case .dailyVerse:
             let ref = QuranDailyMuslimLibrary.verseOfTheDay()
             let s = repository.surah(ref.surah)
             let a = repository.ayah(surah: ref.surah, ayah: ref.ayah)
             let surahTitle = store.isTranslationOnlyActive ? (s?.meaning(for: lang) ?? "Al-Fatihah") : (s?.name ?? "Al-Fatihah")
+            let zone = QuranSurahAtmosphereBackground.adaptiveZoneContrast(surahNumber: ref.surah, isDark: isDark, tokens: t)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
-                    Image(systemName: "quote.opening")
-                        .font(.system(size: 10.5, weight: .bold))
-                        .foregroundStyle(t.accent)
-                        .frame(width: 24, height: 24)
-                        .background(t.accent.opacity(0.12), in: Circle())
-                    if !isSquare {
-                        Text(L.dailyVerseTitle(lang))
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(t.secondaryInk)
-                    }
-                    Spacer()
-                    Text(isSquare ? "\(s?.number ?? 1):\(a?.number ?? 1)" : "\(surahTitle) \(s?.number ?? 1):\(a?.number ?? 1)")
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(t.accent)
+                    Text(isSquare ? "\(s?.number ?? 1):\(a?.number ?? 1)" : "\(surahTitle) · \(s?.number ?? 1):\(a?.number ?? 1)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(zone.actionLabelInk)
                         .padding(.horizontal, 8)
-                        .frame(height: 22)
-                        .background(t.accent.opacity(0.10), in: Capsule())
+                        .frame(height: 21)
+                        .background(zone.actionPlatterFill, in: Capsule())
                         .lineLimit(1)
+                    Spacer()
                 }
+                .padding(.trailing, 46)
                 Spacer(minLength: 6)
                 if let a {
                     VStack(alignment: .leading, spacing: 5) {
                         QuranArabicText(
                             text: a.arabic,
                             font: store.arabicFontChoice.swiftUIFont(size: isSquare ? 16.5 : 18),
-                            color: t.primaryInk,
+                            color: zone.arabicCalligraphyInk,
                             lineSpacing: 2.2,
                             lineLimit: 2
                         )
+                        .shadow(color: zone.arabicShadow, radius: 3, x: 0, y: 1)
                         Text(a.translation(for: lang))
-                            .font(.system(size: isSquare ? 11 : 12))
-                            .foregroundStyle(t.secondaryInk)
+                            .font(.system(size: isSquare ? 11 : 12, weight: .medium))
+                            .foregroundStyle(zone.titleInk.opacity(0.92))
+                            .shadow(color: zone.midLeftShadow, radius: 3, x: 0, y: 1)
                             .lineLimit(2)
                             .lineSpacing(1.8)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1263,41 +1310,83 @@ struct HomeStackCustomizerSheet: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
+        case .hijriHorizon:
+            let hComps = store.hijriComponents(for: Date())
+            let hDay = store.hijriDayNumber()
+            let hMonth = QuranStore.canonicalHijriMonthName(hComps.month ?? 1, short: isSquare, language: lang)
+            let desertGold = Color(red: 1.00, green: 0.89, blue: 0.65)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L.hijriYearFormatted(lang, hComps.year ?? 1448))
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Color.white.opacity(0.80))
+                    .padding(.trailing, 54)
+                Spacer(minLength: 4)
+                Text("\(hDay)")
+                    .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                    .tracking(-0.9)
+                    .foregroundStyle(.white)
+                Text(hMonth)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(desertGold)
+                    .lineLimit(1)
+            }
+            .shadow(color: Color.black.opacity(0.38), radius: 4, x: 0, y: 1.5)
+
+        case .tasbihSanctuary:
+            let aquaGold = Color(red: 0.98, green: 0.91, blue: 0.70)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L.tasbihTitle(lang))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.82))
+                    .padding(.trailing, 54)
+                Spacer(minLength: 4)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("\(store.tasbihCount)")
+                        .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
+                        .tracking(-0.8)
+                        .foregroundStyle(.white)
+                    Text("/33")
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(aquaGold)
+                }
+                Text(L.m(lang, en: "Tap anywhere", id: "Ketuk hitung", ms: "Ketik kira"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.82))
+            }
+            .shadow(color: Color.black.opacity(0.38), radius: 4, x: 0, y: 1.5)
+
         case .adhkar:
             let rec = AdhkarCategory.recommendedForCurrentHour()
             let items = QuranDailyMuslimLibrary.entries(for: rec)
             let done = items.filter { (store.adhkarCountsToday[$0.id] ?? 0) >= $0.targetCount }.count
+            let sceneSurah = QuranHomeView.canonicalNatureSurah(for: .adhkar, lastSurah: 1)
+            let zone = QuranSurahAtmosphereBackground.adaptiveZoneContrast(surahNumber: sceneSurah, isDark: isDark, tokens: t)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Group {
-                        if rec == .morning {
-                            Image(systemName: "sun.horizon.fill")
-                                .font(.system(size: 12.5, weight: .semibold))
-                        } else if rec == .evening {
-                            Image(systemName: "sunset.fill")
-                                .font(.system(size: 12.5, weight: .semibold))
-                        } else {
-                            QuranAdhkarBeadsIcon(size: 14, strokeWidth: 1.72)
-                        }
-                    }
-                    .foregroundStyle(t.accent)
-                    Spacer()
                     Text("\(done)/\(items.count)")
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
-                        .foregroundStyle(t.accent)
+                        .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                        .foregroundStyle(zone.actionLabelInk)
+                        .padding(.horizontal, 8)
+                        .frame(height: 21)
+                        .background(zone.actionPlatterFill, in: Capsule())
+                    Spacer()
                 }
+                .padding(.trailing, 46)
                 Spacer(minLength: 0)
                 Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")
                     .font(store.arabicFontChoice.swiftUIFont(size: 15.5))
-                    .foregroundStyle(t.primaryInk.opacity(0.84))
+                    .foregroundStyle(zone.arabicCalligraphyInk)
+                    .shadow(color: zone.arabicShadow, radius: 3, x: 0, y: 1)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .environment(\.layoutDirection, .rightToLeft)
                 Text(rec.title(for: lang))
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(t.primaryInk)
+                    .foregroundStyle(zone.titleInk)
+                    .shadow(color: zone.midLeftShadow, radius: 3, x: 0, y: 1)
                 Text("\(L.adhkarTitle(lang)) · \(L.tasbihTitle(lang)) \(store.tasbihCount)")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk)
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(zone.bottomDetailInk)
+                    .shadow(color: zone.bottomDetailShadow, radius: 3, x: 0, y: 1)
             }
 
         case .fasting:
@@ -1306,6 +1395,7 @@ struct HomeStackCustomizerSheet: View {
                 Text(store.isHijriRamadan() ? L.ramadanTitle(lang) : L.m(lang, en: "Sunnah Fast", id: "Puasa Sunnah", nl: "Sunnah-vasten", fr: "Jeûne sounnah", de: "Sunnah-Fasten", zh: "圣行斋戒", ja: "スンナ断食"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(skyGold)
+                    .padding(.trailing, 54)
                 Spacer(minLength: 4)
                 Text(snap.formattedTime(snap.maghribTime))
                     .font(.system(size: 27, weight: .bold).monospacedDigit())
@@ -1329,23 +1419,26 @@ struct HomeStackCustomizerSheet: View {
         case .khatam:
             let todayDone = store.readPagesToday.count
             let goal = max(1, store.dailyPageGoal)
+            let zone = QuranSurahAtmosphereBackground.adaptiveZoneContrast(surahNumber: 18, isDark: isDark, tokens: t)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Image(systemName: "chart.pie")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(t.accent)
-                    Spacer()
                     Text(store.khatamPercentText)
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
-                        .foregroundStyle(t.accent)
+                        .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                        .foregroundStyle(zone.actionLabelInk)
+                        .padding(.horizontal, 8)
+                        .frame(height: 21)
+                        .background(zone.actionPlatterFill, in: Capsule())
+                    Spacer()
                 }
                 Spacer(minLength: 0)
                 Text("\(todayDone) / \(goal) \(L.pagesUnit(lang))")
                     .font(.system(size: 18, weight: .bold).monospacedDigit())
-                    .foregroundStyle(t.primaryInk)
+                    .foregroundStyle(zone.titleInk)
+                    .shadow(color: zone.midLeftShadow, radius: 3, x: 0, y: 1)
                 Text("\(store.readPagesAllTime.count) / 604 \(L.pagesUnit(lang))")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(t.secondaryInk)
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(zone.bottomDetailInk)
+                    .shadow(color: zone.bottomDetailShadow, radius: 3, x: 0, y: 1)
             }
         }
     }
@@ -1670,30 +1763,91 @@ struct HomeScreenWidgetsGuideSheet: View {
                                 .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
                         )
 
-                        // 7. Medium Archival Paper Daily Verse Widget
+                        // 7. Medium Per-Pixel Alpine Mirror-Lake & Celestial Daily Verse Widget Preview
                         if let surah, let ayah {
-                            VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("\(surah.name) · \(surah.number):\(ayah.number)")
+                                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(Color(red: 1.0, green: 0.90, blue: 0.68))
+                                    .padding(.trailing, 76)
                                 Spacer(minLength: 0)
                                 QuranArabicText(
                                     text: ayah.arabic,
-                                    font: store.arabicFontChoice.swiftUIFont(size: 18.5),
-                                    color: t.primaryInk,
-                                    lineSpacing: 3.5,
+                                    font: store.arabicFontChoice.swiftUIFont(size: 18),
+                                    color: .white,
+                                    lineSpacing: 3.0,
                                     lineLimit: 2
                                 )
                                 Text(ayah.translation(for: lang))
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(t.secondaryInk)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(Color.white.opacity(0.86))
                                     .lineLimit(2)
-                                Spacer(minLength: 0)
-                                Text("\(surah.name) · \(surah.number):\(ayah.number)")
-                                    .font(.system(size: 10, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(t.accent)
                             }
+                            .shadow(color: Color.black.opacity(0.44), radius: 4, x: 0, y: 1.5)
                             .padding(15)
                             .frame(width: 268, height: 144, alignment: .leading)
-                            .quranEditorialSurface(cornerRadius: 24)
+                            .background {
+                                ZStack {
+                                    QuranInAppCelestialSkyBackdrop(
+                                        date: Date(),
+                                        snapshot: snap,
+                                        hijriDay: store.hijriDayNumber(),
+                                        isSquare: false,
+                                        horizonBiome: .mirrorFjordLake,
+                                        allowInSheetPreview: true
+                                    )
+                                }
+                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            }
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
+                            )
                         }
+
+                        // 8. Small Per-Pixel Wind-Rippled Desert Dunes & Starlit Reading Horizon Widget Preview
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L.lastRead(lang))
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(Color(red: 1.0, green: 0.89, blue: 0.64))
+                                .padding(.trailing, 48)
+                            Spacer(minLength: 4)
+                            Text(repository.surah(store.lastRead?.surahNumber ?? 1)?.name ?? "Al-Fatihah")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                            HStack {
+                                Text("\(L.verse(lang)) \(store.lastRead?.ayahNumber ?? 1) · \(L.pageShort(lang)) \(store.lastRead?.page ?? 1)")
+                                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                    .foregroundStyle(Color.white.opacity(0.84))
+                                    .lineLimit(1)
+                                Spacer(minLength: 2)
+                                Text("+1")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 7)
+                                    .frame(height: 19)
+                                    .background(Color.white.opacity(0.18), in: Capsule())
+                            }
+                        }
+                        .shadow(color: Color.black.opacity(0.42), radius: 4, x: 0, y: 1.5)
+                        .padding(15)
+                        .frame(width: 144, height: 144, alignment: .leading)
+                        .background {
+                            QuranInAppCelestialSkyBackdrop(
+                                date: Date(),
+                                snapshot: snap,
+                                hijriDay: store.hijriDayNumber(),
+                                isSquare: true,
+                                horizonBiome: .desertDunes,
+                                allowInSheetPreview: true
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        }
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
+                        )
                     }
                     .padding(.vertical, 2)
                 }

@@ -1774,7 +1774,8 @@ struct QuranHomeView: View {
     }
 
     /// Continuous 120Hz reversible 3D optical Liquid Glass droplet vessel interpolating smoothly with
-    /// incompressible viscoelastic ("kenyal") surface-tension physics between the full Last Surah card and the circular orb left of Search.
+    /// progressive asymmetric liquefaction, 3D keystone funnel warp, chromatic glass caustics, and a metaball meniscus bridge
+    /// between the full Last Surah card and the circular orb left of Search.
     @ViewBuilder
     private func floatingHeroMorphVessel(progress rawP: CGFloat) -> some View {
         let t = theme.tokens
@@ -1799,22 +1800,22 @@ struct QuranHomeView: View {
         let flowBell = sin(u * .pi)
         let velImpulse = min(0.85, max(-0.85, liveScrollVelocityY)) * flowBell
 
-        // Fast right-funnel condensation so the card stays crisp & jewel-like rather than floating as a wide flat blob
-        let hGather = Self.smootherStep(0.0, 0.66, rawP)
-        let wGather = Self.smootherStep(0.0, 0.76, rawP)
-        let baseW = heroW + (orbSize - heroW) * pow(wGather, 0.78)
-        let baseH = heroH + (orbSize - heroH) * pow(hGather, 0.72)
+        // Progressive viscous condensation from full hero dimensions into exact (orbSize, orbSize)
+        let hGather = Self.smootherStep(0.0, 0.70, rawP)
+        let wGather = Self.smootherStep(0.0, 0.78, rawP)
+        let baseW = heroW + (orbSize - heroW) * pow(wGather, 0.74)
+        let baseH = heroH + (orbSize - heroH) * pow(hGather, 0.70)
 
         // Volume-conserving viscoelastic ("kenyal") stretch & waist pinch converging cleanly to exact (orbSize, orbSize) at rawP == 1.0!
         let neckSnap = sin(u * .pi)
-        let stretchY = 1.0 + neckSnap * 0.070 + abs(velImpulse) * 0.064
-        let squishX = 1.0 / max(0.84, sqrt(stretchY))
+        let stretchY = 1.0 + neckSnap * 0.082 + abs(velImpulse) * 0.068
+        let squishX = 1.0 / max(0.82, sqrt(stretchY))
 
         let liveW = baseW * squishX
         let liveH = baseH * stretchY
 
         let pillRadiusTarget = min(liveW, liveH) * 0.5
-        let cornerEase = Self.smootherStep(0.08, 0.72, rawP)
+        let cornerEase = Self.smootherStep(0.04, 0.68, rawP)
         let liveCornerRadius = min(pillRadiusTarget, 22.0 + (pillRadiusTarget - 22.0) * cornerEase)
 
         // Diagonal right-hand liquid stream directly into the orb socket (stays 100% clear of the top-left Prayer Pill!)
@@ -1822,118 +1823,152 @@ struct QuranHomeView: View {
         let p0Y = liveSlotRect.midY
         let dx = targetMidX - p0X
         let dy = targetMidY - p0Y
-        let p1X = p0X + dx * 0.64
-        let p1Y = p0Y + dy * 0.28
+        let p1X = p0X + dx * 0.62
+        let p1Y = p0Y + dy * 0.26
         let p2X = targetMidX - dx * 0.05
-        let p2Y = targetMidY + 14.0 * flowBell
+        let p2Y = targetMidY + 15.0 * flowBell
 
         let liveMidX = Self.cubicBezier(p0X, p1X, p2X, targetMidX, u)
         let liveMidY = Self.cubicBezier(p0Y, p1Y, p2Y, targetMidY, u)
-        let streamTiltDeg = Double(min(3.8, max(-3.8, (dx / 165.0) * 3.0)) * sin(u * .pi))
+        let pullDirX = min(1.0, max(0.35, dx / 95.0))
+        let streamTiltDeg = Double(min(5.2, max(-5.2, (dx / 150.0) * 4.2)) * sin(u * .pi))
 
-        // Keep 100% opaque right up to the exact 0.996 single-frame handoff so two glass orbs NEVER overlap!
-        let cardOpacity = Double(1.0 - Self.smootherStep(0.56, 0.84, rawP))
-        let cardBlur = Self.smoothStep(0.58, 0.86, rawP) * 4.2
+        // PROGRESSIVE EARLY LIQUEFACTION: card image & text melt smoothly starting at rawP = 0.03..0.48
+        // into swirling tinted Liquid Glass rather than shrinking as a rigid rectangular picture!
+        let cardOpacity = Double(1.0 - Self.smootherStep(0.07, 0.46, rawP))
+        let cardBlur = Self.smoothStep(0.02, 0.45, rawP) * 11.0
         let vesselVisibility: Double = 1.0
-        let glassOrbOpacity = Double(Self.smootherStep(0.44, 0.78, rawP))
-        let orbIconOpacity = Double(Self.smootherStep(0.66, 0.92, rawP))
-        let orbIconScale = 0.72 + 0.28 * Self.smootherStep(0.64, 0.95, rawP)
-        let lensMeniscusOpacity = Double(flowBell) * (isDark ? 0.44 : 0.78) * vesselVisibility
-        let shadowAlpha = (isDark ? 0.38 : 0.15) * vesselVisibility
+        let glassOrbOpacity = Double(Self.smootherStep(0.04, 0.30, rawP))
+        let orbIconReveal = Self.smootherStep(0.52, 0.88, rawP)
+        let orbIconOpacity = Double(orbIconReveal)
+        let orbIconScale = 0.64 + 0.36 * orbIconReveal
+        let orbIconBlur = (1.0 - orbIconReveal) * 3.2
+        let lensMeniscusOpacity = Double(flowBell) * (isDark ? 0.52 : 0.84) * vesselVisibility
+        let shadowAlpha = (isDark ? 0.36 : 0.14) * vesselVisibility
         let shadowRadius = 15.0 - 8.0 * u
         let shadowY = 6.5 - 4.0 * u
-        let liveShape = RoundedRectangle(cornerRadius: liveCornerRadius, style: .continuous)
+        let liveShape = QuranLiquidFunnelDropShape(
+            progress: u,
+            pullDirectionX: pullDirX,
+            baseCornerRadius: liveCornerRadius,
+            velocityImpulse: velImpulse
+        )
 
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .allowsHitTesting(false)
             .overlay(alignment: .topLeading) {
-                Button {
-                    QuranHaptics.selection()
-                    openLastReadFromHeroAction()
-                } label: {
-                    ZStack {
-                        if glassOrbOpacity > 0.01 {
-                            Color.clear
-                                .quranGlassCard(cornerRadius: liveCornerRadius)
-                                .opacity(glassOrbOpacity)
-                        }
+                ZStack(alignment: .topLeading) {
+                    // C2 Metaball Liquid Glass meniscus neck stretching between the flowing droplet and the header orb socket!
+                    QuranMetaballLiquidBridgeView(
+                        progress: rawP,
+                        sourceCenter: CGPoint(x: liveMidX, y: liveMidY),
+                        targetCenter: CGPoint(x: targetMidX, y: targetMidY),
+                        sourceSpan: CGSize(width: liveW, height: liveH),
+                        targetHeight: orbSize,
+                        tint: t.accent,
+                        isDark: isDark
+                    )
 
-                        if cardOpacity > 0.01 {
-                            lastReadHeroCard
-                                .frame(width: heroW, height: heroH)
-                                .scaleEffect(
-                                    x: max(0.14, liveW / heroW),
-                                    y: max(0.14, liveH / heroH),
-                                    anchor: .center
+                    Button {
+                        QuranHaptics.selection()
+                        openLastReadFromHeroAction()
+                    } label: {
+                        ZStack {
+                            if glassOrbOpacity > 0.01 {
+                                Color.clear
+                                    .quranGlassShape(liveShape)
+                                    .opacity(glassOrbOpacity)
+                            }
+
+                            // Swirling refracted pigments carrying the dissolving Surah landscape into clear Liquid Glass
+                            QuranLiquidChromaticSwirlView(
+                                progress: rawP,
+                                pullDirectionX: pullDirX,
+                                primaryTint: t.accent,
+                                secondaryTint: t.elevatedSurface,
+                                highlightTint: t.softGold,
+                                isDark: isDark
+                            )
+
+                            if cardOpacity > 0.01 {
+                                lastReadHeroCard
+                                    .frame(width: heroW, height: heroH)
+                                    .modifier(QuranLiquidKeystoneWarpEffect(progress: u, pullDirectionX: pullDirX))
+                                    .scaleEffect(
+                                        x: max(0.14, liveW / heroW),
+                                        y: max(0.14, liveH / heroH),
+                                        anchor: .center
+                                    )
+                                    .blur(radius: cardBlur)
+                                    .opacity(cardOpacity * vesselVisibility)
+                                    .allowsHitTesting(false)
+                            }
+
+                            // Optical 3D glass meniscus refraction highlight across the condensing droplet surface
+                            if lensMeniscusOpacity > 0.01 {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: Color.white.opacity(isDark ? 0.28 : 0.62), location: 0.0),
+                                        .init(color: Color.white.opacity(0.06), location: 0.36),
+                                        .init(color: .clear, location: 0.68),
+                                        .init(color: t.accent.opacity(isDark ? 0.18 : 0.14), location: 1.0)
+                                    ],
+                                    startPoint: .topTrailing,
+                                    endPoint: .bottomLeading
                                 )
-                                .blur(radius: cardBlur)
-                                .opacity(cardOpacity * vesselVisibility)
+                                .opacity(lensMeniscusOpacity * 0.74)
                                 .allowsHitTesting(false)
-                        }
+                            }
 
-                        // Optical 3D glass meniscus refraction highlight across the condensing droplet surface
-                        if lensMeniscusOpacity > 0.01 {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: Color.white.opacity(isDark ? 0.24 : 0.56), location: 0.0),
-                                    .init(color: Color.white.opacity(0.05), location: 0.34),
-                                    .init(color: .clear, location: 0.65),
-                                    .init(color: t.accent.opacity(isDark ? 0.16 : 0.12), location: 1.0)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                            .opacity(lensMeniscusOpacity * 0.72)
-                            .allowsHitTesting(false)
-                        }
-
-                        if orbIconOpacity > 0.01 {
-                            QuranRoundedIcon(
-                                glyph: .mushafBook,
-                                size: iconSz,
-                                strokeWidth: 1.8
-                            )
-                            .foregroundStyle(t.primaryInk)
-                            .scaleEffect(orbIconScale)
-                            .opacity(orbIconOpacity)
-                        }
-                    }
-                    .frame(width: liveW, height: liveH)
-                    .clipShape(liveShape)
-                    .overlay {
-                        if lensMeniscusOpacity > 0.01 {
-                            liveShape
-                                .strokeBorder(
-                                    LinearGradient(
-                                        stops: [
-                                            .init(color: Color.white.opacity(isDark ? 0.62 : 0.96), location: 0.0),
-                                            .init(color: t.accent.opacity(0.32), location: 0.52),
-                                            .init(color: Color.white.opacity(isDark ? 0.18 : 0.42), location: 1.0)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    lineWidth: 1.15
+                            if orbIconOpacity > 0.01 {
+                                QuranRoundedIcon(
+                                    glyph: .mushafBook,
+                                    size: iconSz,
+                                    strokeWidth: 1.8
                                 )
-                                .opacity(lensMeniscusOpacity)
+                                .foregroundStyle(t.primaryInk)
+                                .scaleEffect(orbIconScale)
+                                .blur(radius: orbIconBlur)
+                                .opacity(orbIconOpacity)
+                            }
                         }
+                        .frame(width: liveW, height: liveH)
+                        .clipShape(liveShape)
+                        .overlay {
+                            if lensMeniscusOpacity > 0.01 {
+                                liveShape
+                                    .stroke(
+                                        LinearGradient(
+                                            stops: [
+                                                .init(color: Color.white.opacity(isDark ? 0.66 : 0.98), location: 0.0),
+                                                .init(color: t.accent.opacity(0.34), location: 0.50),
+                                                .init(color: Color.white.opacity(isDark ? 0.20 : 0.45), location: 1.0)
+                                            ],
+                                            startPoint: .topTrailing,
+                                            endPoint: .bottomLeading
+                                        ),
+                                        lineWidth: 1.15
+                                    )
+                                    .opacity(lensMeniscusOpacity)
+                            }
+                        }
+                        .shadow(color: Color.black.opacity(shadowAlpha), radius: shadowRadius, x: 0, y: shadowY)
+                        .contentShape(liveShape)
+                        .rotationEffect(.degrees(streamTiltDeg))
                     }
-                    .shadow(color: Color.black.opacity(shadowAlpha), radius: shadowRadius, x: 0, y: shadowY)
-                    .contentShape(liveShape)
-                    .rotationEffect(.degrees(streamTiltDeg))
+                    .buttonStyle(.plain)
+                    .allowsHitTesting(rawP < 0.90)
+                    .offset(
+                        x: liveMidX - liveW * 0.5,
+                        y: liveMidY - liveH * 0.5
+                    )
                 }
-                .buttonStyle(.plain)
-                .allowsHitTesting(rawP < 0.90)
-                .offset(
-                    x: liveMidX - liveW * 0.5,
-                    y: liveMidY - liveH * 0.5
-                )
             }
     }
 
-    /// Continuous 120Hz reversible 3D optical Liquid Glass droplet vessel that guides EVERY pinned Home widget
-    /// cleanly along a right-hand viscoelastic stream into (and reversibly out of) the circular orb left of Search!
+    /// Continuous 120Hz reversible 3D optical Liquid Glass droplet vessel that progressively liquefies EVERY pinned Home widget
+    /// along an asymmetric flowing meniscus & metaball stream into (and reversibly out of) the circular orb left of Search!
     @ViewBuilder
     private func floatingWidgetMorphVessel(slot: HomeWidgetSlot, progress rawP: CGFloat) -> some View {
         let t = theme.tokens
@@ -1960,22 +1995,22 @@ struct QuranHomeView: View {
         let flowBell = sin(u * .pi)
         let velImpulse = min(0.85, max(-0.85, liveScrollVelocityY)) * flowBell
 
-        // Rapid jewel-like condensation so widgets retain their live sky/compass detail instead of turning into empty flat blobs!
-        let hGather = Self.smootherStep(0.0, 0.66, rawP)
-        let wGather = Self.smootherStep(0.0, 0.74, rawP)
-        let baseW = startW + (orbSize - startW) * pow(wGather, isSquare ? 0.76 : 0.80)
-        let baseH = startH + (orbSize - startH) * pow(hGather, 0.72)
+        // Progressive liquid gathering into the destination orb
+        let hGather = Self.smootherStep(0.0, 0.68, rawP)
+        let wGather = Self.smootherStep(0.0, 0.76, rawP)
+        let baseW = startW + (orbSize - startW) * pow(wGather, isSquare ? 0.74 : 0.78)
+        let baseH = startH + (orbSize - startH) * pow(hGather, 0.70)
 
         // Volume-conserving viscoelastic ("kenyal") droplet stretch & waist gather
-        let neckSnap = sin(Self.smootherStep(0.28, 0.94, rawP) * .pi)
-        let stretchY = 1.0 + neckSnap * 0.076 + abs(velImpulse) * 0.070
-        let squishX = 1.0 / max(0.82, sqrt(stretchY))
+        let neckSnap = sin(Self.smootherStep(0.20, 0.94, rawP) * .pi)
+        let stretchY = 1.0 + neckSnap * 0.086 + abs(velImpulse) * 0.072
+        let squishX = 1.0 / max(0.81, sqrt(stretchY))
 
         let liveW = max(orbSize * 0.92, baseW * squishX)
         let liveH = max(orbSize * 0.92, baseH * stretchY)
 
         let pillRadiusTarget = min(liveW, liveH) * 0.5
-        let cornerEase = Self.smootherStep(0.08, 0.70, rawP)
+        let cornerEase = Self.smootherStep(0.04, 0.66, rawP)
         let liveCornerRadius = min(pillRadiusTarget, 22.0 + (pillRadiusTarget - 22.0) * cornerEase)
 
         // Immediate diagonal sweep into the right-hand orb funnel so left-column widgets NEVER overlap the top-left Prayer Pillbar!
@@ -1983,119 +2018,166 @@ struct QuranHomeView: View {
         let p0Y = slotRect.midY
         let dx = targetMidX - p0X
         let dy = targetMidY - p0Y
-        let p1X = p0X + dx * 0.68
-        let p1Y = p0Y + dy * 0.26
+        let p1X = p0X + dx * 0.66
+        let p1Y = p0Y + dy * 0.24
         let p2X = targetMidX - dx * 0.04
         let p2Y = targetMidY + 15.0 * flowBell
 
         let liveMidX = Self.cubicBezier(p0X, p1X, p2X, targetMidX, u)
         let liveMidY = Self.cubicBezier(p0Y, p1Y, p2Y, targetMidY, u)
-        let streamTiltDeg = Double(min(4.4, max(-4.4, (dx / 155.0) * 3.4)) * sin(Self.smootherStep(0.08, 0.92, rawP) * .pi))
+        let pullDirX = min(1.0, max(0.35, dx / 90.0))
+        let streamTiltDeg = Double(min(5.6, max(-5.6, (dx / 145.0) * 4.4)) * sin(Self.smootherStep(0.04, 0.94, rawP) * .pi))
 
-        let cardOpacity = Double(1.0 - Self.smootherStep(0.58, 0.86, rawP))
-        let cardBlur = Self.smoothStep(0.60, 0.88, rawP) * 4.2
+        // Early progressive liquefaction into swirling colored Liquid Glass
+        let cardOpacity = Double(1.0 - Self.smootherStep(0.07, 0.48, rawP))
+        let cardBlur = Self.smoothStep(0.02, 0.46, rawP) * 11.0
         let vesselVisibility = Double(1.0 - Self.smootherStep(0.88, 0.992, rawP))
-        let glassOrbOpacity = Double(Self.smootherStep(0.46, 0.78, rawP)) * vesselVisibility
-        let orbIconOpacity = Double(Self.smootherStep(0.66, 0.90, rawP)) * vesselVisibility
-        let orbIconScale = 0.70 + 0.34 * Self.smootherStep(0.64, 0.93, rawP)
-        let lensMeniscusOpacity = Double(flowBell) * (isDark ? 0.44 : 0.78) * vesselVisibility
-        let shadowAlpha = (isDark ? 0.38 : 0.15) * vesselVisibility
+        let glassOrbOpacity = Double(Self.smootherStep(0.04, 0.30, rawP)) * vesselVisibility
+        let orbIconReveal = Self.smootherStep(0.54, 0.88, rawP)
+        let orbIconOpacity = Double(orbIconReveal) * vesselVisibility
+        let orbIconScale = 0.64 + 0.38 * orbIconReveal
+        let orbIconBlur = (1.0 - orbIconReveal) * 3.2
+        let lensMeniscusOpacity = Double(flowBell) * (isDark ? 0.52 : 0.84) * vesselVisibility
+        let shadowAlpha = (isDark ? 0.36 : 0.14) * vesselVisibility
         let shadowRadius = 15.0 - 8.0 * u
         let shadowY = 6.5 - 4.0 * u
-        let liveShape = RoundedRectangle(cornerRadius: liveCornerRadius, style: .continuous)
+        let liveShape = QuranLiquidFunnelDropShape(
+            progress: u,
+            pullDirectionX: pullDirX,
+            baseCornerRadius: liveCornerRadius,
+            velocityImpulse: velImpulse
+        )
+
+        let swirlPrimary: Color = {
+            switch slot.kind {
+            case .prayerSky, .fasting:
+                return Color(red: 0.22, green: 0.52, blue: 0.86)
+            case .lunarStreak, .hijriHorizon:
+                return Color(red: 0.34, green: 0.44, blue: 0.78)
+            case .tasbihSanctuary:
+                return Color(red: 0.16, green: 0.54, blue: 0.66)
+            case .qibla:
+                return t.softGold
+            default:
+                return t.accent
+            }
+        }()
 
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .allowsHitTesting(false)
             .overlay(alignment: .topLeading) {
-                Button {
-                    QuranHaptics.selection()
-                    handleWidgetPrimaryTap(slot.kind)
-                } label: {
-                    ZStack {
-                        if glassOrbOpacity > 0.01 {
-                            Color.clear
-                                .quranGlassCard(cornerRadius: liveCornerRadius)
-                                .opacity(glassOrbOpacity)
-                        }
+                ZStack(alignment: .topLeading) {
+                    QuranMetaballLiquidBridgeView(
+                        progress: rawP,
+                        sourceCenter: CGPoint(x: liveMidX, y: liveMidY),
+                        targetCenter: CGPoint(x: targetMidX, y: targetMidY),
+                        sourceSpan: CGSize(width: liveW, height: liveH),
+                        targetHeight: orbSize,
+                        tint: swirlPrimary,
+                        isDark: isDark
+                    )
 
-                        if cardOpacity > 0.01 {
-                            widgetCardBody(kind: slot.kind, isSquare: isSquare, tokens: t, lang: lang)
-                                .padding(16)
-                                .frame(width: startW, height: startH, alignment: .topLeading)
-                                .clipped()
-                                .background(
-                                    HomeWidgetAtmosphericBackdrop(
-                                        kind: slot.kind,
-                                        tokens: t,
-                                        isDark: isDark,
-                                        isSquare: isSquare,
-                                        presetID: store.prayerCityPresetID
-                                    )
-                                )
-                                .frame(width: startW, height: startH)
-                                .scaleEffect(
-                                    x: max(0.14, liveW / startW),
-                                    y: max(0.14, liveH / startH),
-                                    anchor: .center
-                                )
-                                .blur(radius: cardBlur)
-                                .opacity(cardOpacity * vesselVisibility)
-                                .allowsHitTesting(false)
-                        }
+                    Button {
+                        QuranHaptics.selection()
+                        handleWidgetPrimaryTap(slot.kind)
+                    } label: {
+                        ZStack {
+                            if glassOrbOpacity > 0.01 {
+                                Color.clear
+                                    .quranGlassShape(liveShape)
+                                    .opacity(glassOrbOpacity)
+                            }
 
-                        if lensMeniscusOpacity > 0.01 {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: Color.white.opacity(isDark ? 0.24 : 0.56), location: 0.0),
-                                    .init(color: Color.white.opacity(0.05), location: 0.34),
-                                    .init(color: .clear, location: 0.65),
-                                    .init(color: t.accent.opacity(isDark ? 0.16 : 0.12), location: 1.0)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+                            QuranLiquidChromaticSwirlView(
+                                progress: rawP,
+                                pullDirectionX: pullDirX,
+                                primaryTint: swirlPrimary,
+                                secondaryTint: t.elevatedSurface,
+                                highlightTint: t.softGold,
+                                isDark: isDark
                             )
-                            .opacity(lensMeniscusOpacity * 0.72)
-                            .allowsHitTesting(false)
-                        }
 
-                        if orbIconOpacity > 0.01 {
-                            QuranRoundedIcon(glyph: .widgetBento, size: iconSz, strokeWidth: 1.8)
-                                .foregroundStyle(t.primaryInk)
-                                .scaleEffect(orbIconScale)
-                                .opacity(orbIconOpacity)
-                        }
-                    }
-                    .frame(width: liveW, height: liveH)
-                    .clipShape(liveShape)
-                    .overlay {
-                        if lensMeniscusOpacity > 0.01 {
-                            liveShape
-                                .strokeBorder(
-                                    LinearGradient(
-                                        stops: [
-                                            .init(color: Color.white.opacity(isDark ? 0.62 : 0.96), location: 0.0),
-                                            .init(color: t.accent.opacity(0.32), location: 0.52),
-                                            .init(color: Color.white.opacity(isDark ? 0.18 : 0.42), location: 1.0)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    lineWidth: 1.15
+                            if cardOpacity > 0.01 {
+                                widgetCardBody(kind: slot.kind, isSquare: isSquare, tokens: t, lang: lang)
+                                    .padding(16)
+                                    .frame(width: startW, height: startH, alignment: .topLeading)
+                                    .clipped()
+                                    .background(
+                                        HomeWidgetAtmosphericBackdrop(
+                                            kind: slot.kind,
+                                            tokens: t,
+                                            isDark: isDark,
+                                            isSquare: isSquare,
+                                            presetID: store.prayerCityPresetID
+                                        )
+                                    )
+                                    .frame(width: startW, height: startH)
+                                    .modifier(QuranLiquidKeystoneWarpEffect(progress: u, pullDirectionX: pullDirX))
+                                    .scaleEffect(
+                                        x: max(0.14, liveW / startW),
+                                        y: max(0.14, liveH / startH),
+                                        anchor: .center
+                                    )
+                                    .blur(radius: cardBlur)
+                                    .opacity(cardOpacity * vesselVisibility)
+                                    .allowsHitTesting(false)
+                            }
+
+                            if lensMeniscusOpacity > 0.01 {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: Color.white.opacity(isDark ? 0.28 : 0.62), location: 0.0),
+                                        .init(color: Color.white.opacity(0.06), location: 0.36),
+                                        .init(color: .clear, location: 0.68),
+                                        .init(color: swirlPrimary.opacity(isDark ? 0.18 : 0.14), location: 1.0)
+                                    ],
+                                    startPoint: .topTrailing,
+                                    endPoint: .bottomLeading
                                 )
-                                .opacity(lensMeniscusOpacity)
+                                .opacity(lensMeniscusOpacity * 0.74)
+                                .allowsHitTesting(false)
+                            }
+
+                            if orbIconOpacity > 0.01 {
+                                QuranRoundedIcon(glyph: .widgetBento, size: iconSz, strokeWidth: 1.8)
+                                    .foregroundStyle(t.primaryInk)
+                                    .scaleEffect(orbIconScale)
+                                    .blur(radius: orbIconBlur)
+                                    .opacity(orbIconOpacity)
+                            }
                         }
+                        .frame(width: liveW, height: liveH)
+                        .clipShape(liveShape)
+                        .overlay {
+                            if lensMeniscusOpacity > 0.01 {
+                                liveShape
+                                    .stroke(
+                                        LinearGradient(
+                                            stops: [
+                                                .init(color: Color.white.opacity(isDark ? 0.66 : 0.98), location: 0.0),
+                                                .init(color: swirlPrimary.opacity(0.34), location: 0.50),
+                                                .init(color: Color.white.opacity(isDark ? 0.20 : 0.45), location: 1.0)
+                                            ],
+                                            startPoint: .topTrailing,
+                                            endPoint: .bottomLeading
+                                        ),
+                                        lineWidth: 1.15
+                                    )
+                                    .opacity(lensMeniscusOpacity)
+                            }
+                        }
+                        .shadow(color: Color.black.opacity(shadowAlpha), radius: shadowRadius, x: 0, y: shadowY)
+                        .contentShape(liveShape)
+                        .rotationEffect(.degrees(streamTiltDeg))
                     }
-                    .shadow(color: Color.black.opacity(shadowAlpha), radius: shadowRadius, x: 0, y: shadowY)
-                    .contentShape(liveShape)
-                    .rotationEffect(.degrees(streamTiltDeg))
+                    .buttonStyle(.plain)
+                    .allowsHitTesting(rawP < 0.90)
+                    .offset(
+                        x: liveMidX - liveW * 0.5,
+                        y: liveMidY - liveH * 0.5
+                    )
                 }
-                .buttonStyle(.plain)
-                .allowsHitTesting(rawP < 0.90)
-                .offset(
-                    x: liveMidX - liveW * 0.5,
-                    y: liveMidY - liveH * 0.5
-                )
             }
     }
 
@@ -2526,12 +2608,33 @@ struct QuranHomeView: View {
         case .prayerSky:
             QuranHaptics.selection()
             store.openPrayerTimesPage(focusFasting: false)
+        case .lunarStreak:
+            QuranHaptics.selection()
+            store.selectedTab = .settings
+        case .celestialLastRead:
+            QuranHaptics.soft()
+            store.openLastRead()
         case .dailyVerse:
             QuranHaptics.light()
             let ref = QuranDailyMuslimLibrary.verseOfTheDay()
             if let s = repository.surah(ref.surah),
                let a = repository.ayah(surah: ref.surah, ayah: ref.ayah) {
                 store.openSurah(s.number, ayah: a.number, page: a.page)
+            }
+        case .hijriHorizon:
+            QuranHaptics.selection()
+            store.selectedTab = .search
+        case .tasbihSanctuary:
+            let nextCount = store.tasbihCount + 1
+            if nextCount % 100 == 0 {
+                QuranHaptics.tasbihCycleMilestone(isFullHundred: true)
+            } else if nextCount % 33 == 0 {
+                QuranHaptics.tasbihCycleMilestone(isFullHundred: false)
+            } else {
+                QuranHaptics.tasbihBeadClick()
+            }
+            withAnimation(QuranLiquidSpring.morph) {
+                store.tasbihCount = nextCount
             }
         case .adhkar:
             QuranHaptics.selection()
@@ -2548,7 +2651,55 @@ struct QuranHomeView: View {
         }
     }
 
-    // MARK: - Rich Apple-Grade Widget Card Visuals (Zero Stack Dots, Zero Empty Dead Space!)
+    // MARK: - Rich Apple-Grade Widget Card Visuals (Per-Pixel Animated Nature & Celestial Scenes + Non-Intrusive Micro-Controls!)
+
+    static func canonicalNatureSurah(for kind: HomeSmartWidgetKind, lastSurah: Int) -> Int {
+        switch kind {
+        case .dailyVerse:
+            return QuranDailyMuslimLibrary.verseOfTheDay().surah
+        case .adhkar:
+            let rec = AdhkarCategory.recommendedForCurrentHour()
+            let hour = Calendar.current.component(.hour, from: Date())
+            if rec == .morning { return 93 } // Ad-Duha golden sunrise valley & PSF Sun
+            if rec == .evening || hour >= 18 || hour < 5 { return 67 } // Al-Mulk Galactic Milky Way & twinkling stars
+            return 108 // Al-Kawthar turquoise shoals & sunlit water
+        case .khatam:
+            return 18 // Al-Kahf sunlit emerald highland valley & drifting mist
+        case .celestialLastRead:
+            return max(1, min(114, lastSurah))
+        default:
+            return 1
+        }
+    }
+
+    static func streakLunarIllumination(days: Int) -> Double {
+        guard days > 0 else { return 0.14 }
+        if days >= 30 {
+            let cycleDay = ((days - 1) % 30) + 1
+            return min(1.0, 0.30 + 0.70 * pow(Double(cycleDay) / 30.0, 0.78))
+        }
+        switch days {
+        case 1...3: return 0.18 + Double(days) * 0.06
+        case 4...7: return 0.38 + Double(days - 4) * 0.05
+        case 8...14: return 0.60 + Double(days - 8) * 0.045
+        default: return min(1.0, 0.88 + Double(days - 14) * 0.008)
+        }
+    }
+
+    static func streakLunarPhaseName(days: Int, lang: AppLanguage) -> String {
+        let illum = streakLunarIllumination(days: days)
+        if days == 0 {
+            return L.m(lang, en: "New Moon", id: "Bulan Baru", ms: "Anak Bulan")
+        } else if illum < 0.44 {
+            return L.m(lang, en: "Waxing Crescent", id: "Hilal Sabit", ms: "Hilal Sabit")
+        } else if illum < 0.64 {
+            return L.m(lang, en: "First Quarter", id: "Paruh Pertama", ms: "Suku Pertama")
+        } else if illum < 0.96 {
+            return L.m(lang, en: "Waxing Gibbous", id: "Cembung Purnama", ms: "Cembung Purnama")
+        } else {
+            return L.m(lang, en: "Full Moon", id: "Purnama", ms: "Purnama")
+        }
+    }
 
     @ViewBuilder
     private func widgetCardBody(
@@ -2560,8 +2711,16 @@ struct QuranHomeView: View {
         switch kind {
         case .prayerSky:
             prayerSkyWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
+        case .lunarStreak:
+            lunarStreakWidgetBody(isSquare: isSquare, lang: lang)
+        case .celestialLastRead:
+            celestialLastReadWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
         case .dailyVerse:
             dailyVerseWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
+        case .hijriHorizon:
+            hijriHorizonWidgetBody(isSquare: isSquare, lang: lang)
+        case .tasbihSanctuary:
+            tasbihSanctuaryWidgetBody(isSquare: isSquare, lang: lang)
         case .adhkar:
             adhkarWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
         case .fasting:
@@ -2577,6 +2736,420 @@ struct QuranHomeView: View {
         case .khatam:
             khatamWidgetBody(isSquare: isSquare, tokens: t, lang: lang)
         }
+    }
+
+    private func lunarStreakWidgetBody(isSquare: Bool, lang: AppLanguage) -> some View {
+        let days = store.streakDays
+        let cycleDay = days > 0 ? (((days - 1) % 30) + 1) : 0
+        let arc = max(0.06, min(1.0, Double(cycleDay) / 30.0))
+        let phaseName = Self.streakLunarPhaseName(days: days, lang: lang)
+        let todayPillars = store.todayCompletedHabitPillarsCount
+        let skyPrimary = Color.white
+        let skySecondary = Color.white.opacity(0.82)
+        let lunarGold = Color(red: 1.00, green: 0.92, blue: 0.72)
+
+        return Group {
+            if isSquare {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L.m(lang, en: "Lunar Streak", id: "Streak Bulan", ms: "Streak Bulan"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(skySecondary)
+                        .lineLimit(1)
+                        .padding(.trailing, 58)
+
+                    Spacer(minLength: 6)
+
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(days)")
+                            .font(.system(size: 29, weight: .bold, design: .rounded).monospacedDigit())
+                            .tracking(-0.8)
+                            .foregroundStyle(skyPrimary)
+                        Text(L.daysUnit(lang))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(skySecondary)
+                    }
+
+                    Text(phaseName)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(lunarGold)
+                        .lineLimit(1)
+
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.18))
+                            Capsule()
+                                .fill(lunarGold)
+                                .frame(width: max(8, geo.size.width * arc))
+                        }
+                    }
+                    .frame(height: 3.5)
+                    .padding(.top, 2)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L.m(lang, en: "Lunar Consistency", id: "Konsistensi Bulan", ms: "Konsistensi Bulan"))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(skySecondary)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("\(days)")
+                                .font(.system(size: 31, weight: .bold, design: .rounded).monospacedDigit())
+                                .tracking(-0.8)
+                                .foregroundStyle(skyPrimary)
+                            Text("\(L.daysUnit(lang)) · \(phaseName)")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(lunarGold)
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.trailing, 108)
+
+                    Spacer(minLength: 6)
+
+                    HStack(spacing: 10) {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.white.opacity(0.18))
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [Color(red: 0.76, green: 0.86, blue: 1.0), lunarGold],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
+                                    .frame(width: max(10, geo.size.width * arc))
+                            }
+                        }
+                        .frame(height: 4)
+
+                        Text(L.m(lang, en: "\(todayPillars)/5 today", id: "\(todayPillars)/5 hari ini", ms: "\(todayPillars)/5 hari ini"))
+                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(skyPrimary.opacity(0.92))
+                            .padding(.horizontal, 9)
+                            .frame(height: 22)
+                            .background(Color.white.opacity(0.15), in: Capsule(style: .continuous))
+                    }
+                }
+            }
+        }
+        .shadow(color: Color.black.opacity(0.38), radius: 4, x: 0, y: 1.5)
+    }
+
+    private func hijriHorizonWidgetBody(isSquare: Bool, lang: AppLanguage) -> some View {
+        let now = Date()
+        let hComps = store.hijriComponents(for: now)
+        let hDay = store.hijriDayNumber(date: now)
+        let hMonth = QuranStore.canonicalHijriMonthName(hComps.month ?? 1, short: isSquare, language: lang)
+        let hYear = L.hijriYearFormatted(lang, hComps.year ?? 1448)
+        let dayCtx = store.islamicDayContext(for: now)
+        let skyPrimary = Color.white
+        let skySecondary = Color.white.opacity(0.80)
+        let desertGold = Color(red: 1.00, green: 0.89, blue: 0.65)
+
+        return Group {
+            if isSquare {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(hYear)
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(skySecondary)
+                        .padding(.trailing, 58)
+
+                    Spacer(minLength: 6)
+
+                    Text("\(hDay)")
+                        .font(.system(size: 31, weight: .bold, design: .rounded).monospacedDigit())
+                        .tracking(-0.9)
+                        .foregroundStyle(skyPrimary)
+
+                    Text(hMonth)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(desertGold)
+                        .lineLimit(1)
+
+                    if let label = dayCtx?.label, !label.isEmpty {
+                        Text(label)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(skySecondary)
+                            .lineLimit(1)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(hYear)
+                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(skySecondary)
+                        .padding(.trailing, 108)
+
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("\(hDay)")
+                            .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
+                            .tracking(-0.9)
+                            .foregroundStyle(skyPrimary)
+
+                        Text(hMonth)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(desertGold)
+                            .lineLimit(1)
+                    }
+                    .padding(.trailing, 104)
+
+                    Spacer(minLength: 4)
+
+                    HStack(spacing: 8) {
+                        Text(
+                            dayCtx?.label
+                                ?? L.m(lang, en: "Starlit Desert Horizon", id: "Ufuk Malam Hijriah", ms: "Ufuk Malam Hijrah")
+                        )
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(skySecondary)
+                        .lineLimit(1)
+
+                        Spacer(minLength: 4)
+
+                        Text(L.m(lang, en: "Calendar ›", id: "Kalender ›", ms: "Kalendar ›"))
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(skyPrimary.opacity(0.92))
+                            .padding(.horizontal, 9.5)
+                            .frame(height: 22)
+                            .background(Color.white.opacity(0.15), in: Capsule(style: .continuous))
+                    }
+                }
+            }
+        }
+        .shadow(color: Color.black.opacity(0.38), radius: 4, x: 0, y: 1.5)
+    }
+
+    private func celestialLastReadWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let sNum = store.lastRead?.surahNumber ?? 1
+        let aNum = store.lastRead?.ayahNumber ?? 1
+        let pageNum = store.lastRead?.page ?? 1
+        let s = repository.surah(sNum)
+        let zone = QuranSurahAtmosphereBackground.adaptiveZoneContrast(
+            surahNumber: sNum,
+            isDark: isDarkResolved,
+            tokens: t
+        )
+        let titleText = store.isTranslationOnlyActive
+            ? (s?.meaning(for: lang) ?? "Al-Fatihah")
+            : (s?.name ?? "Al-Fatihah")
+
+        return Group {
+            if isSquare {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L.lastRead(lang))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(zone.eyebrowInk)
+                        .shadow(color: zone.eyebrowShadow, radius: 3, x: 0, y: 1)
+                        .padding(.trailing, 54)
+
+                    Spacer(minLength: 6)
+
+                    Text(titleText)
+                        .font(.system(size: 17.5, weight: .bold))
+                        .tracking(-0.3)
+                        .foregroundStyle(zone.titleInk)
+                        .lineLimit(1)
+                        .shadow(color: zone.midLeftShadow, radius: 3.5, x: 0, y: 1)
+
+                    HStack(alignment: .center, spacing: 6) {
+                        Text("\(L.verse(lang)) \(aNum) · \(L.pageShort(lang)) \(pageNum)")
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .foregroundStyle(zone.bottomDetailInk)
+                            .shadow(color: zone.bottomDetailShadow, radius: 3, x: 0, y: 1)
+                            .lineLimit(1)
+
+                        Spacer(minLength: 2)
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(zone.actionIconInk)
+                            .frame(width: 22, height: 22)
+                            .background(zone.actionPlatterFill, in: Circle())
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("\(L.lastRead(lang)) · \(L.juzNumber(lang, s?.startJuz ?? 1))")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(zone.eyebrowInk)
+                            .shadow(color: zone.eyebrowShadow, radius: 3, x: 0, y: 1)
+                        Spacer()
+                    }
+                    .padding(.trailing, 102)
+
+                    Text(titleText)
+                        .font(.system(size: 20, weight: .bold))
+                        .tracking(-0.35)
+                        .foregroundStyle(zone.titleInk)
+                        .lineLimit(1)
+                        .shadow(color: zone.midLeftShadow, radius: 3.5, x: 0, y: 1)
+                        .padding(.trailing, 92)
+
+                    Spacer(minLength: 6)
+
+                    HStack(alignment: .center, spacing: 8) {
+                        Text("\(L.verse(lang)) \(aNum) · \(L.pageShort(lang)) \(pageNum)")
+                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(zone.bottomDetailInk)
+                            .shadow(color: zone.bottomDetailShadow, radius: 3, x: 0, y: 1)
+
+                        Spacer(minLength: 4)
+
+                        if let arabicName = s?.arabicName, !store.isTranslationOnlyActive {
+                            Text(arabicName)
+                                .font(store.arabicFontChoice.swiftUIFont(size: 17))
+                                .foregroundStyle(zone.arabicCalligraphyInk)
+                                .shadow(color: zone.arabicShadow, radius: 3, x: 0, y: 1)
+                        }
+
+                        HStack(spacing: 3.5) {
+                            Text(L.continueLabel(lang))
+                                .font(.system(size: 11, weight: .semibold))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .bold))
+                        }
+                        .foregroundStyle(zone.actionLabelInk)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(zone.actionPlatterFill, in: Capsule(style: .continuous))
+                    }
+                }
+            }
+        }
+    }
+
+    private func tasbihSanctuaryWidgetBody(isSquare: Bool, lang: AppLanguage) -> some View {
+        let count = store.tasbihCount
+        let cycle = count % 33
+        let frac = cycle == 0 && count > 0 ? 1.0 : Double(cycle) / 33.0
+        let skyPrimary = Color.white
+        let skySecondary = Color.white.opacity(0.82)
+        let aquaGold = Color(red: 0.98, green: 0.91, blue: 0.70)
+
+        return Group {
+            if isSquare {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L.tasbihTitle(lang))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(skySecondary)
+                        .padding(.trailing, 58)
+
+                    Spacer(minLength: 4)
+
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(count)")
+                            .font(.system(size: 29, weight: .bold, design: .rounded).monospacedDigit())
+                            .tracking(-0.8)
+                            .foregroundStyle(skyPrimary)
+                            .contentTransition(.numericText())
+                        Text("/33")
+                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(aquaGold)
+                    }
+
+                    HStack(spacing: 6) {
+                        Text(L.m(lang, en: "Tap anywhere", id: "Ketuk hitung", ms: "Ketik kira"))
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(skySecondary)
+                            .lineLimit(1)
+
+                        Spacer(minLength: 2)
+
+                        if !isEditingWidgets && count > 0 {
+                            Button {
+                                QuranHaptics.light()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    store.tasbihCount = 0
+                                }
+                            } label: {
+                                Image(systemName: "arrow.counterclockwise")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(skyPrimary.opacity(0.85))
+                                    .frame(width: 21, height: 21)
+                                    .background(Color.white.opacity(0.16), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.18))
+                            Capsule()
+                                .fill(aquaGold)
+                                .frame(width: max(6, geo.size.width * max(0.05, frac)))
+                        }
+                    }
+                    .frame(height: 3.2)
+                    .padding(.top, 2)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")
+                            .font(store.arabicFontChoice.swiftUIFont(size: 16.5))
+                            .foregroundStyle(skyPrimary.opacity(0.95))
+                            .lineLimit(1)
+                        Text(L.m(lang, en: "Tap card to count dhikr", id: "Ketuk kartu untuk hitung dzikir", ms: "Ketik kad untuk kira zikir"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(skySecondary)
+                            .lineLimit(1)
+                    }
+                    .padding(.trailing, 108)
+
+                    Spacer(minLength: 6)
+
+                    HStack(alignment: .center, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text("\(count)")
+                                .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
+                                .tracking(-0.8)
+                                .foregroundStyle(skyPrimary)
+                                .contentTransition(.numericText())
+                            Text("(\(cycle)/33)")
+                                .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(aquaGold)
+                        }
+
+                        Spacer(minLength: 4)
+
+                        if !isEditingWidgets {
+                            if count > 0 {
+                                Button {
+                                    QuranHaptics.light()
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.tasbihCount = 0
+                                    }
+                                } label: {
+                                    Image(systemName: "arrow.counterclockwise")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(skyPrimary.opacity(0.88))
+                                        .frame(width: 23, height: 23)
+                                        .background(Color.white.opacity(0.15), in: Circle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            Button {
+                                QuranHaptics.selection()
+                                store.openAdhkar(category: AdhkarCategory.recommendedForCurrentHour())
+                            } label: {
+                                Text(L.adhkarTitle(lang) + " ›")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(skyPrimary.opacity(0.92))
+                                    .padding(.horizontal, 9.5)
+                                    .frame(height: 23)
+                                    .background(Color.white.opacity(0.16), in: Capsule(style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+        .shadow(color: Color.black.opacity(0.38), radius: 4, x: 0, y: 1.5)
     }
 
     private func prayerSkyWidgetBody(isSquare: Bool, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
@@ -2788,41 +3361,45 @@ struct QuranHomeView: View {
         let s = repository.surah(ref.surah)
         let a = repository.ayah(surah: ref.surah, ayah: ref.ayah)
         let surahTitle = store.isTranslationOnlyActive ? (s?.meaning(for: lang) ?? "Al-Fatihah") : (s?.name ?? "Al-Fatihah")
+        let zone = QuranSurahAtmosphereBackground.adaptiveZoneContrast(
+            surahNumber: ref.surah,
+            isDark: isDarkResolved,
+            tokens: t
+        )
 
         return Group {
             if isSquare {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 6) {
-                        Image(systemName: "quote.opening")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundStyle(t.accent)
-                            .frame(width: 26, height: 26)
-                            .background(t.accent.opacity(0.12), in: Circle())
-                        Spacer()
                         Text(s.map { "\($0.number):\(a?.number ?? 1)" } ?? "1:1")
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(t.accent)
-                            .padding(.horizontal, 8.5)
-                            .frame(height: 22)
-                            .background(t.accent.opacity(0.10), in: Capsule())
+                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(zone.actionLabelInk)
+                            .padding(.horizontal, 8)
+                            .frame(height: 21)
+                            .background(zone.actionPlatterFill, in: Capsule())
+                        Spacer()
                     }
+                    .padding(.trailing, 46)
 
                     Spacer(minLength: 6)
 
                     if let a {
-                        VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: 4.5) {
                             QuranArabicText(
                                 text: a.arabic,
                                 font: store.arabicFontChoice.swiftUIFont(size: 16.5),
-                                color: t.primaryInk,
+                                color: zone.arabicCalligraphyInk,
                                 lineSpacing: 2.0,
                                 lineLimit: 2
                             )
+                            .shadow(color: zone.arabicShadow, radius: 3, x: 0, y: 1)
+
                             Text(a.translation(for: lang))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(t.secondaryInk)
+                                .font(.system(size: 11.2, weight: .medium))
+                                .foregroundStyle(zone.titleInk.opacity(0.92))
                                 .lineLimit(2)
-                                .lineSpacing(1.6)
+                                .lineSpacing(1.5)
+                                .shadow(color: zone.midLeftShadow, radius: 3, x: 0, y: 1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
@@ -2830,43 +3407,28 @@ struct QuranHomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    // Symmetrical Top Header Strip
-                    HStack(alignment: .center, spacing: 8) {
-                        HStack(spacing: 7) {
-                            Image(systemName: "quote.opening")
-                                .font(.system(size: 10.5, weight: .bold))
-                                .foregroundStyle(t.accent)
-                                .frame(width: 26, height: 26)
-                                .background(t.accent.opacity(0.12), in: Circle())
-
-                            Text(L.dailyVerseTitle(lang))
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
+                    // Clean Unobtrusive Header (Leaves Upper-Right Celestial Sky Open!)
+                    HStack(alignment: .center, spacing: 7) {
+                        if let s, let a {
+                            Text("\(surahTitle) · \(s.number):\(a.number)")
+                                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(zone.actionLabelInk)
+                                .padding(.horizontal, 8.5)
+                                .frame(height: 21)
+                                .background(zone.actionPlatterFill, in: Capsule())
                                 .lineLimit(1)
-
-                            if let s, let a {
-                                Text("\(surahTitle) \(s.number):\(a.number)")
-                                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(t.accent)
-                                    .padding(.horizontal, 8)
-                                    .frame(height: 22)
-                                    .background(t.accent.opacity(0.10), in: Capsule())
-                                    .lineLimit(1)
-                            }
                         }
 
-                        Spacer(minLength: 6)
-
                         if let s, let a, !isEditingWidgets {
-                            HStack(spacing: 6) {
+                            HStack(spacing: 5) {
                                 Button {
                                     QuranHaptics.selection()
                                     dailyTafsirTarget = TafsirSheetTarget(surah: s, initialAyahNumber: a.number)
                                 } label: {
-                                    QuranTafsirModeIcon(size: 12.5, strokeWidth: 1.72)
-                                        .foregroundStyle(t.secondaryInk)
-                                        .frame(width: 27, height: 27)
-                                        .background(t.insetSurface, in: Circle())
+                                    QuranTafsirModeIcon(size: 11.5, strokeWidth: 1.72)
+                                        .foregroundStyle(zone.actionIconInk)
+                                        .frame(width: 23, height: 23)
+                                        .background(zone.actionPlatterFill, in: Circle())
                                 }
                                 .buttonStyle(.plain)
 
@@ -2875,34 +3437,38 @@ struct QuranHomeView: View {
                                     store.startNoteWithQuote(surah: s, ayah: a)
                                 } label: {
                                     Image(systemName: "pencil.line")
-                                        .font(.system(size: 11, weight: .medium))
-                                        .foregroundStyle(t.secondaryInk)
-                                        .frame(width: 27, height: 27)
-                                        .background(t.insetSurface, in: Circle())
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(zone.actionIconInk)
+                                        .frame(width: 23, height: 23)
+                                        .background(zone.actionPlatterFill, in: Circle())
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
+
+                        Spacer(minLength: 4)
                     }
+                    .padding(.trailing, 72)
 
                     Spacer(minLength: 6)
 
-                    // Vertically & Horizontally Symmetrical Verse Body
                     if let a {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 5.5) {
                             QuranArabicText(
                                 text: a.arabic,
                                 font: store.arabicFontChoice.swiftUIFont(size: 18),
-                                color: t.primaryInk,
+                                color: zone.arabicCalligraphyInk,
                                 lineSpacing: 2.5,
                                 lineLimit: 2
                             )
+                            .shadow(color: zone.arabicShadow, radius: 3.5, x: 0, y: 1)
 
                             Text(a.translation(for: lang))
-                                .font(.system(size: 12))
-                                .foregroundStyle(t.secondaryInk)
+                                .font(.system(size: 11.8, weight: .medium))
+                                .foregroundStyle(zone.titleInk.opacity(0.93))
                                 .lineLimit(2)
-                                .lineSpacing(2.0)
+                                .lineSpacing(1.8)
+                                .shadow(color: zone.midLeftShadow, radius: 3, x: 0, y: 1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
@@ -2920,46 +3486,33 @@ struct QuranHomeView: View {
         let total = max(1, items.count)
         let completed = items.filter { (store.adhkarCountsToday[$0.id] ?? 0) >= $0.targetCount }.count
         let frac = Double(completed) / Double(total)
+        let sceneSurah = Self.canonicalNatureSurah(for: .adhkar, lastSurah: 1)
+        let zone = QuranSurahAtmosphereBackground.adaptiveZoneContrast(
+            surahNumber: sceneSurah,
+            isDark: isDarkResolved,
+            tokens: t
+        )
 
         return Group {
             if isSquare {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .center) {
-                        Group {
-                            if rec == .morning {
-                                Image(systemName: "sun.horizon.fill")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                            } else if rec == .evening {
-                                Image(systemName: "sunset.fill")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                            } else {
-                                QuranAdhkarBeadsIcon(size: 14, strokeWidth: 1.72)
-                            }
-                        }
-                        .foregroundStyle(t.accent)
-                        .frame(width: 28, height: 28)
-                        .background(t.accent.opacity(0.12), in: Circle())
-
+                    HStack(alignment: .center, spacing: 6) {
+                        Text("\(completed)/\(items.count)")
+                            .font(.system(size: 10, weight: .bold).monospacedDigit())
+                            .foregroundStyle(zone.actionLabelInk)
+                            .padding(.horizontal, 8)
+                            .frame(height: 21)
+                            .background(zone.actionPlatterFill, in: Capsule())
                         Spacer()
-
-                        ZStack {
-                            Circle().stroke(t.insetSurface, lineWidth: 2.3)
-                            Circle()
-                                .trim(from: 0, to: max(0.08, frac))
-                                .stroke(t.accent, style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                            Text("\(completed)/\(items.count)")
-                                .font(.system(size: 8.5, weight: .bold).monospacedDigit())
-                                .foregroundStyle(t.primaryInk)
-                        }
-                        .frame(width: 30, height: 30)
                     }
+                    .padding(.trailing, 48)
 
                     Spacer(minLength: 0)
 
                     Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")
                         .font(store.arabicFontChoice.swiftUIFont(size: 15.5))
-                        .foregroundStyle(t.primaryInk.opacity(0.82))
+                        .foregroundStyle(zone.arabicCalligraphyInk)
+                        .shadow(color: zone.arabicShadow, radius: 3, x: 0, y: 1)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .environment(\.layoutDirection, .rightToLeft)
@@ -2968,90 +3521,60 @@ struct QuranHomeView: View {
                         Text(rec.title(for: lang))
                             .font(.system(size: 16, weight: .bold))
                             .tracking(-0.3)
-                            .foregroundStyle(t.primaryInk)
+                            .foregroundStyle(zone.titleInk)
+                            .shadow(color: zone.midLeftShadow, radius: 3, x: 0, y: 1)
                             .lineLimit(1)
 
                         Text("\(L.adhkarTitle(lang)) · \(L.tasbihTitle(lang)) \(store.tasbihCount)")
                             .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
+                            .foregroundStyle(zone.bottomDetailInk)
+                            .shadow(color: zone.bottomDetailShadow, radius: 3, x: 0, y: 1)
                             .lineLimit(1)
                     }
                 }
             } else {
-                HStack(alignment: .center, spacing: 16) {
+                HStack(alignment: .bottom, spacing: 14) {
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            Group {
-                                if rec == .morning {
-                                    Image(systemName: "sun.horizon.fill")
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                } else if rec == .evening {
-                                    Image(systemName: "sunset.fill")
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                } else {
-                                    QuranAdhkarBeadsIcon(size: 13.5, strokeWidth: 1.72)
-                                }
-                            }
-                            .foregroundStyle(t.accent)
-                            .frame(width: 26, height: 26)
-                            .background(t.accent.opacity(0.12), in: Circle())
-
-                            Text(
-                                L.m(
-                                    lang,
-                                    en: "Adhkar & Du'a",
-                                    id: "Dzikir & Doa",
-                                    nl: "Adhkar & Du'a",
-                                    fr: "Adhkar & Du'a",
-                                    de: "Adhkar & Du'a",
-                                    zh: "赞词与祈祷",
-                                    ja: "ズィクルとドゥアー"
-                                )
-                            )
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                        }
+                        Text(L.m(lang, en: "Adhkar & Du'a", id: "Dzikir & Doa", ms: "Zikir & Doa"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(zone.eyebrowInk)
+                            .shadow(color: zone.eyebrowShadow, radius: 3, x: 0, y: 1)
 
                         Spacer(minLength: 4)
 
                         Text("سُبْحَانَ اللَّهِ وَبِحَمْدِهِ")
-                            .font(store.arabicFontChoice.swiftUIFont(size: 16.5))
-                            .foregroundStyle(t.primaryInk.opacity(0.86))
+                            .font(store.arabicFontChoice.swiftUIFont(size: 17))
+                            .foregroundStyle(zone.arabicCalligraphyInk)
+                            .shadow(color: zone.arabicShadow, radius: 3, x: 0, y: 1)
                             .lineLimit(1)
 
-                        VStack(alignment: .leading, spacing: 2.5) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(
                                 L.m(
                                     lang,
                                     en: "\(rec.title(for: lang)) Adhkar",
                                     id: "Dzikir \(rec.title(for: lang))",
-                                    nl: "\(rec.title(for: lang)) Adhkar",
-                                    fr: "Adhkar · \(rec.title(for: lang))",
-                                    de: "\(rec.title(for: lang))-Adhkar",
-                                    zh: "\(rec.title(for: lang))赞词",
-                                    ja: "\(rec.title(for: lang))のズィクル"
+                                    ms: "Zikir \(rec.title(for: lang))"
                                 )
                             )
-                                .font(.system(size: 17, weight: .bold))
-                                .tracking(-0.3)
-                                .foregroundStyle(t.primaryInk)
-                                .lineLimit(1)
+                            .font(.system(size: 17, weight: .bold))
+                            .tracking(-0.3)
+                            .foregroundStyle(zone.titleInk)
+                            .shadow(color: zone.midLeftShadow, radius: 3, x: 0, y: 1)
+                            .lineLimit(1)
 
                             Text(
                                 L.m(
                                     lang,
                                     en: "\(completed) of \(items.count) completed · Tasbih \(store.tasbihCount)",
                                     id: "\(completed) dari \(items.count) selesai · Tasbih \(store.tasbihCount)",
-                                    nl: "\(completed) van \(items.count) voltooid · Tasbih \(store.tasbihCount)",
-                                    fr: "\(completed) sur \(items.count) terminés · Tasbih \(store.tasbihCount)",
-                                    de: "\(completed) von \(items.count) erledigt · Tasbih \(store.tasbihCount)",
-                                    zh: "已完成 \(completed)/\(items.count) · 赞珠 \(store.tasbihCount)",
-                                    ja: "\(completed)/\(items.count) 完了 · タスビーフ \(store.tasbihCount)"
+                                    ms: "\(completed) daripada \(items.count) selesai · Tasbih \(store.tasbihCount)"
                                 )
                             )
-                                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                                .foregroundStyle(t.secondaryInk)
-                                .lineLimit(1)
+                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(zone.bottomDetailInk)
+                            .shadow(color: zone.bottomDetailShadow, radius: 3, x: 0, y: 1)
+                            .lineLimit(1)
                         }
                     }
                     .frame(maxHeight: .infinity, alignment: .leading)
@@ -3059,16 +3582,16 @@ struct QuranHomeView: View {
                     Spacer(minLength: 4)
 
                     ZStack {
-                        Circle().stroke(t.insetSurface, lineWidth: 5)
+                        Circle().stroke(zone.actionPlatterFill, lineWidth: 3.5)
                         Circle()
                             .trim(from: 0, to: max(0.08, frac))
-                            .stroke(t.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                            .stroke(zone.actionLabelInk, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         Text("\(completed)/\(items.count)")
-                            .font(.system(size: 12.5, weight: .bold).monospacedDigit())
-                            .foregroundStyle(t.primaryInk)
+                            .font(.system(size: 11, weight: .bold).monospacedDigit())
+                            .foregroundStyle(zone.titleInk)
                     }
-                    .frame(width: 58, height: 58)
+                    .frame(width: 44, height: 44)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -3280,29 +3803,25 @@ struct QuranHomeView: View {
         let todayDone = store.readPagesToday.count
         let goal = max(1, store.dailyPageGoal)
         let frac = min(1.0, Double(todayDone) / Double(goal))
+        let zone = QuranSurahAtmosphereBackground.adaptiveZoneContrast(
+            surahNumber: 18,
+            isDark: isDarkResolved,
+            tokens: t
+        )
 
         return Group {
             if isSquare {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .center) {
-                        ZStack {
-                            Circle().stroke(t.insetSurface, lineWidth: 3.0)
-                            Circle()
-                                .trim(from: 0, to: max(0.08, frac))
-                                .stroke(todayDone >= goal ? t.softGold : t.accent, style: StrokeStyle(lineWidth: 3.0, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                        }
-                        .frame(width: 28, height: 28)
-
-                        Spacer()
-
                         Text(store.khatamPercentText)
-                            .font(.system(size: 11, weight: .bold).monospacedDigit())
-                            .foregroundStyle(t.accent)
+                            .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                            .foregroundStyle(zone.actionLabelInk)
                             .padding(.horizontal, 8)
-                            .frame(height: 22)
-                            .background(t.accent.opacity(0.11), in: Capsule())
+                            .frame(height: 21)
+                            .background(zone.actionPlatterFill, in: Capsule())
+                        Spacer()
                     }
+                    .padding(.trailing, 46)
 
                     Spacer(minLength: 0)
 
@@ -3310,62 +3829,58 @@ struct QuranHomeView: View {
                         Text("\(todayDone) / \(goal) \(L.pagesUnit(lang))")
                             .font(.system(size: 18, weight: .bold).monospacedDigit())
                             .tracking(-0.4)
-                            .foregroundStyle(t.primaryInk)
+                            .foregroundStyle(zone.titleInk)
+                            .shadow(color: zone.midLeftShadow, radius: 3, x: 0, y: 1)
 
                         Text("\(L.khatam(lang)) · \(store.readPagesAllTime.count)/604 \(L.pagesUnit(lang))")
                             .font(.system(size: 11, weight: .medium).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
+                            .foregroundStyle(zone.bottomDetailInk)
+                            .shadow(color: zone.bottomDetailShadow, radius: 3, x: 0, y: 1)
                             .lineLimit(1)
                     }
                 }
             } else {
-                HStack(spacing: 14) {
+                HStack(alignment: .bottom, spacing: 14) {
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chart.pie")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.accent)
-                            Text(
-                                L.m(
-                                    lang,
-                                    en: "Khatam Pace",
-                                    id: "Progres Khatam",
-                                    nl: "Khatam-voortgang",
-                                    fr: "Progression Khatam",
-                                    de: "Khatam-Fortschritt",
-                                    zh: "通读进度",
-                                    ja: "ハタム進捗"
-                                )
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Khatam Pace",
+                                id: "Progres Khatam",
+                                ms: "Progres Khatam"
                             )
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                        }
+                        )
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(zone.eyebrowInk)
+                        .shadow(color: zone.eyebrowShadow, radius: 3, x: 0, y: 1)
 
                         Spacer(minLength: 0)
 
                         Text("\(todayDone) / \(goal) \(L.pagesFull(lang))")
-                            .font(.system(size: 18, weight: .bold).monospacedDigit())
-                            .foregroundStyle(t.primaryInk)
+                            .font(.system(size: 19, weight: .bold).monospacedDigit())
+                            .foregroundStyle(zone.titleInk)
+                            .shadow(color: zone.midLeftShadow, radius: 3, x: 0, y: 1)
 
                         Text("\(store.readPagesAllTime.count) / 604 \(L.pagesFull(lang)) (\(store.khatamPercentText))")
                             .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                            .foregroundStyle(t.secondaryInk)
+                            .foregroundStyle(zone.bottomDetailInk)
+                            .shadow(color: zone.bottomDetailShadow, radius: 3, x: 0, y: 1)
                             .lineLimit(1)
                     }
 
                     Spacer(minLength: 4)
 
                     ZStack {
-                        Circle().stroke(t.insetSurface, lineWidth: 4.5)
+                        Circle().stroke(zone.actionPlatterFill, lineWidth: 4.0)
                         Circle()
                             .trim(from: 0, to: max(0.08, frac))
-                            .stroke(todayDone >= goal ? t.softGold : t.accent, style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+                            .stroke(zone.actionLabelInk, style: StrokeStyle(lineWidth: 4.0, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         Text(store.khatamPercentText)
-                            .font(.system(size: 11, weight: .bold).monospacedDigit())
-                            .foregroundStyle(t.primaryInk)
+                            .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                            .foregroundStyle(zone.titleInk)
                     }
-                    .frame(width: 52, height: 52)
+                    .frame(width: 46, height: 46)
                 }
             }
         }
@@ -3525,53 +4040,29 @@ struct QuranHomeView: View {
 // MARK: - Authentic iOS Home Screen Jiggle-Mode Widget Container (Touch & Hold -> Jiggle + `−` Delete Badge!)
 
 struct HomeWidgetAtmosphericBackdrop: View {
+    @EnvironmentObject private var store: QuranStore
     let kind: HomeSmartWidgetKind
     let tokens: QuranThemeTokens
     let isDark: Bool
     var isSquare: Bool = false
     var presetID: String = "jakarta"
-
-    private static func mix(_ base: Color, with tint: Color, amount: CGFloat, isDark: Bool) -> Color {
-        let trait = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
-        let bUI = UIColor(base).resolvedColor(with: trait)
-        let tUI = UIColor(tint).resolvedColor(with: trait)
-        var br: CGFloat = 0, bg: CGFloat = 0, bb: CGFloat = 0, ba: CGFloat = 1
-        var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 1
-        if !bUI.getRed(&br, green: &bg, blue: &bb, alpha: &ba) {
-            var bw: CGFloat = 0
-            bUI.getWhite(&bw, alpha: &ba)
-            br = bw; bg = bw; bb = bw
-        }
-        if !tUI.getRed(&tr, green: &tg, blue: &tb, alpha: &ta) {
-            var tw: CGFloat = 0
-            tUI.getWhite(&tw, alpha: &ta)
-            tr = tw; tg = tw; tb = tw
-        }
-        let k = min(1.0, max(0.0, amount))
-        return Color(
-            red: Double(br + (tr - br) * k),
-            green: Double(bg + (tg - bg) * k),
-            blue: Double(bb + (tb - bb) * k)
-        )
-    }
+    var allowInSheetPreview: Bool = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        let hour = Calendar.current.component(.hour, from: Date())
-        let isNight = hour >= 19 || hour < 5
-        let isDawn = (5...10).contains(hour)
-
-        let surface = tokens.elevatedSurface
-        let inset = tokens.insetSurface
-        let canvas = tokens.canvas
-        let accent = tokens.accent
-        let gold = tokens.softGold
         let now = Date()
-        let isCelestialSky = (kind == .prayerSky || kind == .fasting)
+        let isCelestialSky: Bool = {
+            switch kind {
+            case .prayerSky, .fasting, .lunarStreak, .hijriHorizon, .tasbihSanctuary:
+                return true
+            default:
+                return false
+            }
+        }()
 
         ZStack {
             switch kind {
-            case .prayerSky, .fasting:
+            case .prayerSky:
                 let snap = QuranPrayerCalculator.snapshot(now: now, presetID: presetID)
                 let hijriCal = Calendar(identifier: .islamicUmmAlQura)
                 let hDay = hijriCal.component(.day, from: now)
@@ -3579,83 +4070,89 @@ struct HomeWidgetAtmosphericBackdrop: View {
                     date: now,
                     snapshot: snap,
                     hijriDay: hDay,
-                    isSquare: isSquare
+                    isSquare: isSquare,
+                    horizonBiome: .alpineRidge,
+                    allowInSheetPreview: allowInSheetPreview
                 )
 
-            case .dailyVerse:
-                LinearGradient(
-                    colors: [
-                        Self.mix(surface, with: gold, amount: isDark ? 0.055 : 0.045, isDark: isDark),
-                        Self.mix(surface, with: inset, amount: isDark ? 0.42 : 0.36, isDark: isDark)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                RadialGradient(
-                    colors: [
-                        accent.opacity(isDark ? 0.16 : 0.10),
-                        gold.opacity(isDark ? 0.06 : 0.04),
-                        .clear
-                    ],
-                    center: .topTrailing,
-                    startRadius: 8,
-                    endRadius: 160
+            case .fasting:
+                let snap = QuranPrayerCalculator.snapshot(now: now, presetID: presetID)
+                let hijriCal = Calendar(identifier: .islamicUmmAlQura)
+                let hDay = hijriCal.component(.day, from: now)
+                QuranInAppCelestialSkyBackdrop(
+                    date: now,
+                    snapshot: snap,
+                    hijriDay: hDay,
+                    isSquare: isSquare,
+                    horizonBiome: .desertDunes,
+                    allowInSheetPreview: allowInSheetPreview
                 )
 
-            case .adhkar:
-                if isDawn {
-                    LinearGradient(
-                        colors: [
-                            Self.mix(surface, with: gold, amount: isDark ? 0.10 : 0.085, isDark: isDark),
-                            Self.mix(surface, with: accent, amount: isDark ? 0.08 : 0.06, isDark: isDark)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
+            case .lunarStreak:
+                let snap = QuranPrayerCalculator.snapshot(now: now, presetID: presetID)
+                let illum = QuranHomeView.streakLunarIllumination(days: store.streakDays)
+                QuranInAppCelestialSkyBackdrop(
+                    date: now,
+                    snapshot: snap,
+                    hijriDay: max(1, min(30, store.streakDays)),
+                    isSquare: isSquare,
+                    horizonBiome: .galacticMassif,
+                    forcedNocturnalIllumination: illum,
+                    allowInSheetPreview: allowInSheetPreview
+                )
+
+            case .hijriHorizon:
+                let snap = QuranPrayerCalculator.snapshot(now: now, presetID: presetID)
+                let hDay = store.hijriDayNumber(date: now)
+                let phaseAngle = (Double(max(1, min(30, hDay))) - 0.5) / 29.53 * 2.0 * .pi
+                let hIllum = min(1.0, max(0.14, 0.5 * (1.0 - cos(phaseAngle))))
+                QuranInAppCelestialSkyBackdrop(
+                    date: now,
+                    snapshot: snap,
+                    hijriDay: hDay,
+                    isSquare: isSquare,
+                    horizonBiome: .desertDunes,
+                    forcedNocturnalIllumination: hIllum,
+                    allowInSheetPreview: allowInSheetPreview
+                )
+
+            case .tasbihSanctuary:
+                let snap = QuranPrayerCalculator.snapshot(now: now, presetID: presetID)
+                let hDay = store.hijriDayNumber(date: now)
+                QuranInAppCelestialSkyBackdrop(
+                    date: now,
+                    snapshot: snap,
+                    hijriDay: hDay,
+                    isSquare: isSquare,
+                    horizonBiome: .mirrorFjordLake,
+                    allowInSheetPreview: allowInSheetPreview
+                )
+
+            case .celestialLastRead, .dailyVerse, .adhkar, .khatam:
+                let sceneSurah = QuranHomeView.canonicalNatureSurah(
+                    for: kind,
+                    lastSurah: store.lastRead?.surahNumber ?? 1
+                )
+                ZStack {
+                    tokens.elevatedSurface
+                    QuranSurahAtmosphereBackground(
+                        surahNumber: sceneSurah,
+                        isDark: isDark,
+                        isPaused: false,
+                        tokens: tokens,
+                        showReadabilityVeil: true,
+                        allowInSheetPreview: allowInSheetPreview
                     )
-                    RadialGradient(
-                        colors: [
-                            gold.opacity(isDark ? 0.22 : 0.20),
-                            accent.opacity(isDark ? 0.08 : 0.05),
-                            .clear
-                        ],
-                        center: UnitPoint(x: 0.85, y: 0.16),
-                        startRadius: 4,
-                        endRadius: 138
-                    )
-                } else if isNight {
-                    LinearGradient(
-                        colors: [
-                            Self.mix(surface, with: canvas, amount: isDark ? 0.32 : 0.22, isDark: isDark),
-                            Self.mix(surface, with: accent, amount: isDark ? 0.13 : 0.09, isDark: isDark)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    RadialGradient(
-                        colors: [
-                            accent.opacity(isDark ? 0.20 : 0.14),
-                            gold.opacity(isDark ? 0.07 : 0.05),
-                            .clear
-                        ],
-                        center: UnitPoint(x: 0.84, y: 0.18),
-                        startRadius: 4,
-                        endRadius: 132
-                    )
-                } else {
-                    LinearGradient(
-                        colors: [
-                            Self.mix(surface, with: accent, amount: isDark ? 0.095 : 0.065, isDark: isDark),
-                            Self.mix(surface, with: inset, amount: isDark ? 0.38 : 0.30, isDark: isDark)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    RadialGradient(
-                        colors: [accent.opacity(isDark ? 0.18 : 0.11), .clear],
-                        center: UnitPoint(x: 0.82, y: 0.16),
-                        startRadius: 6,
-                        endRadius: 135
-                    )
+                    if kind == .dailyVerse {
+                        LinearGradient(
+                            colors: [
+                                (isDark ? Color.black : tokens.elevatedSurface).opacity(isDark ? 0.24 : 0.20),
+                                .clear
+                            ],
+                            startPoint: .bottomLeading,
+                            endPoint: .topTrailing
+                        )
+                    }
                 }
 
             case .qibla:
@@ -3664,44 +4161,16 @@ struct HomeWidgetAtmosphericBackdrop: View {
                     isDark: isDark,
                     isSquare: isSquare
                 )
-
-            case .khatam:
-                LinearGradient(
-                    colors: [
-                        Self.mix(surface, with: accent, amount: isDark ? 0.08 : 0.055, isDark: isDark),
-                        Self.mix(surface, with: inset, amount: isDark ? 0.38 : 0.28, isDark: isDark)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                RadialGradient(
-                    colors: [
-                        accent.opacity(isDark ? 0.17 : 0.11),
-                        gold.opacity(isDark ? 0.06 : 0.04),
-                        .clear
-                    ],
-                    center: UnitPoint(x: 0.88, y: 0.14),
-                    startRadius: 6,
-                    endRadius: 138
-                )
-            }
-
-            if !isCelestialSky {
-                QuranTactileGrainOverlay(
-                    isDark: isDark,
-                    intensity: isDark ? 0.82 : 0.78
-                )
-                .blendMode(isDark ? .overlay : .multiply)
             }
 
             // Subtle top optical specular edge so every widget matches native iOS surface elevation
             LinearGradient(
                 colors: [
-                    Color.white.opacity(isCelestialSky ? 0.14 : (isDark ? 0.045 : 0.42)),
+                    Color.white.opacity(isCelestialSky ? 0.16 : (isDark ? 0.08 : 0.34)),
                     .clear
                 ],
                 startPoint: .top,
-                endPoint: UnitPoint(x: 0.5, y: 0.34)
+                endPoint: UnitPoint(x: 0.5, y: 0.32)
             )
         }
         .clipShape(shape)

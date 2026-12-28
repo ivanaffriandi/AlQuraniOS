@@ -1568,6 +1568,7 @@ struct QuranSurahAtmosphereBackground: View {
     let tokens: QuranThemeTokens
     var isStaticSnapshot: Bool = false
     var showReadabilityVeil: Bool = true
+    var allowInSheetPreview: Bool = false
 
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
     @ObservedObject private var perfPolicy = PerformancePolicyManager.shared
@@ -1580,7 +1581,7 @@ struct QuranSurahAtmosphereBackground: View {
         let palette = resolved.palette
         let seed = Double(clampedNum) * 1.6180339887 + Double(clampedNum % 7) * 0.37
         let effectivePaused = isPaused
-            || chrome.activeDrawerCount > 0
+            || (!allowInSheetPreview && chrome.activeDrawerCount > 0)
             || chrome.isAnyScrollActive
             || scenePhase != .active
             || !perfPolicy.allowsContinuousAmbientShaders
@@ -3025,6 +3026,141 @@ struct QuranSurahAtmosphereBackground: View {
 }
 
 // MARK: - Per-Pixel Physically Micro-Textured 3D Normal-Mapped Landscape & Galactic Nebula Synthesis Engine
+
+enum QuranCelestialHorizonBiome: String, Sendable {
+    case alpineRidge
+    case desertDunes
+    case galacticMassif
+    case mirrorFjordLake
+}
+
+enum QuranPerPixelNatureHorizonAsset {
+    static func milkyWayImage(tilt: Double = -0.22, seed: Double = 3.7) -> CGImage? {
+        SurahDetailedNatureRasterCache.milkyWayNebulaImage(tilt: tilt, seed: seed)
+    }
+
+    static func horizonImage(
+        biome: QuranCelestialHorizonBiome,
+        isNight: Bool,
+        warmth: Double,
+        tokens: QuranThemeTokens? = nil
+    ) -> CGImage? {
+        // Canonical Surah blueprints representing each 3D normal-mapped physical biome:
+        // - alpineRidge: 88 (Al-Ghashiyah folded alpine granite massif)
+        // - desertDunes: 46 (Al-Ahqaf wind-sculpted Barchan sand ergs)
+        // - galacticMassif: 53 (An-Najm high-altitude dark-sky observatory ridge)
+        // - mirrorFjordLake: 55 / 18 (coastal fjord & Fresnel mirror water plane)
+        let canonicalSurah: Int = {
+            switch biome {
+            case .alpineRidge: return 88
+            case .desertDunes: return 46
+            case .galacticMassif: return 53
+            case .mirrorFjordLake: return 27
+            }
+        }()
+        let baseTokens = tokens ?? QuranAppTheme.ivory.previewTokens(isDark: isNight)
+        let bp = SurahSceneBlueprint.make(for: canonicalSurah)
+
+        let palette: SurahHorizonPalette = {
+            if isNight {
+                switch biome {
+                case .desertDunes:
+                    return SurahHorizonPalette(
+                        skyZenith: Color(red: 0.030, green: 0.044, blue: 0.106),
+                        skyMid: Color(red: 0.068, green: 0.096, blue: 0.188),
+                        horizonGlow: Color(red: 0.56, green: 0.50, blue: 0.44),
+                        farRidge: Color(red: 0.14, green: 0.14, blue: 0.22),
+                        nearRidge: Color(red: 0.075, green: 0.078, blue: 0.138),
+                        waterOrMist: Color(red: 0.16, green: 0.20, blue: 0.30)
+                    )
+                case .mirrorFjordLake:
+                    return SurahHorizonPalette(
+                        skyZenith: Color(red: 0.028, green: 0.052, blue: 0.118),
+                        skyMid: Color(red: 0.062, green: 0.118, blue: 0.214),
+                        horizonGlow: Color(red: 0.46, green: 0.68, blue: 0.78),
+                        farRidge: Color(red: 0.095, green: 0.175, blue: 0.268),
+                        nearRidge: Color(red: 0.045, green: 0.098, blue: 0.168),
+                        waterOrMist: Color(red: 0.10, green: 0.24, blue: 0.36)
+                    )
+                default:
+                    return SurahHorizonPalette(
+                        skyZenith: Color(red: 0.028, green: 0.044, blue: 0.108),
+                        skyMid: Color(red: 0.062, green: 0.096, blue: 0.194),
+                        horizonGlow: Color(red: 0.52, green: 0.64, blue: 0.84),
+                        farRidge: Color(red: 0.10, green: 0.15, blue: 0.27),
+                        nearRidge: Color(red: 0.048, green: 0.078, blue: 0.156),
+                        waterOrMist: Color(red: 0.14, green: 0.21, blue: 0.35)
+                    )
+                }
+            } else {
+                let w = min(1.0, max(0.0, warmth))
+                switch biome {
+                case .desertDunes:
+                    return SurahHorizonPalette(
+                        skyZenith: Color(red: 0.14, green: 0.36, blue: 0.68),
+                        skyMid: Color(red: 0.38 + 0.24 * w, green: 0.54, blue: 0.72 - 0.18 * w),
+                        horizonGlow: Color(red: 0.98, green: 0.78 - 0.12 * w, blue: 0.48 - 0.12 * w),
+                        farRidge: Color(red: 0.54, green: 0.42, blue: 0.34),
+                        nearRidge: Color(red: 0.34, green: 0.24, blue: 0.18),
+                        waterOrMist: Color(red: 0.90, green: 0.76, blue: 0.56)
+                    )
+                case .mirrorFjordLake:
+                    return SurahHorizonPalette(
+                        skyZenith: Color(red: 0.10, green: 0.38, blue: 0.70),
+                        skyMid: Color(red: 0.24, green: 0.56, blue: 0.80),
+                        horizonGlow: Color(red: 0.86 + 0.12 * w, green: 0.88 - 0.10 * w, blue: 0.76 - 0.16 * w),
+                        farRidge: Color(red: 0.22, green: 0.42, blue: 0.52),
+                        nearRidge: Color(red: 0.11, green: 0.25, blue: 0.34),
+                        waterOrMist: Color(red: 0.18, green: 0.46, blue: 0.58)
+                    )
+                default:
+                    let _ = baseTokens
+                    return SurahHorizonPalette(
+                        skyZenith: Color(red: 0.11, green: 0.36, blue: 0.72),
+                        skyMid: Color(red: 0.28 + 0.18 * w, green: 0.54 - 0.06 * w, blue: 0.84 - 0.18 * w),
+                        horizonGlow: Color(red: 0.94, green: 0.82 - 0.16 * w, blue: 0.64 - 0.20 * w),
+                        farRidge: Color(red: 0.22, green: 0.36, blue: 0.56),
+                        nearRidge: Color(red: 0.11, green: 0.20, blue: 0.36),
+                        waterOrMist: Color(red: 0.62, green: 0.74, blue: 0.88)
+                    )
+                }
+            }
+        }()
+
+        // Modify blueprint archetype cleanly for mirrorFjordLake so it renders both coastal alpine crags + Fresnel mirror water!
+        let customBP = SurahSceneBlueprint(
+            surahNumber: canonicalSurah + (biome == .mirrorFjordLake ? 200 : 100),
+            archetype: {
+                switch biome {
+                case .alpineRidge, .galacticMassif: return .foldedAlpineMassif
+                case .desertDunes: return .sculptedDesertErgs
+                case .mirrorFjordLake: return .coastalCapeAndFjord
+                }
+            }(),
+            celestial: isNight
+                ? .stars(starCount: 36, hasGuidingStar: false, guidingAzimuth: 0.78, guidingElevation: 0.25, milkyWayTilt: -0.22)
+                : .sun(elevationFrac: 0.28, azimuthFrac: 0.78, scale: 1.0, warmth: warmth),
+            slopeProfile: biome == .mirrorFjordLake ? .leftCoastalEscarpment : .openBalanced,
+            horizonYFrac: biome == .mirrorFjordLake ? 0.58 : 0.60,
+            ridgeTiers: 3,
+            amplitudeScale: biome == .desertDunes ? 0.86 : 0.82,
+            roughness: biome == .desertDunes ? 0.22 : 0.54,
+            crease: biome == .desertDunes ? 0.72 : 0.58,
+            focalU: 0.26,
+            mistDensity: biome == .mirrorFjordLake ? 0.42 : 0.32,
+            cloudDensity: 0.18,
+            light: bp.light,
+            dark: bp.dark
+        )
+
+        return SurahDetailedNatureRasterCache.foregroundNatureImage(
+            bp: customBP,
+            palette: palette,
+            isDark: isNight,
+            anchorLightU: 0.78
+        )
+    }
+}
 
 private enum SurahDetailedNatureRasterCache {
     private static let lock = NSLock()

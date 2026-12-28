@@ -1031,42 +1031,52 @@ struct SettingsView: View {
         let velImpulse = min(0.85, max(-0.85, meScrollVelocityY)) * flowBell
 
         // Smooth viscoelastic ("kenyal") gathering that converges to exact (targetW, 40.0) at rawP == 1.0 (0.0pt error!)
-        let hGather = Self.smootherStep(0.0, 0.78, rawP)
-        let wGather = Self.smootherStep(0.04, 0.92, rawP)
-        let baseW = startW + (targetW - startW) * pow(wGather, 0.80)
-        let baseH = startH + (targetH - startH) * pow(hGather, 0.74)
+        let hGather = Self.smootherStep(0.0, 0.74, rawP)
+        let wGather = Self.smootherStep(0.02, 0.90, rawP)
+        let baseW = startW + (targetW - startW) * pow(wGather, 0.76)
+        let baseH = startH + (targetH - startH) * pow(hGather, 0.70)
 
         let neckWave = sin(u * .pi)
-        let stretchY = 1.0 + neckWave * 0.052 + abs(velImpulse) * 0.048
-        let squishX = 1.0 / max(0.88, sqrt(stretchY))
+        let stretchY = 1.0 + neckWave * 0.062 + abs(velImpulse) * 0.052
+        let squishX = 1.0 / max(0.86, sqrt(stretchY))
 
         let liveW = baseW * squishX
         let liveH = baseH * stretchY
         let liveCornerRadius = min(liveH * 0.5, 22.0 + (20.0 - 22.0) * u)
-        let liveShape = RoundedRectangle(cornerRadius: liveCornerRadius, style: .continuous)
 
         let p0X = cardRect.midX
         let p0Y = cardRect.midY
         let dx = targetMidX - p0X
         let dy = targetMidY - p0Y
         let p1X = p0X + dx * 0.58
-        let p1Y = p0Y + dy * 0.30
+        let p1Y = p0Y + dy * 0.28
         let p2X = targetMidX - dx * 0.06
-        let p2Y = targetMidY + 10.0 * flowBell
+        let p2Y = targetMidY + 11.0 * flowBell
 
         let liveMidX = Self.cubicBezier(p0X, p1X, p2X, targetMidX, u)
         let liveMidY = Self.cubicBezier(p0Y, p1Y, p2Y, targetMidY, u)
-        let streamTiltDeg = Double(min(2.4, max(-2.4, (dx / 180.0) * 1.9)) * sin(u * .pi))
+        let pullDirX = max(-1.0, min(-0.35, dx / 75.0))
+        let streamTiltDeg = Double(min(3.4, max(-3.4, (dx / 160.0) * 2.8)) * sin(u * .pi))
 
-        // 100% opaque throughout 0.002 ..< 0.996 so there is NEVER a semi-transparent ghost or double border!
+        let liveShape = QuranLiquidFunnelDropShape(
+            progress: u,
+            pullDirectionX: pullDirX,
+            baseCornerRadius: liveCornerRadius,
+            velocityImpulse: velImpulse
+        )
+
+        // PROGRESSIVE EARLY LIQUEFACTION: dark rectangular card frame melts into translucent swirling Liquid Glass
+        // early (0.04..0.46) while the 3D Rotating Moon floats crisp & buoyant inside the liquid stream!
         let vesselVisibility: Double = 1.0
-        let nocturnalBackdropAlpha = Double(1.0 - Self.smootherStep(0.30, 0.76, rawP))
-        let glassCapsuleAlpha = Double(Self.smootherStep(0.22, 0.72, rawP))
-        let cardAuxDetailsAlpha = Double(1.0 - Self.smootherStep(0.03, 0.40, rawP))
-        let pillInkBlend = Double(Self.smootherStep(0.34, 0.78, rawP))
+        let nocturnalBackdropAlpha = Double(1.0 - Self.smootherStep(0.06, 0.44, rawP))
+        let nocturnalBackdropBlur = Self.smoothStep(0.04, 0.44, rawP) * 9.5
+        let glassCapsuleAlpha = Double(Self.smootherStep(0.04, 0.28, rawP))
+        let cardAuxDetailsAlpha = Double(1.0 - Self.smootherStep(0.02, 0.28, rawP))
+        let cardAuxBlur = Self.smoothStep(0.02, 0.28, rawP) * 7.0
+        let pillInkBlend = Double(Self.smootherStep(0.24, 0.66, rawP))
 
         // Continuous Closed-Form Moon Trajectory inside the vessel: (43, 45) @ 54pt -> (20.75, 20) @ 25.5pt!
-        let moonEase = Self.smootherStep(0.0, 0.88, rawP)
+        let moonEase = Self.smootherStep(0.0, 0.86, rawP)
         let liveMoonSize: CGFloat = 54.0 + (25.5 - 54.0) * moonEase
         let liveMoonCenterX: CGFloat = 43.0 + (20.75 - 43.0) * moonEase
         let liveMoonCenterY: CGFloat = 45.0 + (20.0 - 45.0) * moonEase
@@ -1083,253 +1093,282 @@ struct SettingsView: View {
         let cycleDay = days > 0 ? (((days - 1) % 30) + 1) : 0
         let todayPillars = store.todayCompletedHabitPillarsCount
 
-        let lensMeniscusOpacity = Double(flowBell) * (isDark ? 0.46 : 0.78) * vesselVisibility
-        let shadowAlpha = (isDark ? 0.38 : 0.16) * vesselVisibility
+        let lensMeniscusOpacity = Double(flowBell) * (isDark ? 0.52 : 0.84) * vesselVisibility
+        let shadowAlpha = (isDark ? 0.36 : 0.14) * vesselVisibility
 
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .allowsHitTesting(false)
             .overlay(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
-                    if glassCapsuleAlpha > 0.01 {
-                        Color.clear
-                            .quranGlassCard(cornerRadius: liveCornerRadius)
-                            .opacity(glassCapsuleAlpha)
-                    }
+                    // C2 Metaball Liquid Glass neck pulling the lunar droplet into the top-left Pillbar socket!
+                    QuranMetaballLiquidBridgeView(
+                        progress: rawP,
+                        sourceCenter: CGPoint(x: liveMidX - liveW * 0.22, y: liveMidY - liveH * 0.16),
+                        targetCenter: CGPoint(x: targetMinX + 26.0, y: targetMidY),
+                        sourceSpan: CGSize(width: min(liveW, 96), height: liveH),
+                        targetHeight: targetH,
+                        tint: t.accent,
+                        isDark: isDark
+                    )
 
-                    if nocturnalBackdropAlpha > 0.01 {
+                    ZStack(alignment: .topLeading) {
+                        if glassCapsuleAlpha > 0.01 {
+                            Color.clear
+                                .quranGlassShape(liveShape)
+                                .opacity(glassCapsuleAlpha)
+                        }
+
+                        // Translucent refracted nocturnal-indigo & lunar-gold liquid swirl clearing into pure Liquid Glass
+                        QuranLiquidChromaticSwirlView(
+                            progress: rawP,
+                            pullDirectionX: pullDirX,
+                            primaryTint: Color(red: 0.12, green: 0.18, blue: 0.38),
+                            secondaryTint: t.accent,
+                            highlightTint: Color(red: 1.0, green: 0.94, blue: 0.78),
+                            isDark: isDark
+                        )
+
+                        if nocturnalBackdropAlpha > 0.01 {
+                            ZStack {
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.032, green: 0.046, blue: 0.098),
+                                        Color(red: 0.055, green: 0.078, blue: 0.156),
+                                        Color(red: 0.072, green: 0.104, blue: 0.196)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+
+                                RadialGradient(
+                                    colors: [nightAccent.opacity(0.18), .clear],
+                                    center: UnitPoint(x: 0.88, y: 0.16),
+                                    startRadius: 6,
+                                    endRadius: 190
+                                )
+
+                                QuranTwinklingStarfieldView(
+                                    starCount: 28,
+                                    animated: true,
+                                    brightnessScale: 1.05
+                                )
+                            }
+                            .modifier(QuranLiquidKeystoneWarpEffect(progress: u, pullDirectionX: pullDirX))
+                            .blur(radius: nocturnalBackdropBlur)
+                            .opacity(nocturnalBackdropAlpha)
+                        }
+
+                        // Complete Card Auxiliary Details (30-day progress + full 3-column bottom bar) melting cleanly into liquid glass
+                        if cardAuxDetailsAlpha > 0.01 {
+                            VStack(alignment: .leading, spacing: 15) {
+                                HStack {
+                                    Spacer()
+                                    VStack(alignment: .trailing, spacing: 7) {
+                                        Text("\(cycleDay)/30")
+                                            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+                                            .foregroundStyle(nocturnalTokens.primaryInk)
+                                        Capsule(style: .continuous)
+                                            .fill(nocturnalTokens.accent)
+                                            .frame(width: max(8, 74 * arc), height: 4.5)
+                                    }
+                                }
+                                .frame(height: 54)
+
+                                Divider()
+                                    .overlay(nocturnalTokens.hairline)
+
+                                HStack(spacing: 0) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(L.m(lang, en: "Today's Habits", id: "Ibadah Hari Ini", ms: "Amalan Hari Ini"))
+                                            .font(.system(size: 11, weight: .regular))
+                                            .foregroundStyle(nocturnalTokens.secondaryInk)
+                                            .lineLimit(1)
+                                        Text(L.m(lang, en: "\(todayPillars)/5 done", id: "\(todayPillars)/5 selesai", ms: "\(todayPillars)/5 selesai"))
+                                            .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                                            .foregroundStyle(todayPillars > 0 ? nocturnalTokens.primaryInk : nocturnalTokens.secondaryInk)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    Rectangle()
+                                        .fill(nocturnalTokens.hairline)
+                                        .frame(width: 0.75, height: 28)
+                                        .padding(.horizontal, 10)
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(lastReadSub)
+                                            .font(.system(size: 11, weight: .regular).monospacedDigit())
+                                            .foregroundStyle(nocturnalTokens.secondaryInk)
+                                            .lineLimit(1)
+                                        Text(lastReadPrimary)
+                                            .font(.system(size: 14, weight: .semibold))
+                                            .foregroundStyle(nocturnalTokens.primaryInk)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                    Rectangle()
+                                        .fill(nocturnalTokens.hairline)
+                                        .frame(width: 0.75, height: 28)
+                                        .padding(.horizontal, 10)
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(L.m(lang, en: "Daily Goal", id: "Target Harian", ms: "Sasaran Harian"))
+                                            .font(.system(size: 11, weight: .regular))
+                                            .foregroundStyle(nocturnalTokens.secondaryInk)
+                                            .lineLimit(1)
+                                        Text("\(store.readPagesToday.count)/\(store.dailyPageGoal) \(L.pagesFull(lang).lowercased())")
+                                            .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                                            .foregroundStyle(nocturnalTokens.accent)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                            .padding(16)
+                            .frame(width: startW, height: startH, alignment: .topLeading)
+                            .modifier(QuranLiquidKeystoneWarpEffect(progress: u, pullDirectionX: pullDirX))
+                            .scaleEffect(
+                                x: max(0.20, liveW / startW),
+                                y: max(0.20, liveH / startH),
+                                anchor: .topLeading
+                            )
+                            .blur(radius: cardAuxBlur)
+                            .opacity(cardAuxDetailsAlpha)
+                        }
+
+                        // Unbroken Living 3D Rotating Selenographic Moon Gliding Buoyantly Inside the Liquid Stream!
                         ZStack {
+                            Circle()
+                                .fill(
+                                    RadialGradient(
+                                        colors: [
+                                            Color(red: 1.0, green: 0.97, blue: 0.88).opacity(0.26 * (1.0 - pillInkBlend)),
+                                            .clear
+                                        ],
+                                        center: .center,
+                                        startRadius: 4,
+                                        endRadius: liveMoonSize * 0.85
+                                    )
+                                )
+                                .frame(width: liveMoonSize * 1.6, height: liveMoonSize * 1.6)
+
+                            ManazilSphericalMoonOrbView(
+                                illumination: illum,
+                                orbitalArc: arc,
+                                isTodayActive: store.isTodayHabitStreakActive,
+                                haloPulse: true,
+                                tokens: nocturnalTokens,
+                                isDark: true
+                            )
+                            .frame(width: liveMoonSize, height: liveMoonSize)
+                            .shadow(
+                                color: isDark
+                                    ? Color(red: 1.0, green: 0.96, blue: 0.86).opacity(0.24)
+                                    : Color.black.opacity(0.18 * pillInkBlend),
+                                radius: 5,
+                                x: 0,
+                                y: 1.5
+                            )
+                        }
+                        .position(x: liveMoonCenterX, y: liveMoonCenterY)
+                        .opacity(vesselVisibility)
+
+                        // Smoothly Condensing Streak Count & Lunar Phase Readout Beside the Rotating Moon
+                        ZStack(alignment: .leading) {
+                            // Card-scale two-line nocturnal typography
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                    Text("\(days)")
+                                        .font(.system(size: 29, weight: .bold, design: .rounded).monospacedDigit())
+                                        .tracking(-0.6)
+                                        .foregroundStyle(nocturnalTokens.primaryInk)
+                                    Text(unit)
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .foregroundStyle(nocturnalTokens.secondaryInk)
+                                }
+                                Text(phaseTitle)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(nocturnalTokens.accent)
+                                    .lineLimit(1)
+                            }
+                            .scaleEffect(countScale, anchor: .leading)
+                            .blur(radius: CGFloat(pillInkBlend) * 3.0)
+                            .opacity((1.0 - pillInkBlend) * vesselVisibility)
+
+                            // Pillbar-scale single-line Liquid Glass typography
+                            HStack(alignment: .firstTextBaseline, spacing: 4.5) {
+                                Text("\(days)")
+                                    .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
+                                    .tracking(-0.3)
+                                    .foregroundStyle(t.primaryInk)
+                                Text(unit)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(t.secondaryInk)
+                                Text("·")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(t.secondaryInk.opacity(0.55))
+                                Text(phaseTitle)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundStyle(t.accent)
+                                    .lineLimit(1)
+                            }
+                            .blur(radius: CGFloat(1.0 - pillInkBlend) * 2.5)
+                            .opacity(pillInkBlend * vesselVisibility)
+                        }
+                        .frame(width: max(80, liveW - textLeadingX - 10), height: liveH, alignment: .leading)
+                        .position(
+                            x: textLeadingX + max(80, liveW - textLeadingX - 10) * 0.5,
+                            y: textCenterY
+                        )
+
+                        if lensMeniscusOpacity > 0.01 {
                             LinearGradient(
-                                colors: [
-                                    Color(red: 0.032, green: 0.046, blue: 0.098),
-                                    Color(red: 0.055, green: 0.078, blue: 0.156),
-                                    Color(red: 0.072, green: 0.104, blue: 0.196)
+                                stops: [
+                                    .init(color: Color.white.opacity(isDark ? 0.26 : 0.58), location: 0.0),
+                                    .init(color: Color.white.opacity(0.05), location: 0.36),
+                                    .init(color: .clear, location: 0.72),
+                                    .init(color: t.accent.opacity(isDark ? 0.16 : 0.12), location: 1.0)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
-
-                            RadialGradient(
-                                colors: [nightAccent.opacity(0.18), .clear],
-                                center: UnitPoint(x: 0.88, y: 0.16),
-                                startRadius: 6,
-                                endRadius: 190
-                            )
-
-                            QuranTwinklingStarfieldView(
-                                starCount: 28,
-                                animated: true,
-                                brightnessScale: 1.05
-                            )
+                            .opacity(lensMeniscusOpacity * 0.72)
                         }
-                        .opacity(nocturnalBackdropAlpha)
                     }
-
-                    // Complete Card Auxiliary Details (30-day progress + full 3-column bottom bar) so frame 1 of scroll has zero missing text!
-                    if cardAuxDetailsAlpha > 0.01 {
-                        VStack(alignment: .leading, spacing: 15) {
-                            HStack {
-                                Spacer()
-                                VStack(alignment: .trailing, spacing: 7) {
-                                    Text("\(cycleDay)/30")
-                                        .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(nocturnalTokens.primaryInk)
-                                    Capsule(style: .continuous)
-                                        .fill(nocturnalTokens.accent)
-                                        .frame(width: max(8, 74 * arc), height: 4.5)
-                                }
-                            }
-                            .frame(height: 54)
-
-                            Divider()
-                                .overlay(nocturnalTokens.hairline)
-
-                            HStack(spacing: 0) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(L.m(lang, en: "Today's Habits", id: "Ibadah Hari Ini", ms: "Amalan Hari Ini"))
-                                        .font(.system(size: 11, weight: .regular))
-                                        .foregroundStyle(nocturnalTokens.secondaryInk)
-                                        .lineLimit(1)
-                                    Text(L.m(lang, en: "\(todayPillars)/5 done", id: "\(todayPillars)/5 selesai", ms: "\(todayPillars)/5 selesai"))
-                                        .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(todayPillars > 0 ? nocturnalTokens.primaryInk : nocturnalTokens.secondaryInk)
-                                        .lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                                Rectangle()
-                                    .fill(nocturnalTokens.hairline)
-                                    .frame(width: 0.75, height: 28)
-                                    .padding(.horizontal, 10)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(lastReadSub)
-                                        .font(.system(size: 11, weight: .regular).monospacedDigit())
-                                        .foregroundStyle(nocturnalTokens.secondaryInk)
-                                        .lineLimit(1)
-                                    Text(lastReadPrimary)
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(nocturnalTokens.primaryInk)
-                                        .lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                                Rectangle()
-                                    .fill(nocturnalTokens.hairline)
-                                    .frame(width: 0.75, height: 28)
-                                    .padding(.horizontal, 10)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(L.m(lang, en: "Daily Goal", id: "Target Harian", ms: "Sasaran Harian"))
-                                        .font(.system(size: 11, weight: .regular))
-                                        .foregroundStyle(nocturnalTokens.secondaryInk)
-                                        .lineLimit(1)
-                                    Text("\(store.readPagesToday.count)/\(store.dailyPageGoal) \(L.pagesFull(lang).lowercased())")
-                                        .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                                        .foregroundStyle(nocturnalTokens.accent)
-                                        .lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                        .padding(16)
-                        .frame(width: startW, height: startH, alignment: .topLeading)
-                        .scaleEffect(
-                            x: max(0.20, liveW / startW),
-                            y: max(0.20, liveH / startH),
-                            anchor: .topLeading
-                        )
-                        .opacity(cardAuxDetailsAlpha)
-                    }
-
-                    // Unbroken Living 3D Rotating Selenographic Moon Gliding Directly Into the Pillbar's Left Corner (Zero dark ring border!)
-                    ZStack {
-                        Circle()
-                            .fill(
-                                RadialGradient(
-                                    colors: [
-                                        Color(red: 1.0, green: 0.97, blue: 0.88).opacity(0.26 * (1.0 - pillInkBlend)),
-                                        .clear
-                                    ],
-                                    center: .center,
-                                    startRadius: 4,
-                                    endRadius: liveMoonSize * 0.85
+                    .frame(width: liveW, height: liveH, alignment: .topLeading)
+                    .clipShape(liveShape)
+                    .overlay {
+                        if lensMeniscusOpacity > 0.01 {
+                            liveShape
+                                .stroke(
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: Color.white.opacity(isDark ? 0.62 : 0.96), location: 0.0),
+                                            .init(color: t.accent.opacity(0.32), location: 0.52),
+                                            .init(color: Color.white.opacity(isDark ? 0.18 : 0.42), location: 1.0)
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 1.1
                                 )
-                            )
-                            .frame(width: liveMoonSize * 1.6, height: liveMoonSize * 1.6)
-
-                        ManazilSphericalMoonOrbView(
-                            illumination: illum,
-                            orbitalArc: arc,
-                            isTodayActive: store.isTodayHabitStreakActive,
-                            haloPulse: true,
-                            tokens: nocturnalTokens,
-                            isDark: true
-                        )
-                        .frame(width: liveMoonSize, height: liveMoonSize)
-                        .shadow(
-                            color: isDark
-                                ? Color(red: 1.0, green: 0.96, blue: 0.86).opacity(0.24)
-                                : Color.black.opacity(0.18 * pillInkBlend),
-                            radius: 5,
-                            x: 0,
-                            y: 1.5
-                        )
-                    }
-                    .position(x: liveMoonCenterX, y: liveMoonCenterY)
-                    .opacity(vesselVisibility)
-
-                    // Smoothly Condensing Streak Count & Lunar Phase Readout Beside the Rotating Moon
-                    ZStack(alignment: .leading) {
-                        // Card-scale two-line nocturnal typography
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                                Text("\(days)")
-                                    .font(.system(size: 29, weight: .bold, design: .rounded).monospacedDigit())
-                                    .tracking(-0.6)
-                                    .foregroundStyle(nocturnalTokens.primaryInk)
-                                Text(unit)
-                                    .font(.system(size: 13.5, weight: .semibold))
-                                    .foregroundStyle(nocturnalTokens.secondaryInk)
-                            }
-                            Text(phaseTitle)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(nocturnalTokens.accent)
-                                .lineLimit(1)
+                                .opacity(lensMeniscusOpacity)
                         }
-                        .scaleEffect(countScale, anchor: .leading)
-                        .opacity((1.0 - pillInkBlend) * vesselVisibility)
-
-                        // Pillbar-scale single-line Liquid Glass typography
-                        HStack(alignment: .firstTextBaseline, spacing: 4.5) {
-                            Text("\(days)")
-                                .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
-                                .tracking(-0.3)
-                                .foregroundStyle(t.primaryInk)
-                            Text(unit)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(t.secondaryInk)
-                            Text("·")
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(t.secondaryInk.opacity(0.55))
-                            Text(phaseTitle)
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(t.accent)
-                                .lineLimit(1)
-                        }
-                        .opacity(pillInkBlend * vesselVisibility)
                     }
-                    .frame(width: max(80, liveW - textLeadingX - 10), height: liveH, alignment: .leading)
-                    .position(
-                        x: textLeadingX + max(80, liveW - textLeadingX - 10) * 0.5,
-                        y: textCenterY
+                    .shadow(
+                        color: Color.black.opacity(shadowAlpha),
+                        radius: 15.0 - 7.5 * u,
+                        x: 0,
+                        y: 6.0 - 3.5 * u
                     )
-
-                    if lensMeniscusOpacity > 0.01 {
-                        LinearGradient(
-                            stops: [
-                                .init(color: Color.white.opacity(isDark ? 0.22 : 0.52), location: 0.0),
-                                .init(color: Color.white.opacity(0.04), location: 0.36),
-                                .init(color: .clear, location: 0.72),
-                                .init(color: t.accent.opacity(isDark ? 0.16 : 0.12), location: 1.0)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        .opacity(lensMeniscusOpacity * 0.68)
-                    }
+                    .rotationEffect(.degrees(streamTiltDeg))
+                    .offset(
+                        x: liveMidX - liveW * 0.5,
+                        y: liveMidY - liveH * 0.5
+                    )
                 }
-                .frame(width: liveW, height: liveH, alignment: .topLeading)
-                .clipShape(liveShape)
-                .overlay {
-                    if lensMeniscusOpacity > 0.01 {
-                        liveShape
-                            .strokeBorder(
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: Color.white.opacity(isDark ? 0.58 : 0.94), location: 0.0),
-                                        .init(color: t.accent.opacity(0.30), location: 0.52),
-                                        .init(color: Color.white.opacity(isDark ? 0.18 : 0.40), location: 1.0)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1.1
-                            )
-                            .opacity(lensMeniscusOpacity)
-                    }
-                }
-                .shadow(
-                    color: Color.black.opacity(shadowAlpha),
-                    radius: 15.0 - 7.5 * u,
-                    x: 0,
-                    y: 6.0 - 3.5 * u
-                )
-                .rotationEffect(.degrees(streamTiltDeg))
-                .offset(
-                    x: liveMidX - liveW * 0.5,
-                    y: liveMidY - liveH * 0.5
-                )
             }
     }
 

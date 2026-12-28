@@ -1458,6 +1458,456 @@ private enum WidgetPhysicalTextures {
         return cg
     }
 
+    // MARK: - Per-Pixel 3D Normal-Mapped Nature & Galactic Milky Way Synthesis for Home Screen Widgets
+
+    enum WidgetNatureBiomeKind: Int {
+        case alpineMirrorLake = 0
+        case desertBarchanDunes = 1
+        case turquoisePelagicSea = 2
+        case galacticObservatoryMassif = 3
+    }
+
+    private struct NatureMicroAtlas {
+        let rockCrag: [Float]
+        let sandStrata: [Float]
+        let cloudCanopy: [Float]
+        let waterWave: [Float]
+    }
+
+    private static var cachedNatureHorizons: [Int: CGImage] = [:]
+    private static var cachedMilkyWayImages: [Int: CGImage] = [:]
+
+    @inline(__always)
+    private static func periodicHash(_ x: Int, _ y: Int, _ period: Int, _ salt: Int) -> Float {
+        let wx = ((x % period) + period) % period
+        let wy = ((y % period) + period) % period
+        var n = wx &* 374761393 &+ wy &* 668265263 &+ salt &* 1442695041
+        n = (n ^ (n >> 13)) &* 1274126177
+        n = n ^ (n >> 16)
+        return Float(n & 0x7fffffff) / Float(0x7fffffff)
+    }
+
+    private static func periodicNoise(_ u: Float, _ v: Float, freq: Int, salt: Int) -> Float {
+        let x: Float = u * Float(freq)
+        let y: Float = v * Float(freq)
+        let ix = Int(floor(x))
+        let iy = Int(floor(y))
+        let fx: Float = x - floor(x)
+        let fy: Float = y - floor(y)
+        let sx: Float = fx * fx * (3.0 - 2.0 * fx)
+        let sy: Float = fy * fy * (3.0 - 2.0 * fy)
+        let a: Float = periodicHash(ix, iy, freq, salt)
+        let b: Float = periodicHash(ix + 1, iy, freq, salt)
+        let c: Float = periodicHash(ix, iy + 1, freq, salt)
+        let d: Float = periodicHash(ix + 1, iy + 1, freq, salt)
+        return (a * (1.0 - sx) + b * sx) * (1.0 - sy) + (c * (1.0 - sx) + d * sx) * sy
+    }
+
+    private static let natureAtlas: NatureMicroAtlas = buildNatureAtlas()
+
+    private static func buildNatureAtlas() -> NatureMicroAtlas {
+        let sz = 256
+        let count = sz * sz
+        var rock = [Float](repeating: 0, count: count)
+        var sand = [Float](repeating: 0, count: count)
+        var canopy = [Float](repeating: 0, count: count)
+        var wave = [Float](repeating: 0, count: count)
+        let twoPi: Float = 2.0 * Float.pi
+
+        for y in 0..<sz {
+            let v: Float = Float(y) / Float(sz)
+            for x in 0..<sz {
+                let u: Float = Float(x) / Float(sz)
+                let idx = y * sz + x
+
+                var rSum: Float = 0
+                var rAmp: Float = 0.52
+                var rNorm: Float = 0
+                var rFreq = 6
+                for oct in 0..<5 {
+                    let n: Float = periodicNoise(u, v, freq: rFreq, salt: 19 + oct * 29) * 2.0 - 1.0
+                    let ridge: Float = 1.0 - abs(n)
+                    rSum += (ridge * ridge) * rAmp
+                    rNorm += rAmp
+                    rAmp *= 0.52
+                    rFreq *= 2
+                }
+                rock[idx] = rSum / max(0.001, rNorm)
+
+                let warpS: Float = periodicNoise(u, v, freq: 5, salt: 107) * 0.14
+                let rippleArg: Float = (v * 34.0 + u * 6.0 + warpS * 8.0) * twoPi
+                let ripple: Float = sin(rippleArg) * 0.5 + 0.5
+                let grain: Float = periodicNoise(u, v, freq: 48, salt: 139)
+                let strata: Float = periodicNoise(u * 0.25, v, freq: 24, salt: 181)
+                sand[idx] = ripple * 0.42 + strata * 0.36 + grain * 0.22
+
+                let wx: Float = periodicNoise(u, v, freq: 4, salt: 211) - 0.5
+                let wy: Float = periodicNoise(u, v, freq: 4, salt: 257) - 0.5
+                let wu: Float = u + wx * 0.18
+                let wv: Float = v + wy * 0.18
+                let c0: Float = periodicNoise(wu, wv, freq: 7, salt: 307)
+                let c1: Float = periodicNoise(wu, wv, freq: 14, salt: 353)
+                let c2: Float = periodicNoise(wu, wv, freq: 28, salt: 401)
+                let c3: Float = periodicNoise(wu, wv, freq: 56, salt: 449)
+                canopy[idx] = (c0 * 0.42 + c1 * 0.28) + (c2 * 0.18 + c3 * 0.12)
+
+                let w1: Float = periodicNoise(u, v, freq: 10, salt: 503)
+                let w2: Float = periodicNoise(u + 0.37, v * 1.5, freq: 22, salt: 547)
+                let w3: Float = periodicNoise(u * 1.3, v + 0.19, freq: 44, salt: 599)
+                wave[idx] = w1 * 0.48 + w2 * 0.32 + w3 * 0.20
+            }
+        }
+        return NatureMicroAtlas(rockCrag: rock, sandStrata: sand, cloudCanopy: canopy, waterWave: wave)
+    }
+
+    @inline(__always)
+    private static func sampleAtlas(_ arr: [Float], u: Float, v: Float) -> Float {
+        let mask = 255
+        let fx: Float = u * 256.0
+        let fy: Float = v * 256.0
+        let x0 = Int(floor(fx)) & mask
+        let y0 = Int(floor(fy)) & mask
+        let x1 = (x0 + 1) & mask
+        let y1 = (y0 + 1) & mask
+        let tx: Float = fx - floor(fx)
+        let ty: Float = fy - floor(fy)
+        let a: Float = arr[y0 * 256 + x0]
+        let b: Float = arr[y0 * 256 + x1]
+        let c: Float = arr[y1 * 256 + x0]
+        let d: Float = arr[y1 * 256 + x1]
+        return (a * (1.0 - tx) + b * tx) * (1.0 - ty) + (c * (1.0 - tx) + d * tx) * ty
+    }
+
+    static func renderMilkyWayNebulaImage(tilt: Double = -0.22, seed: Int = 3) -> CGImage? {
+        let key = Int((tilt * 20).rounded()) * 100 + (seed & 63)
+        cacheLock.lock()
+        if let hit = cachedMilkyWayImages[key] {
+            cacheLock.unlock()
+            return hit
+        }
+        cacheLock.unlock()
+
+        let w = 240
+        let h = 104
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let at = natureAtlas
+        let tiltF = Float(tilt)
+        let seedOff = Float(seed % 11) * 0.09
+
+        for py in 0..<h {
+            let v = Float(py) / Float(h)
+            let bottomFade = max(0.0, min(1.0, (0.95 - v) / 0.28))
+            for px in 0..<w {
+                let u = Float(px) / Float(w)
+                let bandCenterY: Float = 0.35 + tiltF * (u - 0.5)
+                let dist: Float = (v - bandCenterY) / 0.22
+                let bandEnv: Float = exp(-dist * dist * 1.45) * bottomFade
+                if bandEnv < 0.015 { continue }
+
+                let dustCloud: Float = sampleAtlas(at.cloudCanopy, u: u * 1.4 + seedOff, v: v * 1.6 - seedOff)
+                let darkRift: Float = sampleAtlas(at.rockCrag, u: u * 2.1 + seedOff * 1.7, v: v * 2.2)
+                let coreGlow: Float = exp(-pow((u - 0.62) / 0.26, 2.0))
+                let riftCarve: Float = max(0.18, 1.0 - max(0.0, darkRift - 0.48) * 1.65 * exp(-dist * dist * 4.2))
+                let starGrain: Float = (Float(hash2D(px &* 13 &+ seed &* 7, py &* 29 &+ 11)) - 0.5) * 0.15
+
+                let density: Float = min(1.0, max(0.0, bandEnv * (0.42 + 0.78 * dustCloud + starGrain) * riftCarve))
+                let alpha: Float = density * 0.36
+                if alpha < 0.004 { continue }
+
+                let cr: Float = min(1.0, 0.74 + 0.24 * coreGlow)
+                let cg: Float = min(1.0, 0.83 + 0.12 * coreGlow)
+                let cb: Float = 1.00
+
+                let aByte = UInt8(max(0, min(255, Int((alpha * 255.0).rounded()))))
+                let af = Float(aByte) / 255.0
+                let idx = (py * w + px) * 4
+                pixels[idx + 0] = UInt8(max(0, min(255, Int((cr * af * 255.0).rounded()))))
+                pixels[idx + 1] = UInt8(max(0, min(255, Int((cg * af * 255.0).rounded()))))
+                pixels[idx + 2] = UInt8(max(0, min(255, Int((cb * af * 255.0).rounded()))))
+                pixels[idx + 3] = aByte
+            }
+        }
+
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let cg = CGImage(
+                  width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
+                  space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+              ) else { return nil }
+
+        cacheLock.lock()
+        if cachedMilkyWayImages.count > 12 { cachedMilkyWayImages.removeAll() }
+        cachedMilkyWayImages[key] = cg
+        cacheLock.unlock()
+        return cg
+    }
+
+    private struct WRGB {
+        var r: Float
+        var g: Float
+        var b: Float
+
+        @inline(__always)
+        func mixed(_ o: WRGB, _ t: Float) -> WRGB {
+            let k = min(1.0, max(0.0, t))
+            return WRGB(r: r + (o.r - r) * k, g: g + (o.g - g) * k, b: b + (o.b - b) * k)
+        }
+
+        @inline(__always)
+        func scaled(_ s: Float) -> WRGB {
+            WRGB(r: r * s, g: g * s, b: b * s)
+        }
+    }
+
+    /// Synthesizes a 336×168 per-pixel 3D normal-shaded foreground landscape / Fresnel lake / pelagic sea `CGImage`.
+    static func renderNatureHorizonImage(
+        biome: WidgetNatureBiomeKind,
+        isDaylight: Bool,
+        warmth: Double
+    ) -> CGImage? {
+        let wBucket = Int((min(1.0, max(0.0, warmth)) * 5.0).rounded())
+        let cacheKey = biome.rawValue * 100 + (isDaylight ? 10 : 0) + wBucket
+
+        cacheLock.lock()
+        if let hit = cachedNatureHorizons[cacheKey] {
+            cacheLock.unlock()
+            return hit
+        }
+        cacheLock.unlock()
+
+        let w = 336
+        let h = 168
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let at = natureAtlas
+        let wf = Float(min(1.0, max(0.0, warmth)))
+        let sunX: Float = 0.76
+        let hasWater = (biome == .alpineMirrorLake || biome == .turquoisePelagicSea)
+
+        let farC: WRGB
+        let nearC: WRGB
+        let glowC: WRGB
+        let waterC: WRGB
+        let skyMidC: WRGB
+
+        if isDaylight {
+            switch biome {
+            case .desertBarchanDunes:
+                farC = WRGB(r: 0.62, g: 0.46, b: 0.34)
+                nearC = WRGB(r: 0.40, g: 0.27, b: 0.19)
+                glowC = WRGB(r: 0.99, g: 0.80 - 0.12 * wf, b: 0.50 - 0.12 * wf)
+                waterC = WRGB(r: 0.92, g: 0.78, b: 0.58)
+                skyMidC = WRGB(r: 0.34 + 0.22 * wf, g: 0.52, b: 0.74 - 0.18 * wf)
+            case .turquoisePelagicSea:
+                farC = WRGB(r: 0.20, g: 0.46, b: 0.58)
+                nearC = WRGB(r: 0.09, g: 0.26, b: 0.38)
+                glowC = WRGB(r: 0.94, g: 0.88 - 0.10 * wf, b: 0.76 - 0.14 * wf)
+                waterC = WRGB(r: 0.13, g: 0.44, b: 0.56)
+                skyMidC = WRGB(r: 0.20, g: 0.50, b: 0.76)
+            default:
+                farC = WRGB(r: 0.22, g: 0.36, b: 0.54)
+                nearC = WRGB(r: 0.10, g: 0.19, b: 0.34)
+                glowC = WRGB(r: 0.95, g: 0.83 - 0.14 * wf, b: 0.66 - 0.18 * wf)
+                waterC = WRGB(r: 0.17, g: 0.38, b: 0.54)
+                skyMidC = WRGB(r: 0.22 + 0.16 * wf, g: 0.48, b: 0.78 - 0.16 * wf)
+            }
+        } else {
+            switch biome {
+            case .desertBarchanDunes:
+                farC = WRGB(r: 0.15, g: 0.14, b: 0.23)
+                nearC = WRGB(r: 0.078, g: 0.076, b: 0.142)
+                glowC = WRGB(r: 0.62, g: 0.54, b: 0.46)
+                waterC = WRGB(r: 0.18, g: 0.20, b: 0.30)
+                skyMidC = WRGB(r: 0.072, g: 0.098, b: 0.192)
+            case .turquoisePelagicSea:
+                farC = WRGB(r: 0.085, g: 0.185, b: 0.285)
+                nearC = WRGB(r: 0.042, g: 0.102, b: 0.178)
+                glowC = WRGB(r: 0.48, g: 0.72, b: 0.84)
+                waterC = WRGB(r: 0.072, g: 0.215, b: 0.325)
+                skyMidC = WRGB(r: 0.058, g: 0.118, b: 0.215)
+            default:
+                farC = WRGB(r: 0.105, g: 0.156, b: 0.278)
+                nearC = WRGB(r: 0.048, g: 0.078, b: 0.158)
+                glowC = WRGB(r: 0.56, g: 0.68, b: 0.88)
+                waterC = WRGB(r: 0.088, g: 0.175, b: 0.295)
+                skyMidC = WRGB(r: 0.062, g: 0.096, b: 0.195)
+            }
+        }
+
+        let tierCount: Int = (biome == .turquoisePelagicSea) ? 1 : (hasWater ? 2 : 3)
+        let waterLineY: Float = Float(h) * (biome == .turquoisePelagicSea ? 0.62 : 0.66)
+        var ridgeY = [[Float]](repeating: [Float](repeating: Float(h + 10), count: w), count: tierCount)
+        var ridgeSlope = [[Float]](repeating: [Float](repeating: 0, count: w), count: tierCount)
+
+        for t in 0..<tierCount {
+            let tf: Double = tierCount > 1 ? Double(t) / Double(tierCount - 1) : 0.0
+            let baseFrac: Double = hasWater
+                ? (0.64 + Double(t) * 0.03)
+                : (0.63 + tf * 0.25)
+            let ampFrac: Double = (biome == .desertBarchanDunes) ? 0.115 : (biome == .turquoisePelagicSea ? 0.095 : 0.145)
+            let seed = Double(biome.rawValue * 7 + t * 5) + 2.3
+
+            for px in 0..<w {
+                let u = Double(px) / Double(w - 1)
+                let n = fbm(u * (biome == .desertBarchanDunes ? 3.2 : 4.6) + seed, seed * 0.7, octaves: biome == .desertBarchanDunes ? 3 : 5)
+                // Keep upper-right celestial corridor open so Sun/Moon is never blocked by mountain peaks!
+                let skyClear = 1.0 - 0.42 * exp(-pow((u - 0.76) / 0.18, 2.0))
+                let capeMask: Double = (biome == .turquoisePelagicSea)
+                    ? max(0.0, 1.0 - pow(u / 0.52, 1.5))
+                    : 1.0
+                var pyVal = Float(Double(h) * (baseFrac - n * ampFrac * skyClear * capeMask))
+                if biome == .turquoisePelagicSea && capeMask < 0.08 {
+                    pyVal = waterLineY + 8.0
+                }
+                ridgeY[t][px] = pyVal
+            }
+            for px in 0..<w {
+                let xm = max(0, px - 2)
+                let xp = min(w - 1, px + 2)
+                ridgeSlope[t][px] = (ridgeY[t][xp] - ridgeY[t][xm]) * 0.25
+            }
+        }
+
+        for py in 0..<h {
+            let fy = Float(py)
+            let v = fy / Float(h)
+            for px in 0..<w {
+                let u = Float(px) / Float(w)
+                var hitTier = -1
+                for t in stride(from: tierCount - 1, through: 0, by: -1) {
+                    if hasWater && fy >= waterLineY { continue }
+                    if fy >= ridgeY[t][px] {
+                        hitTier = t
+                        break
+                    }
+                }
+
+                if hitTier >= 0 {
+                    let rTop = ridgeY[hitTier][px]
+                    let dist = fy - rTop
+                    let edgeAA = min(1.0, max(0.0, (dist + 0.75) / 1.35))
+                    let tf: Float = tierCount > 1 ? Float(hitTier) / Float(tierCount - 1) : 1.0
+                    let depthScale: Float = 1.2 + tf * 1.7
+                    let matU: Float = u * depthScale + Float(hitTier) * 0.29
+                    let matV: Float = (dist / Float(h)) * (depthScale * 1.35)
+                    let du: Float = 0.005
+
+                    let m0: Float
+                    let mX: Float
+                    let mY: Float
+                    if biome == .desertBarchanDunes {
+                        m0 = sampleAtlas(at.sandStrata, u: matU, v: matV * 1.4)
+                        mX = sampleAtlas(at.sandStrata, u: matU + du, v: matV * 1.4)
+                        mY = sampleAtlas(at.sandStrata, u: matU, v: matV * 1.4 + du)
+                    } else {
+                        m0 = sampleAtlas(at.rockCrag, u: matU * 1.25, v: matV * 1.15)
+                        mX = sampleAtlas(at.rockCrag, u: matU * 1.25 + du, v: matV * 1.15)
+                        mY = sampleAtlas(at.rockCrag, u: matU * 1.25, v: matV * 1.15 + du)
+                    }
+
+                    let macroSlope: Float = ridgeSlope[hitTier][px] * 0.38
+                    let gullyFreq: Float = biome == .desertBarchanDunes ? 6.5 : 11.0
+                    let gullySlope: Float = cos((u * gullyFreq + (m0 - 0.5) * 0.35 + Float(hitTier) * 1.7) * Float.pi * 2.0) * 0.32
+                    let dMicroX: Float = (mX - m0) * 6.2
+                    let dMicroY: Float = (mY - m0) * 6.2
+
+                    var nx: Float = -(macroSlope + gullySlope * min(1.0, dist / 20.0) + dMicroX)
+                    var ny: Float = 0.58 - dMicroY * 0.45
+                    var nz: Float = 0.82
+                    let invN: Float = 1.0 / max(0.001, sqrt(nx * nx + ny * ny + nz * nz))
+                    nx *= invN; ny *= invN; nz *= invN
+
+                    let lxRaw: Float = (sunX - u) * 1.65 + 0.32
+                    let lyRaw: Float = 0.46
+                    let lzRaw: Float = 0.58
+                    let invL: Float = 1.0 / max(0.001, sqrt(lxRaw * lxRaw + lyRaw * lyRaw + lzRaw * lzRaw))
+                    let ndotl: Float = max(0.0, nx * lxRaw * invL + ny * lyRaw * invL + nz * lzRaw * invL)
+
+                    let baseTone = farC.mixed(nearC, 0.25 + tf * 0.75)
+                    let shadowTone = baseTone.scaled(isDaylight ? 0.64 : 0.54).mixed(skyMidC, 0.16)
+                    let litTone = baseTone.mixed(glowC, isDaylight ? (0.50 - tf * 0.12) : (0.40 - tf * 0.10))
+
+                    var shade: Float = min(1.0, max(0.0, ndotl))
+                    if biome == .desertBarchanDunes {
+                        let slip: Float = max(0.0, min(1.0, (ndotl - 0.34) / 0.12))
+                        shade = slip * slip * (3.0 - 2.0 * slip) * (0.82 + 0.18 * m0)
+                    }
+
+                    var col = shadowTone.mixed(litTone, shade)
+                    if biome != .desertBarchanDunes && dist < 13.0 && m0 > 0.54 && shade > 0.42 {
+                        let frost: Float = (1.0 - dist / 13.0) * (m0 - 0.54) * 1.55 * shade
+                        col = col.mixed(glowC.mixed(WRGB(r: 0.98, g: 0.99, b: 1.0), 0.55), min(0.55, frost))
+                    }
+                    if dist < 3.0 {
+                        let rim: Float = (1.0 - dist / 3.0) * (1.0 - abs(u - sunX) * 0.85)
+                        col = col.mixed(glowC, max(0.0, rim * 0.48))
+                    }
+                    let aerial: Float = (1.0 - tf) * 0.34
+                    col = col.mixed(waterC.mixed(glowC, 0.25), aerial)
+
+                    let aByte = UInt8(max(0, min(255, Int((edgeAA * 255.0).rounded()))))
+                    let af = Float(aByte) / 255.0
+                    let idx = (py * w + px) * 4
+                    pixels[idx + 0] = UInt8(max(0, min(255, Int((min(1, max(0, col.r)) * af * 255.0).rounded()))))
+                    pixels[idx + 1] = UInt8(max(0, min(255, Int((min(1, max(0, col.g)) * af * 255.0).rounded()))))
+                    pixels[idx + 2] = UInt8(max(0, min(255, Int((min(1, max(0, col.b)) * af * 255.0).rounded()))))
+                    pixels[idx + 3] = aByte
+
+                } else if hasWater && fy >= waterLineY - 0.8 {
+                    let depth: Float = max(0.0, (fy - waterLineY) / max(1.0, Float(h) - waterLineY))
+                    let edgeAA: Float = min(1.0, max(0.0, (fy - waterLineY + 0.8) / 1.4))
+                    let perspZ: Float = 1.0 / (0.15 + depth * 1.15)
+                    let wU: Float = (u - 0.5) * perspZ * 0.65 + 0.5
+                    let wV: Float = perspZ * 0.42
+                    let wC: Float = sampleAtlas(at.waterWave, u: wU, v: wV)
+                    let wR: Float = sampleAtlas(at.waterWave, u: wU + 0.008, v: wV)
+                    let dWx: Float = (wR - wC) * 8.5
+
+                    // Schlick Fresnel reflection + capillary solar/lunar specular glint column!
+                    let fresnel: Float = 0.22 + 0.68 * pow(1.0 - min(1.0, depth * 0.9), 2.4)
+                    var col = nearC.mixed(waterC, 0.52 + 0.34 * (1.0 - depth))
+                    col = col.mixed(skyMidC.mixed(glowC, 0.35), fresnel * 0.58)
+
+                    // Reflected mountain silhouette in mirror lake
+                    let mirrorY: Float = waterLineY - (fy - waterLineY) * 0.85 + dWx * 3.5
+                    if tierCount > 0 && mirrorY >= ridgeY[0][px] {
+                        col = col.mixed(nearC.scaled(0.76), 0.44 * (1.0 - depth * 0.65))
+                    }
+
+                    let sunColDist: Float = abs((u + dWx * 0.028) - sunX)
+                    let glintWidth: Float = 0.035 + depth * 0.11
+                    if sunColDist < glintWidth {
+                        let spark: Float = pow(1.0 - sunColDist / glintWidth, 2.2) * max(0.0, (wC - 0.44) * 2.4)
+                        col = col.mixed(glowC.mixed(WRGB(r: 1, g: 1, b: 1), 0.55), min(0.82, spark))
+                    }
+
+                    let _ = v
+                    let aByte = UInt8(max(0, min(255, Int((edgeAA * 255.0).rounded()))))
+                    let af = Float(aByte) / 255.0
+                    let idx = (py * w + px) * 4
+                    pixels[idx + 0] = UInt8(max(0, min(255, Int((min(1, max(0, col.r)) * af * 255.0).rounded()))))
+                    pixels[idx + 1] = UInt8(max(0, min(255, Int((min(1, max(0, col.g)) * af * 255.0).rounded()))))
+                    pixels[idx + 2] = UInt8(max(0, min(255, Int((min(1, max(0, col.b)) * af * 255.0).rounded()))))
+                    pixels[idx + 3] = aByte
+                }
+            }
+        }
+
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let cg = CGImage(
+                  width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
+                  space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+              ) else { return nil }
+
+        cacheLock.lock()
+        if cachedNatureHorizons.count > 24 { cachedNatureHorizons.removeAll() }
+        cachedNatureHorizons[cacheKey] = cg
+        cacheLock.unlock()
+        return cg
+    }
+
     /// Authentic archival cotton-rag Mushaf paper micro-fiber relief (`176×176`, Light Mode).
     static let archivalPaperLightImage: CGImage? = {
         let dim = 176
@@ -1766,49 +2216,98 @@ private struct WidgetSkyAtmosphere {
     }
 }
 
-/// Pure Sky Gradient & Pinpoint Starfield Container Background (Zero Dashed Orbit Lines! Stripped cleanly when iOS Home Screen is Transparent while the Giant Sun/Moon stays visible in the foreground stage!).
+/// Per-Pixel Astronomical Sky, Galactic Milky Way & 3D Normal-Mapped Nature Horizon Container Background (Zero Dashed Orbit Lines! Stripped cleanly when iOS Home Screen is Transparent while the Giant Sun/Moon stays visible in the foreground stage!).
 private struct WidgetAstronomicalSkyBackdrop: View {
     let date: Date
     let snapshot: PrayerSnapshot?
+    var biome: WidgetPhysicalTextures.WidgetNatureBiomeKind = .alpineMirrorLake
+    var terrainOpacity: Double = 0.88
 
     var body: some View {
         let sky = WidgetSkyAtmosphere.compute(date: date, snapshot: snapshot)
 
-        ZStack {
-            LinearGradient(
-                stops: [
-                    .init(color: sky.zenith, location: 0.0),
-                    .init(color: sky.midSky, location: 0.56),
-                    .init(color: sky.horizon, location: 1.0)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
 
-            if !sky.isDaylight {
-                Canvas { ctx, size in
-                    for i in 0..<22 {
-                        let sx = WidgetPhysicalTextures.hash2D(i &* 13 &+ 7, 31) * Double(size.width)
-                        let sy = WidgetPhysicalTextures.hash2D(i &* 17 &+ 19, 67) * Double(size.height * 0.72)
-                        let mag = WidgetPhysicalTextures.hash2D(i &* 23 &+ 3, 101)
-                        let r = 0.42 + mag * 0.62
-                        let alpha = 0.16 + mag * 0.42
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: sx - r, y: sy - r, width: r * 2, height: r * 2)),
-                            with: .color(Color.white.opacity(alpha))
-                        )
+            ZStack {
+                LinearGradient(
+                    stops: [
+                        .init(color: sky.zenith, location: 0.0),
+                        .init(color: sky.midSky, location: 0.56),
+                        .init(color: sky.horizon, location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                if !sky.isDaylight,
+                   let mwCG = WidgetPhysicalTextures.renderMilkyWayNebulaImage(
+                       tilt: biome == .desertBarchanDunes ? 0.18 : -0.22,
+                       seed: biome.rawValue + 3
+                   ) {
+                    Image(decorative: mwCG, scale: 2.0)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: w, height: h * 0.74)
+                        .position(x: w * 0.5, y: h * 0.34)
+                        .opacity(0.84)
+                        .blendMode(.screen)
+                }
+
+                if !sky.isDaylight {
+                    Canvas { ctx, size in
+                        for i in 0..<28 {
+                            let sx = WidgetPhysicalTextures.hash2D(i &* 13 &+ 7, 31) * Double(size.width)
+                            let sy = WidgetPhysicalTextures.hash2D(i &* 17 &+ 19, 67) * Double(size.height * 0.66)
+                            let mag = WidgetPhysicalTextures.hash2D(i &* 23 &+ 3, 101)
+                            let temp = WidgetPhysicalTextures.hash2D(i &* 37 &+ 11, 149)
+                            let starCol: Color = temp < 0.28
+                                ? Color(red: 1.0, green: 0.94, blue: 0.82)
+                                : (temp > 0.72 ? Color(red: 0.82, green: 0.91, blue: 1.0) : .white)
+                            let r = 0.44 + pow(mag, 1.5) * 0.86
+                            let alpha = 0.20 + pow(mag, 1.2) * 0.56
+                            if mag > 0.80 {
+                                let hr = r * 3.0
+                                ctx.fill(
+                                    Path(ellipseIn: CGRect(x: sx - hr, y: sy - hr, width: hr * 2, height: hr * 2)),
+                                    with: .radialGradient(
+                                        Gradient(colors: [starCol.opacity(alpha * 0.34), .clear]),
+                                        center: CGPoint(x: sx, y: sy),
+                                        startRadius: 0,
+                                        endRadius: hr
+                                    )
+                                )
+                            }
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: sx - r, y: sy - r, width: r * 2, height: r * 2)),
+                                with: .color(starCol.opacity(alpha))
+                            )
+                        }
                     }
                 }
-            }
 
-            LinearGradient(
-                colors: [
-                    Color.black.opacity(0.0),
-                    Color.black.opacity(sky.isDaylight ? 0.24 : 0.28)
-                ],
-                startPoint: UnitPoint(x: 0.5, y: 0.34),
-                endPoint: .bottom
-            )
+                if let terrainCG = WidgetPhysicalTextures.renderNatureHorizonImage(
+                    biome: biome,
+                    isDaylight: sky.isDaylight,
+                    warmth: sky.horizonWarmth
+                ) {
+                    Image(decorative: terrainCG, scale: 2.0)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: w, height: h)
+                        .opacity(terrainOpacity)
+                }
+
+                LinearGradient(
+                    colors: [
+                        Color.black.opacity(0.0),
+                        Color.black.opacity(sky.isDaylight ? 0.24 : 0.30)
+                    ],
+                    startPoint: UnitPoint(x: 0.5, y: 0.34),
+                    endPoint: .bottom
+                )
+            }
         }
     }
 }
@@ -1879,52 +2378,90 @@ private struct WidgetGiantCelestialStage: View {
     }
 }
 
-/// Deep Nocturnal Selenographic Backdrop for Lunar Streak & Hijri Moon Widgets.
+/// Deep Nocturnal Galactic Milky Way, Pinpoint Starfield & Per-Pixel Observatory Ridge Backdrop for Lunar Streak, Hijri Moon & Starlit Widgets.
 private struct WidgetNocturnalLunarBackdrop: View {
+    var biome: WidgetPhysicalTextures.WidgetNatureBiomeKind = .galacticObservatoryMassif
+
     var body: some View {
         let p = WidgetSurfacePalette(isDark: true)
         let pair = p.canvasPair
-        ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.032, green: 0.048, blue: 0.112),
-                    pair.top,
-                    Color(red: 0.075, green: 0.114, blue: 0.218)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
 
-            Canvas { ctx, size in
-                for i in 0..<32 {
-                    let sx = WidgetPhysicalTextures.hash2D(i &* 19 &+ 5, 43) * Double(size.width)
-                    let sy = WidgetPhysicalTextures.hash2D(i &* 29 &+ 11, 79) * Double(size.height * 0.86)
-                    let mag = WidgetPhysicalTextures.hash2D(i &* 31 &+ 17, 113)
-                    let temp = WidgetPhysicalTextures.hash2D(i &* 37 &+ 23, 151)
-                    let starColor: Color = temp < 0.30
-                        ? Color(red: 1.0, green: 0.95, blue: 0.84)
-                        : (temp > 0.72 ? Color(red: 0.84, green: 0.91, blue: 1.0) : .white)
-                    let r = 0.45 + pow(mag, 1.6) * 1.05
-                    let alpha = 0.22 + pow(mag, 1.3) * 0.66
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.024, green: 0.036, blue: 0.098),
+                        pair.top,
+                        Color(red: 0.075, green: 0.114, blue: 0.218)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
 
-                    if mag > 0.78 {
-                        let haloR = r * 3.4
-                        ctx.fill(
-                            Path(ellipseIn: CGRect(x: sx - haloR, y: sy - haloR, width: haloR * 2, height: haloR * 2)),
-                            with: .radialGradient(
-                                Gradient(colors: [starColor.opacity(alpha * 0.36), .clear]),
-                                center: CGPoint(x: sx, y: sy),
-                                startRadius: 0,
-                                endRadius: haloR
+                if let mwCG = WidgetPhysicalTextures.renderMilkyWayNebulaImage(
+                    tilt: biome == .desertBarchanDunes ? 0.18 : -0.24,
+                    seed: biome.rawValue + 7
+                ) {
+                    Image(decorative: mwCG, scale: 2.0)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: w, height: h * 0.78)
+                        .position(x: w * 0.5, y: h * 0.36)
+                        .opacity(0.90)
+                        .blendMode(.screen)
+                }
+
+                Canvas { ctx, size in
+                    for i in 0..<36 {
+                        let sx = WidgetPhysicalTextures.hash2D(i &* 19 &+ 5, 43) * Double(size.width)
+                        let sy = WidgetPhysicalTextures.hash2D(i &* 29 &+ 11, 79) * Double(size.height * 0.74)
+                        let mag = WidgetPhysicalTextures.hash2D(i &* 31 &+ 17, 113)
+                        let temp = WidgetPhysicalTextures.hash2D(i &* 37 &+ 23, 151)
+                        let starColor: Color = temp < 0.30
+                            ? Color(red: 1.0, green: 0.95, blue: 0.84)
+                            : (temp > 0.72 ? Color(red: 0.84, green: 0.91, blue: 1.0) : .white)
+                        let r = 0.45 + pow(mag, 1.6) * 1.05
+                        let alpha = 0.24 + pow(mag, 1.3) * 0.68
+
+                        if mag > 0.78 {
+                            let haloR = r * 3.4
+                            ctx.fill(
+                                Path(ellipseIn: CGRect(x: sx - haloR, y: sy - haloR, width: haloR * 2, height: haloR * 2)),
+                                with: .radialGradient(
+                                    Gradient(colors: [starColor.opacity(alpha * 0.38), .clear]),
+                                    center: CGPoint(x: sx, y: sy),
+                                    startRadius: 0,
+                                    endRadius: haloR
+                                )
                             )
+                        }
+
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: sx - r, y: sy - r, width: r * 2, height: r * 2)),
+                            with: .color(starColor.opacity(alpha))
                         )
                     }
-
-                    ctx.fill(
-                        Path(ellipseIn: CGRect(x: sx - r, y: sy - r, width: r * 2, height: r * 2)),
-                        with: .color(starColor.opacity(alpha))
-                    )
                 }
+
+                if let ridgeCG = WidgetPhysicalTextures.renderNatureHorizonImage(
+                    biome: biome,
+                    isDaylight: false,
+                    warmth: 0.15
+                ) {
+                    Image(decorative: ridgeCG, scale: 2.0)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: w, height: h)
+                        .opacity(0.86)
+                }
+
+                LinearGradient(
+                    colors: [.clear, Color.black.opacity(0.28)],
+                    startPoint: UnitPoint(x: 0.5, y: 0.44),
+                    endPoint: .bottom
+                )
             }
         }
     }
@@ -2726,7 +3263,7 @@ private struct TasbihWidgetView: View {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: TasbihWidgetEntry
 
-    private static let wheelPhrases: [(arabic: String, latin: String)] = [
+    fileprivate static let wheelPhrases: [(arabic: String, latin: String)] = [
         ("سُبْحَانَ اللَّهِ", "SubhanAllah"),
         ("الْحَمْدُ لِلَّهِ", "Alhamdulillah"),
         ("اللَّهُ أَكْبَرُ", "Allahu Akbar"),
@@ -4766,7 +5303,517 @@ struct QuranRecitationLiveActivityWidget: Widget {
     }
 }
 
-// MARK: - Widget Bundle Entry Point (8 Atmospheric Widgets + 2 Minimalist Variations + 2 Live Activities!)
+// MARK: - 9. Per-Pixel Nature & Celestial Atmospheric Home Screen Widget Suite (Alpine Mirror Lake, Desert Dunes, Turquoise Sea & Galactic Valley!)
+
+private struct NatureVerseWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let entry: DailyVerseEntry
+
+    var body: some View {
+        let isGlass = (renderingMode != .fullColor)
+        let skyPrimary: Color = isGlass ? .primary : .white
+        let skySecondary: Color = isGlass ? .secondary : Color.white.opacity(0.86)
+        let skyGold: Color = isGlass ? .primary : Color(red: 1.00, green: 0.90, blue: 0.68)
+        let textShadow: Color = isGlass ? .clear : Color.black.opacity(0.46)
+        let lang = entry.language
+        let isLarge = (family == .systemLarge)
+        let isSmall = (family == .systemSmall)
+        let snap = QuranPrayerCalculator.snapshot(now: entry.date, presetID: WidgetStoreBridge.snapshot().prayerCityPresetID)
+        let hijriDay = AlQuranWidgetData.hijriInfo(for: entry.date, lang: lang).day
+        let link = URL(string: "alquran://ayah/\(entry.verse.surahNumber)/\(entry.verse.ayahNumber)")
+
+        VStack(alignment: .leading, spacing: isLarge ? 10 : 4) {
+            // Unobtrusive top-left badge + micro refresh icon keeps the entire upper-right Sun/Moon sky 100% open!
+            HStack(alignment: .center, spacing: 6) {
+                Text(isSmall ? "\(entry.verse.surahNumber):\(entry.verse.ayahNumber)" : entry.verse.reference)
+                    .font(.system(size: isLarge ? 11.5 : 10.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(skyGold)
+                    .lineLimit(1)
+                    .shadow(color: textShadow, radius: 3, x: 0, y: 1)
+                    .widgetAccentable()
+
+                Button(intent: CycleWidgetDailyVerseIntent()) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(skySecondary)
+                        .frame(width: 20, height: 20)
+                        .background(
+                            isGlass ? Color.primary.opacity(0.12) : Color.white.opacity(0.16),
+                            in: Circle()
+                        )
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 4)
+            }
+            .padding(.trailing, isSmall ? 54 : 86)
+
+            Spacer(minLength: 4)
+
+            VStack(alignment: .leading, spacing: isLarge ? 10 : 4.5) {
+                Text(entry.verse.arabic)
+                    .font(.custom("AmiriQuran-Regular", size: isLarge ? 24 : (isSmall ? 15.5 : 18)))
+                    .foregroundStyle(skyPrimary)
+                    .multilineTextAlignment(.trailing)
+                    .lineSpacing(isLarge ? 6 : 2.2)
+                    .lineLimit(isLarge ? 5 : 2)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+
+                Text(entry.verse.translation(for: lang))
+                    .font(.system(size: isLarge ? 13.5 : (isSmall ? 10.8 : 11.5), weight: .medium))
+                    .foregroundStyle(skySecondary)
+                    .lineSpacing(isLarge ? 3.5 : 1.6)
+                    .lineLimit(isLarge ? 4 : 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .shadow(color: textShadow, radius: 4, x: 0, y: 1.5)
+        }
+        .background {
+            WidgetGiantCelestialStage(
+                date: entry.date,
+                snapshot: snap,
+                hijriDay: hijriDay,
+                solarDiscDiameter: isLarge ? 58 : (isSmall ? 44 : 50),
+                lunarDiscDiameter: isLarge ? 78 : (isSmall ? 60 : 68),
+                anchorXFraction: isSmall ? 0.79 : 0.84,
+                anchorYFraction: isLarge ? 0.16 : 0.22,
+                transitDriftSpan: 8.0
+            )
+        }
+        .widgetURL(link)
+        .containerBackground(for: .widget) {
+            WidgetAstronomicalSkyBackdrop(
+                date: entry.date,
+                snapshot: snap,
+                biome: .alpineMirrorLake
+            )
+        }
+    }
+}
+
+struct AlQuranNatureVerseWidget: Widget {
+    let kind: String = "AlQuranNatureVerseWidget"
+
+    var body: some WidgetConfiguration {
+        let lang = AlQuranWidgetData.currentLanguage()
+        return StaticConfiguration(kind: kind, provider: DailyVerseProvider()) { entry in
+            NatureVerseWidgetView(entry: entry)
+        }
+        .configurationDisplayName(
+            AppLanguage.m(lang, en: "Verse · Nature Horizon", id: "Ayat · Ufuk Alam", nl: "Vers · Natuurhorizon", fr: "Verset · Horizon naturel", de: "Vers · Naturhorizont", zh: "经文 · 山水天际", ja: "聖句 · 自然と空")
+        )
+        .description(
+            AppLanguage.m(lang, en: "Daily Qur'an verse over an alpine mirror-lake with live sun, moon, and stars.", id: "Ayat Al-Qur'an di atas danau pegunungan detail dengan matahari, bulan, dan bintang.", nl: "Dagelijks Koranvers boven een bergmeer met zon, maan en sterren.", fr: "Verset du Coran sur un lac alpin avec soleil, lune et étoiles.", de: "Koranvers über einem Bergsee mit Sonne, Mond und Sternen.", zh: "高山镜湖与真实日月星空上的每日古兰经文。", ja: "鏡のような山岳湖と太陽・月・星空に浮かぶ聖句。")
+        )
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
+private struct DesertReadingWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let entry: ReadingProgressEntry
+
+    var body: some View {
+        let isGlass = (renderingMode != .fullColor)
+        let skyPrimary: Color = isGlass ? .primary : .white
+        let skySecondary: Color = isGlass ? .secondary : Color.white.opacity(0.84)
+        let duneGold: Color = isGlass ? .primary : Color(red: 1.00, green: 0.89, blue: 0.64)
+        let textShadow: Color = isGlass ? .clear : Color.black.opacity(0.45)
+        let lang = entry.language
+        let isSmall = (family == .systemSmall)
+        let snap = QuranPrayerCalculator.snapshot(now: entry.date, presetID: WidgetStoreBridge.snapshot().prayerCityPresetID)
+        let hijriDay = AlQuranWidgetData.hijriInfo(for: entry.date, lang: lang).day
+        let verseWord = AppLanguage.m(lang, en: "Verse", id: "Ayat", nl: "Vers", fr: "Verset", de: "Vers", zh: "第", ja: "第")
+        let verseText = "\(verseWord) \(entry.ayahNumber)"
+        let pageText = AppLanguage.pageLabel(lang, entry.pageNumber)
+        let pct = Int((min(1.0, Double(entry.allTimePages) / 604.0) * 100.0).rounded())
+        let dailyFrac = min(1.0, Double(entry.todayPages) / Double(max(1, entry.dailyGoal)))
+        let exactLink = URL(string: "alquran://ayah/\(entry.surahNumber)/\(entry.ayahNumber)")
+
+        VStack(alignment: .leading, spacing: 4) {
+            Text(AppLanguage.m(lang, en: "Last Read", id: "Terakhir Baca", nl: "Verder lezen", fr: "Lecture", de: "Weiterlesen", zh: "上次阅读", ja: "前回の続き"))
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(duneGold)
+                .padding(.trailing, isSmall ? 54 : 96)
+                .shadow(color: textShadow, radius: 3, x: 0, y: 1)
+
+            if !isSmall {
+                Text(entry.surahName)
+                    .font(.system(size: 20, weight: .bold))
+                    .tracking(-0.3)
+                    .foregroundStyle(skyPrimary)
+                    .lineLimit(1)
+                    .padding(.trailing, 92)
+                    .shadow(color: textShadow, radius: 4, x: 0, y: 1.5)
+            }
+
+            Spacer(minLength: 4)
+
+            if isSmall {
+                Text(entry.surahName)
+                    .font(.system(size: 17, weight: .bold))
+                    .tracking(-0.3)
+                    .foregroundStyle(skyPrimary)
+                    .lineLimit(1)
+                    .shadow(color: textShadow, radius: 4, x: 0, y: 1.5)
+            }
+
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(verseText) · \(pageText)")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(skySecondary)
+                        .lineLimit(1)
+
+                    Text("\(entry.todayPages)/\(entry.dailyGoal) · \(pct)%")
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundStyle(skySecondary.opacity(0.92))
+                }
+                .shadow(color: textShadow, radius: 3, x: 0, y: 1)
+
+                Spacer(minLength: 4)
+
+                if !isSmall {
+                    Text(entry.surahArabic)
+                        .font(.custom("AmiriQuran-Regular", size: 19))
+                        .foregroundStyle(skyPrimary.opacity(0.94))
+                        .shadow(color: textShadow, radius: 3, x: 0, y: 1)
+                }
+
+                // Compact unobtrusive +1 pill tucked cleanly in bottom-right dune foreground away from Sun/Moon!
+                Button(intent: LogWidgetPageReadIntent()) {
+                    Text(isSmall ? "+1" : AppLanguage.m(lang, en: "+1 Page", id: "+1 Hal", nl: "+1 Pag.", fr: "+1 Page", de: "+1 Seite", zh: "+1 页", ja: "+1 頁"))
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(skyPrimary)
+                        .padding(.horizontal, isSmall ? 8 : 10.5)
+                        .frame(height: 22)
+                        .background(
+                            isGlass ? Color.primary.opacity(0.16) : Color.white.opacity(0.19),
+                            in: Capsule(style: .continuous)
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(Color.white.opacity(isGlass ? 0.14 : 0.24), lineWidth: 0.55)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+
+            ProgressView(value: max(0.05, dailyFrac))
+                .tint(duneGold)
+                .padding(.top, 1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            WidgetGiantCelestialStage(
+                date: entry.date,
+                snapshot: snap,
+                hijriDay: hijriDay,
+                solarDiscDiameter: isSmall ? 46 : 52,
+                lunarDiscDiameter: isSmall ? 64 : 72,
+                anchorXFraction: isSmall ? 0.78 : 0.83,
+                anchorYFraction: 0.23,
+                transitDriftSpan: 8.0
+            )
+        }
+        .widgetURL(exactLink)
+        .containerBackground(for: .widget) {
+            WidgetAstronomicalSkyBackdrop(
+                date: entry.date,
+                snapshot: snap,
+                biome: .desertBarchanDunes
+            )
+        }
+    }
+}
+
+struct AlQuranDesertReadingWidget: Widget {
+    let kind: String = "AlQuranDesertReadingWidget"
+
+    var body: some WidgetConfiguration {
+        let lang = AlQuranWidgetData.currentLanguage()
+        return StaticConfiguration(kind: kind, provider: ReadingProgressProvider()) { entry in
+            DesertReadingWidgetView(entry: entry)
+        }
+        .configurationDisplayName(
+            AppLanguage.m(lang, en: "Reading · Desert Sky", id: "Bacaan · Langit Gurun", nl: "Lezen · Woestijnhemel", fr: "Lecture · Ciel du désert", de: "Lesen · Wüstenhimmel", zh: "阅读 · 大漠天际", ja: "読書 · 砂漠の空")
+        )
+        .description(
+            AppLanguage.m(lang, en: "Resume your last surah over wind-rippled desert dunes under sun, moon, and stars.", id: "Lanjutkan bacaan terakhir di atas bukit pasir gurun detail dengan matahari, bulan, dan bintang.", nl: "Verder lezen boven woestijnduinen met zon, maan en sterren.", fr: "Reprenez votre lecture sur des dunes du désert sous le soleil et la lune.", de: "Weiterlesen über feinen Wüstendünen unter Sonne, Mond und Sternen.", zh: "风纹大漠沙丘与真实日月星空下的诵读进度。", ja: "風紋の砂丘と太陽・月・星空で前回の続きから再開。")
+        )
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+private struct OceanTasbihWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let entry: TasbihWidgetEntry
+
+    private var phrase: (arabic: String, latin: String) {
+        let list = TasbihWidgetView.wheelPhrases
+        return list[abs(entry.phraseOverrideIndex) % list.count]
+    }
+
+    var body: some View {
+        let isGlass = (renderingMode != .fullColor)
+        let skyPrimary: Color = isGlass ? .primary : .white
+        let skySecondary: Color = isGlass ? .secondary : Color.white.opacity(0.84)
+        let seaGold: Color = isGlass ? .primary : Color(red: 0.98, green: 0.91, blue: 0.70)
+        let textShadow: Color = isGlass ? .clear : Color.black.opacity(0.45)
+        let isSmall = (family == .systemSmall)
+        let inCycle = entry.count % max(1, entry.cycle)
+        let frac = (entry.count > 0 && inCycle == 0) ? 1.0 : Double(inCycle) / Double(max(1, entry.cycle))
+        let snap = QuranPrayerCalculator.snapshot(now: entry.date, presetID: WidgetStoreBridge.snapshot().prayerCityPresetID)
+        let hijriDay = AlQuranWidgetData.hijriInfo(for: entry.date, lang: entry.language).day
+
+        VStack(alignment: .leading, spacing: 4) {
+            // Quiet top-left phrase toggle + micro reset circle keeps the right ocean sky completely unobstructed!
+            HStack(spacing: 5) {
+                Button(intent: CycleWidgetTasbihPhraseIntent()) {
+                    HStack(spacing: 3) {
+                        Text(phrase.latin)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8, weight: .bold))
+                    }
+                    .foregroundStyle(seaGold)
+                    .shadow(color: textShadow, radius: 3, x: 0, y: 1)
+                }
+                .buttonStyle(.plain)
+
+                if entry.count > 0 {
+                    Button(intent: ResetWidgetTasbihIntent()) {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(skySecondary)
+                            .frame(width: 19, height: 19)
+                            .background(
+                                isGlass ? Color.primary.opacity(0.12) : Color.white.opacity(0.15),
+                                in: Circle()
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer(minLength: 2)
+            }
+            .padding(.trailing, isSmall ? 52 : 94)
+
+            Spacer(minLength: 4)
+
+            // Seamless borderless ocean-tap counter area (zero heavy opaque box covering the ocean waves!)
+            Button(intent: IncrementWidgetTasbihIntent()) {
+                VStack(alignment: .leading, spacing: 3) {
+                    if !isSmall {
+                        Text(phrase.arabic)
+                            .font(.custom("AmiriQuran-Regular", size: 19.5))
+                            .foregroundStyle(skyPrimary.opacity(0.96))
+                            .lineLimit(1)
+                    }
+
+                    HStack(alignment: .lastTextBaseline, spacing: 6) {
+                        Text("\(inCycle)")
+                            .font(.system(size: isSmall ? 30 : 32, weight: .bold).monospacedDigit())
+                            .tracking(-0.9)
+                            .foregroundStyle(skyPrimary)
+                            .contentTransition(.numericText())
+
+                        Text("/ \(entry.cycle)")
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(seaGold)
+
+                        Spacer(minLength: 4)
+
+                        Text(
+                            isSmall
+                                ? "+1"
+                                : AppLanguage.m(entry.language, en: "Tap +1 · Total \(entry.count)", id: "Ketuk +1 · Total \(entry.count)", nl: "Tik +1 · \(entry.count)", fr: "+1 · Total \(entry.count)", de: "+1 · Gesamt \(entry.count)", zh: "轻点 +1 · 共 \(entry.count)", ja: "+1 · 計 \(entry.count)")
+                        )
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(skyPrimary.opacity(0.92))
+                        .padding(.horizontal, 8.5)
+                        .frame(height: 21)
+                        .background(
+                            isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.17),
+                            in: Capsule(style: .continuous)
+                        )
+                    }
+
+                    ProgressView(value: max(0.04, frac))
+                        .tint(seaGold)
+                }
+                .shadow(color: textShadow, radius: 4, x: 0, y: 1.5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .invalidatableContent()
+        }
+        .background {
+            WidgetGiantCelestialStage(
+                date: entry.date,
+                snapshot: snap,
+                hijriDay: hijriDay,
+                solarDiscDiameter: isSmall ? 44 : 50,
+                lunarDiscDiameter: isSmall ? 62 : 70,
+                anchorXFraction: isSmall ? 0.78 : 0.83,
+                anchorYFraction: 0.22,
+                transitDriftSpan: 8.0
+            )
+        }
+        .widgetURL(URL(string: "alquran://adhkar"))
+        .containerBackground(for: .widget) {
+            WidgetAstronomicalSkyBackdrop(
+                date: entry.date,
+                snapshot: snap,
+                biome: .turquoisePelagicSea,
+                terrainOpacity: 0.94
+            )
+        }
+    }
+}
+
+struct AlQuranOceanTasbihWidget: Widget {
+    let kind: String = "AlQuranOceanTasbihWidget"
+
+    var body: some WidgetConfiguration {
+        let lang = AlQuranWidgetData.currentLanguage()
+        return StaticConfiguration(kind: kind, provider: TasbihProvider()) { entry in
+            OceanTasbihWidgetView(entry: entry)
+        }
+        .configurationDisplayName(
+            AppLanguage.m(lang, en: "Tasbih · Ocean Horizon", id: "Tasbih · Ufuk Samudra", nl: "Tasbih · Oceaanhorizon", fr: "Tasbih · Horizon marin", de: "Tasbih · Ozeanhorizont", zh: "念珠 · 沧海天际", ja: "タスビーフ · 海と空")
+        )
+        .description(
+            AppLanguage.m(lang, en: "Count dhikr peacefully over shimmering ocean swells under live sun and moon.", id: "Hitung dzikir dengan tenang di atas kilau gelombang samudra bersama matahari dan bulan.", nl: "Tel dhikr boven glinsterende oceaangolven.", fr: "Comptez votre dhikr face à l’océan scintillant.", de: "Dhikr zählen über schimmernden Meereswellen.", zh: "在波光粼粼的海面与日月星空下静心计数赞词。", ja: "きらめく海原と太陽・月の下で静かにズィクルを数えます。")
+        )
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+private struct StarlitAdhkarWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let entry: AdhkarWidgetEntry
+
+    var body: some View {
+        let isGlass = (renderingMode != .fullColor)
+        let skyPrimary: Color = isGlass ? .primary : .white
+        let skySecondary: Color = isGlass ? .secondary : Color.white.opacity(0.82)
+        let starGold: Color = isGlass ? .primary : Color(red: 1.00, green: 0.91, blue: 0.70)
+        let textShadow: Color = isGlass ? .clear : Color.black.opacity(0.48)
+        let lang = entry.language
+        let isSmall = (family == .systemSmall)
+        let list = AdhkarWidgetProvider.items
+        let item = list[entry.itemIndex % list.count]
+        let hijriDay = AlQuranWidgetData.hijriInfo(for: entry.date, lang: lang).day
+        let phaseAngle = (Double(max(1, min(30, hijriDay))) / 29.53) * .pi
+        let moonIllum = max(0.14, min(1.0, sin(phaseAngle)))
+
+        VStack(alignment: .leading, spacing: 5) {
+            Text(isSmall ? AppLanguage.m(lang, en: "Adhkar", id: "Dzikir", nl: "Adhkar", fr: "Adhkar", de: "Adhkar", zh: "赞念", ja: "ズィクル") : item.title(lang))
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(starGold)
+                .lineLimit(1)
+                .padding(.trailing, isSmall ? 56 : 92)
+                .shadow(color: textShadow, radius: 3, x: 0, y: 1)
+
+            Spacer(minLength: 2)
+
+            Text(item.arabic)
+                .font(.custom("AmiriQuran-Regular", size: isSmall ? 17 : 20.5))
+                .foregroundStyle(skyPrimary)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(isSmall ? 2 : 1)
+                .minimumScaleFactor(0.76)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.trailing, isSmall ? 0 : 72)
+                .shadow(color: textShadow, radius: 4, x: 0, y: 1.5)
+
+            if !isSmall {
+                Text(item.meaning(lang))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(skySecondary)
+                    .lineLimit(1)
+                    .shadow(color: textShadow, radius: 3, x: 0, y: 1)
+            }
+
+            // Quiet low-profile translucent glass counter capsule at bottom
+            Button(intent: CountWidgetAdhkarIntent()) {
+                HStack(spacing: 6) {
+                    Text(AppLanguage.m(lang, en: "Recite", id: "Baca", nl: "Lees", fr: "Réciter", de: "Lesen", zh: "诵念", ja: "唱える"))
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Spacer()
+                    Text("\(entry.count)/\(item.target) · #\(entry.itemIndex + 1)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .contentTransition(.numericText())
+                }
+                .foregroundStyle(skyPrimary)
+                .padding(.horizontal, 10)
+                .frame(height: 23)
+                .background(
+                    isGlass ? Color.primary.opacity(0.14) : Color.white.opacity(0.16),
+                    in: Capsule(style: .continuous)
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(Color.white.opacity(isGlass ? 0.14 : 0.22), lineWidth: 0.55)
+                )
+            }
+            .buttonStyle(.plain)
+            .invalidatableContent()
+        }
+        .background {
+            GeometryReader { geo in
+                WidgetSelenographicMoonOrb(
+                    illumination: moonIllum,
+                    diameter: isSmall ? 64 : 74,
+                    isWaxing: hijriDay <= 15,
+                    glowIntensity: 1.2
+                )
+                .position(x: geo.size.width * (isSmall ? 0.79 : 0.85), y: geo.size.height * 0.24)
+            }
+            .allowsHitTesting(false)
+        }
+        .widgetURL(URL(string: "alquran://adhkar"))
+        .containerBackground(for: .widget) {
+            WidgetNocturnalLunarBackdrop(biome: .galacticObservatoryMassif)
+        }
+    }
+}
+
+struct AlQuranStarlitAdhkarWidget: Widget {
+    let kind: String = "AlQuranStarlitAdhkarWidget"
+
+    var body: some WidgetConfiguration {
+        let lang = AlQuranWidgetData.currentLanguage()
+        return StaticConfiguration(kind: kind, provider: AdhkarWidgetProvider()) { entry in
+            StarlitAdhkarWidgetView(entry: entry)
+        }
+        .configurationDisplayName(
+            AppLanguage.m(lang, en: "Adhkar · Starlit Valley", id: "Dzikir · Lembah Bintang", nl: "Adhkar · Sterrenvallei", fr: "Adhkar · Vallée étoilée", de: "Adhkar · Sternental", zh: "赞念 · 银河山谷", ja: "ズィクル · 星空の谷")
+        )
+        .description(
+            AppLanguage.m(lang, en: "Daily remembrance beneath a Milky Way starfield, lunar glow, and mountain ridge.", id: "Dzikir harian di bawah taburan bintang Bima Sakti, cahaya bulan, dan punggung gunung.", nl: "Dagelijkse adhkar onder de Melkweg en maan.", fr: "Adhkar quotidien sous la Voie lactée et la lune.", de: "Tägliches Gedenken unter Milchstraße und Mond.", zh: "璀璨银河、真实月相与高山天际下的每日赞念。", ja: "天の川と月明かりの山稜に抱かれる日々のズィクル。")
+        )
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+// MARK: - Widget Bundle Entry Point (12 Per-Pixel Atmospheric & Nature Widgets + 2 Minimalist Variations + 2 Live Activities!)
+
+private struct AlQuranNatureWidgetBundle: WidgetBundle {
+    var body: some Widget {
+        AlQuranNatureVerseWidget()
+        AlQuranDesertReadingWidget()
+        AlQuranOceanTasbihWidget()
+        AlQuranStarlitAdhkarWidget()
+    }
+}
 
 private struct AlQuranCompanionWidgetBundle: WidgetBundle {
     var body: some Widget {
@@ -4788,6 +5835,7 @@ struct AlQuranWidgetBundle: WidgetBundle {
         AlQuranHijriCalendarWidget()
         AlQuranDailyVerseWidget()
         AlQuranReadingWidget()
+        AlQuranNatureWidgetBundle().body
         AlQuranCompanionWidgetBundle().body
     }
 }
