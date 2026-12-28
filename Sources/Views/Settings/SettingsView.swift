@@ -186,6 +186,13 @@ struct SettingsView: View {
         return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
     }
 
+    private static func liquidGlide(_ edge0: CGFloat, _ edge1: CGFloat, _ x: CGFloat, launchWeight: CGFloat = 0.58) -> CGFloat {
+        let t = min(1.0, max(0.0, (x - edge0) / max(0.0001, edge1 - edge0)))
+        let decel = 1.0 - (1.0 - t) * (1.0 - t)
+        let quintic = t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+        return launchWeight * decel + (1.0 - launchWeight) * quintic
+    }
+
     private static func cubicBezier(_ p0: CGFloat, _ p1: CGFloat, _ p2: CGFloat, _ p3: CGFloat, _ u: CGFloat) -> CGFloat {
         let inv = 1.0 - u
         let inv2 = inv * inv
@@ -207,17 +214,17 @@ struct SettingsView: View {
         // Guaranteed 0.0 at rest (meLiveScrollY <= 2.0) — begins condensing ONLY as the user actually scrolls!
         let restTop = max(50.0, streakCardRestingRect.minY)
         let triggerY = restTop - 2.0
-        let span = max(132.0, rect.height * 0.96)
+        let span = max(124.0, rect.height * 0.88)
         return min(1.0, max(0.0, (triggerY - rect.minY) / span))
     }
 
     private var streakPillLandingSquish: CGSize {
         let p = streakMorphProgress
-        guard p > 0.74 && p < 0.999 else { return CGSize(width: 1.0, height: 1.0) }
-        let u = (p - 0.74) / 0.259
-        let wave = sin(u * .pi * 1.85) * (1.0 - u * 0.42)
-        let sx = 1.0 + wave * 0.072
-        let sy = 1.0 / max(0.88, sqrt(max(0.80, sx)))
+        guard p > 0.78 && p < 0.999 else { return CGSize(width: 1.0, height: 1.0) }
+        let u = (p - 0.78) / 0.219
+        let wave = sin(u * .pi)
+        let sx = 1.0 + wave * 0.032
+        let sy = 1.0 + wave * 0.032
         return CGSize(width: sx, height: sy)
     }
 
@@ -566,10 +573,10 @@ struct SettingsView: View {
                               !isEditingProfileName,
                               settingsPath.isEmpty else { return }
                         let p = streakMorphProgress
-                        if p > 0.08 && p < 0.92 {
-                            withAnimation(.interpolatingSpring(mass: 0.72, stiffness: 250, damping: 24)) {
+                        if p > 0.06 && p < 0.94 {
+                            withAnimation(.spring(duration: 0.34, bounce: 0.04)) {
                                 if p >= 0.44 {
-                                    meScrollProxy.scrollTo("me-post-streak-anchor", anchor: UnitPoint(x: 0.5, y: 0.08))
+                                    meScrollProxy.scrollTo("me-post-streak-anchor", anchor: UnitPoint(x: 0.5, y: 0.085))
                                 } else {
                                     meScrollProxy.scrollTo("settings-root-top", anchor: .top)
                                 }
@@ -580,9 +587,9 @@ struct SettingsView: View {
                         let rawY = geo.contentOffset.y + geo.contentInsets.top
                         let maxOffset = max(1, geo.contentSize.height - geo.containerSize.height)
                         let clamped = min(max(-72.0, rawY), maxOffset)
-                        // Sub-pixel 0.5pt tracking strictly inside the 268pt Streak Card morph horizon; locked beyond 268pt for 0% root body diffing!
+                        // Ultra-fine 0.05pt Retina sub-pixel tracking inside the 268pt Streak Card morph horizon for locked 120Hz fluidity; locked beyond 268pt for 0% root body diffing!
                         if clamped <= 268.0 {
-                            return (clamped * 2.0).rounded() * 0.5
+                            return (clamped * 20.0).rounded() * 0.05
                         }
                         return 268.0
                     } action: { oldY, nextY in
@@ -671,21 +678,21 @@ struct SettingsView: View {
                             .accessibilityLabel(L.continueButton(lang))
                         } else {
                             // STRICT SINGLE-CAPSULE OWNERSHIP:
-                            // - streakMorphP < 0.34: Greeting capsule retracts smoothly & unmounts completely at 0.34
-                            // - 0.34 <= streakMorphP < 0.996: ZERO header capsule mounted (floatingMeStreakMorphVessel ALONE owns the screen — impossible to double-border!)
+                            // - streakMorphP < 0.28: Greeting capsule retracts cleanly upward & unmounts completely at 0.28 before the condensing Streak capsule enters the header band!
+                            // - 0.28 <= streakMorphP < 0.996: ZERO header capsule mounted (floatingMeStreakMorphVessel ALONE owns the screen — impossible to double-border!)
                             // - streakMorphP >= 0.996: Exact 1-frame pixel-locked handoff to docked Streak capsule!
                             let pillSquish = streakPillLandingSquish
 
                             ZStack(alignment: .leading) {
                                 Color.clear
                                     .frame(
-                                        width: streakMorphP >= 0.34 ? streakPillMeasuredWidth : greetingPillNaturalWidth,
+                                        width: streakMorphP >= 0.28 ? streakPillMeasuredWidth : greetingPillNaturalWidth,
                                         height: 40
                                     )
                                     .allowsHitTesting(false)
 
-                                if streakMorphP < 0.34 {
-                                    let greetEase = Self.smootherStep(0.0, 0.33, streakMorphP)
+                                if streakMorphP < 0.28 {
+                                    let greetEase = Self.smootherStep(0.0, 0.27, streakMorphP)
                                     Button {
                                         beginProfileNameEdit()
                                     } label: {
@@ -700,9 +707,9 @@ struct SettingsView: View {
                                         y: (2.0 - profileNameJellyScale) * (1.0 - 0.08 * greetEase),
                                         anchor: .leading
                                     )
-                                    .offset(y: -7.0 * greetEase)
+                                    .offset(y: -8.0 * greetEase)
                                     .opacity(Double(1.0 - greetEase))
-                                    .allowsHitTesting(streakMorphP < 0.16)
+                                    .allowsHitTesting(streakMorphP < 0.14)
                                 } else if streakMorphP >= 0.996 {
                                     Button {
                                         QuranHaptics.selection()
@@ -714,8 +721,8 @@ struct SettingsView: View {
                                             lang: lang
                                         )
                                         .frame(width: streakPillMeasuredWidth, height: 40, alignment: .leading)
-                                        .contentShape(Capsule(style: .continuous))
-                                        .quranGlassCapsule(interactive: true)
+                                        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                        .quranMorphingLiquidGlass(cornerRadius: 20, interactive: true)
                                     }
                                     .buttonStyle(.plain)
                                     .scaleEffect(
@@ -1012,9 +1019,10 @@ struct SettingsView: View {
         lang: AppLanguage
     ) -> some View {
         let isDark = isDarkResolved
-        let cardRect = streakLiveRect
-        let startW = max(220, cardRect.width)
-        let startH = max(126, cardRect.height)
+        let restRect = streakCardRestingRect
+        let startW = max(220, restRect.width)
+        let startH = max(126, restRect.height)
+        let triggerY = max(50.0, restRect.minY) - 2.0
         let targetW = max(136, streakPillMeasuredWidth)
         let targetH: CGFloat = 40.0
 
@@ -1022,54 +1030,47 @@ struct SettingsView: View {
         let targetMidX: CGFloat = targetMinX + targetW * 0.5
         let targetMidY: CGFloat = greetingPillRestingRect.height > 10 ? greetingPillRestingRect.midY : 26.0
 
-        let u = Self.smootherStep(0.0, 1.0, rawP)
-        let flowBell = sin(u * .pi)
-        let velImpulse = min(0.85, max(-0.85, meScrollVelocityY)) * flowBell
+        let u = Self.liquidGlide(0.0, 1.0, rawP, launchWeight: 0.56)
 
-        // Smooth viscoelastic ("kenyal") gathering that converges to exact (targetW, 40.0) at rawP == 1.0 (0.0pt error!)
-        let hGather = Self.smootherStep(0.0, 0.74, rawP)
-        let wGather = Self.smootherStep(0.02, 0.90, rawP)
-        let baseW = startW + (targetW - startW) * pow(wGather, 0.76)
-        let baseH = startH + (targetH - startH) * pow(hGather, 0.70)
+        // Instant-response smooth condensation into exact (targetW, 40.0) at rawP == 1.0 (0.0pt geometric error, zero blob distortion!)
+        let hEase = Self.liquidGlide(0.0, 0.70, rawP, launchWeight: 0.56)
+        let wEase = Self.liquidGlide(0.0, 0.86, rawP, launchWeight: 0.48)
+        let baseW = startW + (targetW - startW) * wEase
+        let baseH = startH + (targetH - startH) * hEase
 
-        let neckWave = sin(u * .pi)
-        let stretchY = 1.0 + neckWave * 0.062 + abs(velImpulse) * 0.052
-        let squishX = 1.0 / max(0.86, sqrt(stretchY))
+        let velBreath = sin(rawP * .pi) * min(0.022, abs(meScrollVelocityY) * 0.026)
+        let stretchY = 1.0 + velBreath
+        let squishX = 1.0 / max(0.96, sqrt(stretchY))
 
         let liveW = baseW * squishX
         let liveH = baseH * stretchY
-        let liveCornerRadius = min(liveH * 0.5, 22.0 + (20.0 - 22.0) * u)
 
-        let p0X = cardRect.midX
-        let p0Y = cardRect.midY
+        let maxR = min(liveW, liveH) * 0.5
+        let startRoundFrac = min(1.0, 22.0 / max(22.0, min(startW, startH) * 0.5))
+        let roundEase = Self.liquidGlide(0.0, 0.68, rawP, launchWeight: 0.45)
+        let liveCornerRadius = maxR * (startRoundFrac + (1.0 - startRoundFrac) * roundEase)
+        let liveShape = RoundedRectangle(cornerRadius: liveCornerRadius, style: .continuous)
+
+        // Anchored trigger-line trajectory with 1:1 finger-tracking launch: stays cleanly below the header bar while Greeting Pill retracts (0.0 ..< 0.28), then glides smoothly into the top-left Pillbar socket!
+        let p0X = restRect.midX
+        let p0Y = triggerY + startH * 0.5
         let dx = targetMidX - p0X
-        let dy = targetMidY - p0Y
-        let p1X = p0X + dx * 0.58
-        let p1Y = p0Y + dy * 0.28
-        let p2X = targetMidX - dx * 0.06
-        let p2Y = targetMidY + 11.0 * flowBell
+        let p1X = p0X + dx * 0.66
+        let p1Y = p0Y - 30.0
+        let p2X = targetMidX
+        let p2Y = targetMidY + 20.0
 
         let liveMidX = Self.cubicBezier(p0X, p1X, p2X, targetMidX, u)
         let liveMidY = Self.cubicBezier(p0Y, p1Y, p2Y, targetMidY, u)
-        let pullDirX = max(-1.0, min(-0.35, dx / 75.0))
-        let streamTiltDeg = Double(min(3.4, max(-3.4, (dx / 160.0) * 2.8)) * sin(u * .pi))
 
-        let liveShape = QuranLiquidFunnelDropShape(
-            progress: u,
-            pullDirectionX: pullDirX,
-            baseCornerRadius: liveCornerRadius,
-            velocityImpulse: velImpulse
-        )
-
-        // PROGRESSIVE EARLY LIQUEFACTION: hardware-composited opacity + keystone warp + chromatic liquid glass swirl (zero per-frame Gaussian blur texture churn!)
-        let vesselVisibility: Double = 1.0
-        let nocturnalBackdropAlpha = Double(1.0 - Self.smootherStep(0.06, 0.42, rawP))
-        let glassCapsuleAlpha = Double(Self.smootherStep(0.04, 0.26, rawP))
-        let cardAuxDetailsAlpha = Double(1.0 - Self.smootherStep(0.02, 0.26, rawP))
-        let pillInkBlend = Double(Self.smootherStep(0.24, 0.66, rawP))
+        // Clean optical cross-dissolve from starry nocturnal card directly into crystal-clear native iOS 26 / 27 Liquid Glass!
+        let nocturnalBackdropAlpha = Double(1.0 - Self.smootherStep(0.08, 0.54, rawP))
+        let cardAuxDetailsAlpha = Double(1.0 - Self.smootherStep(0.02, 0.30, rawP))
+        let pillInkBlend = Double(Self.smootherStep(0.24, 0.64, rawP))
+        let cardShadowOpacity = (isDark ? 0.32 : 0.12) * Double(1.0 - u)
 
         // Continuous Closed-Form Moon Trajectory inside the vessel: (43, 45) @ 54pt -> (20.75, 20) @ 25.5pt!
-        let moonEase = Self.smootherStep(0.0, 0.86, rawP)
+        let moonEase = Self.smootherStep(0.0, 0.84, rawP)
         let liveMoonSize: CGFloat = 54.0 + (25.5 - 54.0) * moonEase
         let liveMoonCenterX: CGFloat = 43.0 + (20.75 - 43.0) * moonEase
         let liveMoonCenterY: CGFloat = 45.0 + (20.0 - 45.0) * moonEase
@@ -1086,43 +1087,16 @@ struct SettingsView: View {
         let cycleDay = days > 0 ? (((days - 1) % 30) + 1) : 0
         let todayPillars = store.todayCompletedHabitPillarsCount
 
-        let lensMeniscusOpacity = Double(flowBell) * (isDark ? 0.52 : 0.84) * vesselVisibility
-        let shadowAlpha = (isDark ? 0.36 : 0.14) * vesselVisibility
-
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .allowsHitTesting(false)
             .overlay(alignment: .topLeading) {
-                ZStack(alignment: .topLeading) {
-                    // C2 Metaball Liquid Glass neck pulling the lunar droplet into the top-left Pillbar socket!
-                    QuranMetaballLiquidBridgeView(
-                        progress: rawP,
-                        sourceCenter: CGPoint(x: liveMidX - liveW * 0.22, y: liveMidY - liveH * 0.16),
-                        targetCenter: CGPoint(x: targetMinX + 26.0, y: targetMidY),
-                        sourceSpan: CGSize(width: min(liveW, 96), height: liveH),
-                        targetHeight: targetH,
-                        tint: t.accent,
-                        isDark: isDark
-                    )
-
+                Button {
+                    QuranHaptics.selection()
+                    scrollToMeTopTick &+= 1
+                } label: {
                     ZStack(alignment: .topLeading) {
-                        if glassCapsuleAlpha > 0.01 {
-                            Color.clear
-                                .quranGlassShape(liveShape)
-                                .opacity(glassCapsuleAlpha)
-                        }
-
-                        // Translucent refracted nocturnal-indigo & lunar-gold liquid swirl clearing into pure Liquid Glass
-                        QuranLiquidChromaticSwirlView(
-                            progress: rawP,
-                            pullDirectionX: pullDirX,
-                            primaryTint: Color(red: 0.12, green: 0.18, blue: 0.38),
-                            secondaryTint: t.accent,
-                            highlightTint: Color(red: 1.0, green: 0.94, blue: 0.78),
-                            isDark: isDark
-                        )
-
-                        if nocturnalBackdropAlpha > 0.01 {
+                        if nocturnalBackdropAlpha > 0.005 {
                             ZStack {
                                 LinearGradient(
                                     colors: [
@@ -1148,12 +1122,12 @@ struct SettingsView: View {
                                     brightnessScale: 1.05
                                 )
                             }
-                            .modifier(QuranLiquidKeystoneWarpEffect(progress: u, pullDirectionX: pullDirX))
+                            .frame(width: liveW, height: liveH)
+                            .clipShape(liveShape)
                             .opacity(nocturnalBackdropAlpha)
                         }
 
-                        // Complete Card Auxiliary Details (30-day progress + full 3-column bottom bar) melting cleanly into liquid glass
-                        if cardAuxDetailsAlpha > 0.01 {
+                        if cardAuxDetailsAlpha > 0.005 {
                             VStack(alignment: .leading, spacing: 15) {
                                 HStack {
                                     Spacer()
@@ -1221,22 +1195,23 @@ struct SettingsView: View {
                             }
                             .padding(16)
                             .frame(width: startW, height: startH, alignment: .topLeading)
-                            .modifier(QuranLiquidKeystoneWarpEffect(progress: u, pullDirectionX: pullDirX))
                             .scaleEffect(
                                 x: max(0.20, liveW / startW),
                                 y: max(0.20, liveH / startH),
                                 anchor: .topLeading
                             )
+                            .frame(width: liveW, height: liveH, alignment: .topLeading)
+                            .clipShape(liveShape)
                             .opacity(cardAuxDetailsAlpha)
                         }
 
-                        // Unbroken Living 3D Rotating Selenographic Moon Gliding Buoyantly Inside the Liquid Stream!
+                        // Unbroken Living 3D Rotating Selenographic Moon Gliding Seamlessly Into the Liquid Glass Pillbar!
                         ZStack {
                             Circle()
                                 .fill(
                                     RadialGradient(
                                         colors: [
-                                            Color(red: 1.0, green: 0.97, blue: 0.88).opacity(0.26 * (1.0 - pillInkBlend)),
+                                            Color(red: 1.0, green: 0.97, blue: 0.88).opacity(0.24 * (1.0 - pillInkBlend)),
                                             .clear
                                         ],
                                         center: .center,
@@ -1253,24 +1228,23 @@ struct SettingsView: View {
                                 haloPulse: true,
                                 tokens: nocturnalTokens,
                                 isDark: true,
-                                isPaused: true
+                                isPaused: false
                             )
                             .frame(width: liveMoonSize, height: liveMoonSize)
                             .shadow(
                                 color: isDark
-                                    ? Color(red: 1.0, green: 0.96, blue: 0.86).opacity(0.24)
-                                    : Color.black.opacity(0.18 * pillInkBlend),
-                                radius: 5,
+                                    ? Color(red: 1.0, green: 0.96, blue: 0.86).opacity(0.26)
+                                    : Color.black.opacity(0.20 * pillInkBlend),
+                                radius: 4.5,
                                 x: 0,
                                 y: 1.5
                             )
                         }
                         .position(x: liveMoonCenterX, y: liveMoonCenterY)
-                        .opacity(vesselVisibility)
 
                         // Smoothly Condensing Streak Count & Lunar Phase Readout Beside the Rotating Moon
+                        let textSpanW = max(80, liveW - textLeadingX - 10)
                         ZStack(alignment: .leading) {
-                            // Card-scale two-line nocturnal typography
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                                     Text("\(days)")
@@ -1287,9 +1261,8 @@ struct SettingsView: View {
                                     .lineLimit(1)
                             }
                             .scaleEffect(countScale, anchor: .leading)
-                            .opacity((1.0 - pillInkBlend) * vesselVisibility)
+                            .opacity(1.0 - pillInkBlend)
 
-                            // Pillbar-scale single-line Liquid Glass typography
                             HStack(alignment: .firstTextBaseline, spacing: 4.5) {
                                 Text("\(days)")
                                     .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
@@ -1306,60 +1279,30 @@ struct SettingsView: View {
                                     .foregroundStyle(t.accent)
                                     .lineLimit(1)
                             }
-                            .opacity(pillInkBlend * vesselVisibility)
+                            .opacity(pillInkBlend)
                         }
-                        .frame(width: max(80, liveW - textLeadingX - 10), height: liveH, alignment: .leading)
+                        .frame(width: textSpanW, height: liveH, alignment: .leading)
                         .position(
-                            x: textLeadingX + max(80, liveW - textLeadingX - 10) * 0.5,
+                            x: textLeadingX + textSpanW * 0.5,
                             y: textCenterY
                         )
-
-                        if lensMeniscusOpacity > 0.01 {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: Color.white.opacity(isDark ? 0.26 : 0.58), location: 0.0),
-                                    .init(color: Color.white.opacity(0.05), location: 0.36),
-                                    .init(color: .clear, location: 0.72),
-                                    .init(color: t.accent.opacity(isDark ? 0.16 : 0.12), location: 1.0)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                            .opacity(lensMeniscusOpacity * 0.72)
-                        }
                     }
                     .frame(width: liveW, height: liveH, alignment: .topLeading)
-                    .clipShape(liveShape)
-                    .overlay {
-                        if lensMeniscusOpacity > 0.01 {
-                            liveShape
-                                .stroke(
-                                    LinearGradient(
-                                        stops: [
-                                            .init(color: Color.white.opacity(isDark ? 0.62 : 0.96), location: 0.0),
-                                            .init(color: t.accent.opacity(0.32), location: 0.52),
-                                            .init(color: Color.white.opacity(isDark ? 0.18 : 0.42), location: 1.0)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    lineWidth: 1.1
-                                )
-                                .opacity(lensMeniscusOpacity)
-                        }
-                    }
+                    .quranMorphingLiquidGlass(cornerRadius: liveCornerRadius, interactive: true)
                     .shadow(
-                        color: Color.black.opacity(shadowAlpha),
-                        radius: 15.0 - 7.5 * u,
+                        color: Color.black.opacity(cardShadowOpacity),
+                        radius: 14.0 * (1.0 - u),
                         x: 0,
-                        y: 6.0 - 3.5 * u
+                        y: 6.0 * (1.0 - u)
                     )
-                    .rotationEffect(.degrees(streamTiltDeg))
-                    .offset(
-                        x: liveMidX - liveW * 0.5,
-                        y: liveMidY - liveH * 0.5
-                    )
+                    .contentShape(liveShape)
                 }
+                .buttonStyle(.plain)
+                .allowsHitTesting(rawP > 0.72)
+                .offset(
+                    x: liveMidX - liveW * 0.5,
+                    y: liveMidY - liveH * 0.5
+                )
             }
     }
 
