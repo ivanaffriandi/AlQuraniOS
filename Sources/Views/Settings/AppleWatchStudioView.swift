@@ -27,6 +27,9 @@ struct AppleWatchSettingsStudioView: View {
     @State private var simWaveTick: Int = 0
     @State private var simHomeTopBlurProgress: CGFloat = 0.0
     @State private var simReaderTopBlurProgress: CGFloat = 0.0
+    @State private var simShowPhraseOverlay: Bool = false
+    @State private var simPhraseSlideDir: Int = 1
+    @State private var simMoonShimmer: Double = 0.0
 
     private var isWatchConnected: Bool {
         watchSync.isPaired || watchSync.isReachable || devSimulateWatchConnected
@@ -1247,38 +1250,48 @@ struct AppleWatchSettingsStudioView: View {
         let displayWithin = completedJustNow ? cycle : within
         let progress = Double(displayWithin) / Double(cycle)
         let completedRounds = store.tasbihCount / cycle
-        let centralLunarIllum = 0.26 + 0.74 * progress
+        let centralLunarIllum = 0.24 + 0.76 * progress
         let spaceFill = Color.white.opacity(0.14)
         let spaceBorder = Color.white.opacity(0.16)
         let spaceGold = Color(red: 0.96, green: 0.82, blue: 0.52)
 
         ZStack {
-            // Real Deep Outer-Space Starfield & Milky Way Galactic Dust Backdrop
+            // Real Deep Outer-Space Starfield & Star-Resolved Milky Way Backdrop
             SimWatchDeepSpaceCosmosView(themeTint: spec.isLight ? spec.accent : spec.top)
 
-            VStack(spacing: 4) {
-                // Top Minimal Row: Crisp Luminous Count on Left + Single Official App Logo Button on Right!
+            VStack(spacing: 2) {
+                // Top Minimal Row: 1-Tap Cycle Counter (`22 /33` -> toggles `33` <-> `99`) + Official App Logo Orb!
                 HStack(alignment: .center, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text("\(displayWithin)")
-                            .font(.system(size: 14.5, weight: .bold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(Color.white)
-                            .contentTransition(.numericText())
-                        Text("/\(cycle)")
-                            .font(.system(size: 9.2, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(Color.white.opacity(0.68))
-                        if completedRounds > 0 {
-                            Text("· \(completedRounds)×")
-                                .font(.system(size: 8.8, weight: .semibold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(spaceGold)
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(.spring(duration: 0.26)) {
+                            store.tasbihCycle = (store.tasbihCycle == 33) ? 99 : 33
+                        }
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 2) {
+                            Text("\(displayWithin)")
+                                .font(.system(size: 14.5, weight: .bold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(Color.white)
+                                .contentTransition(.numericText())
+                            Text("/\(cycle)")
+                                .font(.system(size: 9.2, weight: .semibold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(Color.white.opacity(0.68))
+                                .contentTransition(.numericText())
+                            if completedRounds > 0 {
+                                Text("· \(completedRounds)×")
+                                    .font(.system(size: 8.8, weight: .semibold, design: .rounded).monospacedDigit())
+                                    .foregroundStyle(spaceGold)
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
 
                     Spacer(minLength: 2)
 
                     Button {
                         QuranHaptics.selection()
                         withAnimation(.spring(duration: 0.30, bounce: 0.10)) {
+                            simShowPhraseOverlay = false
                             simIsDzikirMode = false
                         }
                     } label: {
@@ -1300,63 +1313,183 @@ struct AppleWatchSettingsStudioView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 9)
 
-                Spacer(minLength: 0)
+                // Full Middle Space Tap Zone + 3D Crater-Terminator Selenographic Moon
+                ZStack {
+                    Color.white.opacity(0.001)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                // CENTER HERO: Free-Floating Glowing 3D Selenographic Moon in Deep Starry Outer Space (ZERO Ring!)
-                SimWatchGlowingDeepSpaceMoon(
-                    illumination: centralLunarIllum,
-                    rotationStep: store.tasbihCount,
-                    diameter: 76,
-                    isFullMoonMilestone: completedJustNow
-                )
-                .contentShape(Circle())
+                    SimWatchGlowingDeepSpaceMoon(
+                        illumination: centralLunarIllum,
+                        rotationStep: store.tasbihCount,
+                        diameter: 74,
+                        isFullMoonMilestone: completedJustNow,
+                        tapShimmer: simMoonShimmer
+                    )
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
                 .onTapGesture {
+                    guard !simShowPhraseOverlay else { return }
                     QuranHaptics.light()
-                    withAnimation(.spring(duration: 0.28)) {
+                    withAnimation(.spring(duration: 0.16, bounce: 0.22)) {
                         store.tasbihCount = (store.tasbihCount + 1) % (cycle * 4)
                         simWaveTick &+= 1
+                        simMoonShimmer = 1.0
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                        withAnimation(.spring(duration: 0.32)) {
+                            simMoonShimmer = 0.0
+                        }
                     }
                 }
                 .onLongPressGesture(minimumDuration: 0.5) {
+                    guard !simShowPhraseOverlay else { return }
                     QuranHaptics.selection()
                     withAnimation(.spring(duration: 0.3)) {
                         store.tasbihCount = 0
                     }
                 }
 
-                Spacer(minLength: 0)
-
-                // Native watchOS 26 / 27 Liquid Glass Dhikr Phrase Button Floating Over Deep Space
-                Button {
-                    QuranHaptics.selection()
-                    withAnimation(.spring(duration: 0.25)) {
-                        store.tasbihPhraseIndex = (dhikrIdx + 1) % Self.dhikrCatalog.count
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        SimWatchAutoMarqueeText(
-                            text: dhikr.latin,
-                            font: .system(size: 9.8, weight: .semibold),
-                            color: .white,
-                            isRTL: false,
-                            height: 20
+                // Bottom Sacred Phrase Deck: Luminous Arabic Calligraphy + Swipeable / 1-Tap Liquid Glass Pill!
+                VStack(spacing: 2.5) {
+                    SimWatchAutoMarqueeText(
+                        text: dhikr.arabic,
+                        font: watchSwiftUIFont(choice: store.watchConfig.arabicFont, size: 13),
+                        color: Color(red: 0.98, green: 0.97, blue: 0.93),
+                        isRTL: true,
+                        height: 18
+                    )
+                    .id("sim-ar-\(dhikrIdx)")
+                    .transition(
+                        .asymmetric(
+                            insertion: .offset(x: CGFloat(simPhraseSlideDir) * 14).combined(with: .opacity),
+                            removal: .offset(x: CGFloat(-simPhraseSlideDir) * 14).combined(with: .opacity)
                         )
-                        .frame(maxWidth: .infinity)
+                    )
+                    .padding(.horizontal, 14)
 
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 8.2, weight: .bold))
-                            .foregroundStyle(Color.white.opacity(0.68))
+                    Button {
+                        QuranHaptics.selection()
+                        withAnimation(.spring(duration: 0.28, bounce: 0.10)) {
+                            simShowPhraseOverlay = true
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 7.5, weight: .bold))
+                                .foregroundStyle(Color.white.opacity(0.36))
+
+                            SimWatchAutoMarqueeText(
+                                text: dhikr.latin,
+                                font: .system(size: 9.6, weight: .semibold),
+                                color: .white,
+                                isRTL: false,
+                                height: 18
+                            )
+                            .id("sim-lat-\(dhikrIdx)")
+                            .frame(maxWidth: .infinity)
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 7.5, weight: .bold))
+                                .foregroundStyle(Color.white.opacity(0.36))
+                        }
+                        .padding(.horizontal, 9)
+                        .frame(height: 23.5)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .background(spaceFill, in: Capsule())
+                        .overlay(Capsule().strokeBorder(spaceBorder, lineWidth: 0.65))
                     }
-                    .padding(.horizontal, 10)
-                    .frame(height: 25)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .background(spaceFill, in: Capsule())
-                    .overlay(Capsule().strokeBorder(spaceBorder, lineWidth: 0.65))
+                    .buttonStyle(.plain)
+                    .environment(\.colorScheme, .dark)
+                    .padding(.horizontal, 12)
                 }
-                .buttonStyle(.plain)
-                .environment(\.colorScheme, .dark)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 10)
+                .padding(.bottom, 9)
+            }
+            .blur(radius: simShowPhraseOverlay ? 4.5 : 0)
+            .scaleEffect(simShowPhraseOverlay ? 0.96 : 1.0)
+            .opacity(simShowPhraseOverlay ? 0.35 : 1.0)
+            .allowsHitTesting(!simShowPhraseOverlay)
+            .gesture(
+                DragGesture(minimumDistance: 18)
+                    .onEnded { val in
+                        guard !simShowPhraseOverlay else { return }
+                        if abs(val.translation.width) > abs(val.translation.height) * 1.2 {
+                            let total = Self.dhikrCatalog.count
+                            if val.translation.width < -18 {
+                                QuranHaptics.selection()
+                                simPhraseSlideDir = 1
+                                withAnimation(.spring(duration: 0.30, bounce: 0.12)) {
+                                    store.tasbihPhraseIndex = (dhikrIdx + 1) % total
+                                }
+                            } else if val.translation.width > 18 {
+                                QuranHaptics.selection()
+                                simPhraseSlideDir = -1
+                                withAnimation(.spring(duration: 0.30, bounce: 0.12)) {
+                                    store.tasbihPhraseIndex = (dhikrIdx - 1 + total) % total
+                                }
+                            }
+                        }
+                    }
+            )
+
+            // 1-Tap Frosted Liquid Glass Phrase Overlay Right Over the Softly Blurred Glowing Moon!
+            if simShowPhraseOverlay {
+                ZStack {
+                    Color.black.opacity(0.30)
+                        .onTapGesture {
+                            withAnimation(.spring(duration: 0.26)) {
+                                simShowPhraseOverlay = false
+                            }
+                        }
+
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 5) {
+                            Color.clear.frame(height: 6)
+                            ForEach(Self.dhikrCatalog, id: \.index) { item in
+                                let sel = (item.index == dhikrIdx)
+                                Button {
+                                    QuranHaptics.selection()
+                                    simPhraseSlideDir = item.index >= dhikrIdx ? 1 : -1
+                                    withAnimation(.spring(duration: 0.28, bounce: 0.10)) {
+                                        store.tasbihPhraseIndex = item.index
+                                        simShowPhraseOverlay = false
+                                    }
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        SimWatchAutoMarqueeText(
+                                            text: item.arabic,
+                                            font: watchSwiftUIFont(choice: store.watchConfig.arabicFont, size: 12),
+                                            color: sel ? Color(red: 1.0, green: 0.94, blue: 0.78) : Color.white.opacity(0.90),
+                                            isRTL: true,
+                                            height: 17
+                                        )
+
+                                        SimWatchAutoMarqueeText(
+                                            text: item.latin,
+                                            font: .system(size: 9.5, weight: sel ? .semibold : .medium),
+                                            color: sel ? Color.white : Color.white.opacity(0.70),
+                                            isRTL: false,
+                                            height: 14
+                                        )
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                    .background(Color.white.opacity(sel ? 0.21 : 0.09), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                            .strokeBorder(sel ? spaceGold.opacity(0.55) : Color.white.opacity(0.14), lineWidth: sel ? 0.9 : 0.7)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Color.clear.frame(height: 8)
+                        }
+                        .padding(.horizontal, 10)
+                    }
+                    .environment(\.colorScheme, .dark)
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
             }
         }
     }
@@ -1365,6 +1498,55 @@ struct AppleWatchSettingsStudioView: View {
 private enum SimWatchDeepSpaceBackdropCache {
     private static let lock = NSLock()
     private static var milkyWayImage: CGImage? = nil
+    private static var litMoonCache: [Int: CGImage] = [:]
+
+    private struct Crater3D {
+        let ux: Double; let uy: Double; let uz: Double
+        let chordRad: Double; let minDot: Double; let depth: Double; let rimLift: Double
+        let hasPeak: Bool; let darkFloor: Bool
+    }
+
+    private static let craters3D: [Crater3D] = {
+        func make(lat: Double, lon: Double, radDeg: Double, depth: Double, rim: Double, peak: Bool, dark: Bool = false) -> Crater3D {
+            let latR = lat * .pi / 180.0, lonR = lon * .pi / 180.0
+            let uy = -sin(latR), cl = cos(latR), ux = cl * sin(lonR), uz = cl * cos(lonR)
+            let cRad = max(0.022, 2.0 * sin((radDeg * .pi / 180.0) * 0.5))
+            let outer = cRad * 1.46
+            return Crater3D(ux: ux, uy: uy, uz: uz, chordRad: cRad, minDot: 1.0 - 0.5 * outer * outer, depth: depth, rimLift: rim, hasPeak: peak, darkFloor: dark)
+        }
+        var list: [Crater3D] = [
+            make(lat: -43.3, lon: -11.2, radDeg: 4.1, depth: 0.30, rim: 0.15, peak: true),
+            make(lat:   9.6, lon: -20.1, radDeg: 4.5, depth: 0.32, rim: 0.16, peak: true),
+            make(lat:  51.6, lon:  -9.3, radDeg: 4.6, depth: 0.24, rim: 0.14, peak: false, dark: true),
+            make(lat: -58.4, lon: -14.4, radDeg: 7.6, depth: 0.28, rim: 0.13, peak: false),
+            make(lat: -11.4, lon:  26.4, radDeg: 4.4, depth: 0.29, rim: 0.14, peak: true),
+            make(lat: -13.2, lon:  24.0, radDeg: 4.1, depth: 0.24, rim: 0.12, peak: true),
+            make(lat: -18.0, lon:  23.6, radDeg: 4.3, depth: 0.23, rim: 0.11, peak: false),
+            make(lat:  -8.9, lon:  60.9, radDeg: 5.2, depth: 0.28, rim: 0.14, peak: true),
+            make(lat: -25.3, lon:  60.4, radDeg: 5.8, depth: 0.27, rim: 0.13, peak: true),
+            make(lat:  -5.2, lon: -68.6, radDeg: 6.2, depth: 0.24, rim: 0.12, peak: false, dark: true),
+            make(lat: -17.5, lon: -39.9, radDeg: 4.6, depth: 0.24, rim: 0.12, peak: true),
+            make(lat:  23.7, lon: -47.4, radDeg: 2.8, depth: 0.30, rim: 0.15, peak: true),
+            make(lat:   8.1, lon: -38.0, radDeg: 2.6, depth: 0.26, rim: 0.13, peak: false),
+            make(lat:  29.7, lon:  -4.0, radDeg: 3.9, depth: 0.23, rim: 0.12, peak: false, dark: true),
+            make(lat:  33.9, lon:   1.2, radDeg: 2.9, depth: 0.26, rim: 0.13, peak: true),
+            make(lat:  14.5, lon: -11.3, radDeg: 3.0, depth: 0.26, rim: 0.13, peak: true),
+            make(lat:  31.8, lon:  29.9, radDeg: 4.3, depth: 0.22, rim: 0.11, peak: false),
+            make(lat:  27.7, lon:  55.5, radDeg: 4.9, depth: 0.25, rim: 0.12, peak: true),
+            make(lat:  -9.2, lon:  -1.9, radDeg: 5.5, depth: 0.24, rim: 0.11, peak: false),
+            make(lat: -13.4, lon:  -2.8, radDeg: 4.6, depth: 0.25, rim: 0.12, peak: true),
+            make(lat: -18.2, lon:  -1.9, radDeg: 4.3, depth: 0.27, rim: 0.13, peak: true),
+            make(lat: -11.2, lon:   4.1, radDeg: 4.9, depth: 0.25, rim: 0.12, peak: true),
+            make(lat: -20.4, lon: 129.1, radDeg: 6.0, depth: 0.30, rim: 0.14, peak: true, dark: true),
+            make(lat:  11.4, lon: 142.0, radDeg: 3.6, depth: 0.28, rim: 0.14, peak: true)
+        ]
+        for k in 0..<28 {
+            let h1 = hash2D(k &* 41 &+ 7, 113), h2 = hash2D(k &* 59 &+ 13, 157), h3 = hash2D(k &* 73 &+ 19, 199)
+            let rad = 2.2 + 3.4 * pow(h3, 1.7)
+            list.append(make(lat: -64.0 + 112.0 * pow(h1, 1.35), lon: -175.0 + 350.0 * h2, radDeg: rad, depth: 0.17 + 0.09 * h3, rim: 0.08 + 0.04 * h3, peak: rad > 4.4))
+        }
+        return list
+    }()
 
     @inline(__always)
     static func hash2D(_ ix: Int, _ iy: Int) -> Double {
@@ -1391,14 +1573,178 @@ private enum SimWatchDeepSpaceBackdropCache {
         return sum / max(0.0001, norm)
     }
 
+    private static func wrapLon(_ d: Double) -> Double {
+        var r = fmod(d + 180.0, 360.0)
+        if r < 0 { r += 360.0 }
+        return r - 180.0
+    }
+
+    static func litMoonImage(illumination rawIllum: Double, rotationStep: Int) -> CGImage? {
+        let clamped = min(1.0, max(0.08, rawIllum))
+        let slot = ((rotationStep % 48) + 48) % 48
+        let bucket = slot * 64 + Int((clamped * 36.0).rounded())
+        lock.lock()
+        if let hit = litMoonCache[bucket] { lock.unlock(); return hit }
+        lock.unlock()
+
+        let dim = 176
+        let rot = (Double(slot) / 48.0) * (.pi * 2.0)
+        let cosRot = cos(rot), sinRot = sin(rot)
+        let phaseAngle = acos(max(-1.0, min(1.0, 2.0 * clamped - 1.0)))
+        let rlx = sin(phaseAngle), rly = -0.11, rlz = cos(phaseAngle)
+        let lLen = sqrt(rlx * rlx + rly * rly + rlz * rlz)
+        let lx = rlx / lLen, ly = rly / lLen, lz = rlz / lLen
+
+        let maria: [(lat: Double, lon: Double, rLat: Double, rLon: Double, depth: Double)] = [
+            (33, -17, 21, 24, 0.33), (27, 18, 18, 20, 0.35), (9, 30, 18, 22, 0.34),
+            (17, 58, 12, 14, 0.36), (-4, 50, 17, 16, 0.29), (-15, 34, 12, 13, 0.28),
+            (18, -44, 28, 24, 0.31), (-4, -42, 22, 20, 0.29), (-20, -15, 18, 19, 0.29),
+            (-24, -39, 12, 13, 0.30), (56, -2, 9, 38, 0.24), (7, 12, 9, 10, 0.25),
+            (28, 146, 15, 16, 0.26), (-19, -95, 16, 16, 0.27), (-33, 162, 19, 22, 0.24)
+        ]
+        let rays: [(lat: Double, lon: Double, core: Double, reach: Double, str: Double, freq: Double)] = [
+            (-43.3, -11.2, 3.3, 62.0, 0.27, 18.0), (9.6, -20.1, 3.6, 36.0, 0.24, 14.0),
+            (8.1, -38.0, 2.3, 22.0, 0.19, 11.0), (23.7, -47.4, 2.1, 17.0, 0.28, 9.0)
+        ]
+
+        var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
+        let invR = 2.0 / Double(dim)
+
+        for py in 0..<dim {
+            let ny = (Double(py) + 0.5) * invR - 1.0
+            for px in 0..<dim {
+                let nx = (Double(px) + 0.5) * invR - 1.0
+                let r2 = nx * nx + ny * ny
+                guard r2 <= 1.0 else { continue }
+                let nz = sqrt(max(0.0, 1.0 - r2))
+                let bx = nx * cosRot + nz * sinRot
+                let by = ny
+                let bz = -nx * sinRot + nz * cosRot
+
+                let latRad = asin(max(-1.0, min(1.0, -by)))
+                let cosLat = max(0.001, cos(latRad))
+                let latDeg = latRad * 180.0 / .pi
+                let lonDeg = atan2(bx, bz) * 180.0 / .pi
+
+                let warpX = fbm(bx * 3.2 + 4.1, by * 3.2 + bz * 2.2, octaves: 4) - 0.5
+                let warpY = fbm(bx * 2.2 - bz * 3.2, by * 3.2 + 9.3, octaves: 4) - 0.5
+                let wLat = latDeg + warpX * 14.5, wLon = lonDeg + warpY * 17.5 / max(0.35, cosLat)
+
+                var mareMask = 0.0
+                for m in maria {
+                    let dist = hypot((wLat - m.lat) / m.rLat, wrapLon(wLon - m.lon) / m.rLon)
+                    if dist < 1.38 {
+                        let fo = max(0.0, min(1.0, (1.32 - dist) / 0.88))
+                        mareMask += fo * fo * (3.0 - 2.0 * fo) * m.depth * (1.0 - mareMask * 0.68)
+                    }
+                }
+                mareMask = min(0.43, mareMask)
+
+                let fineReg = fbm(bx * 5.6 + 11.0, by * 5.6 + bz * 3.9 + 5.0, octaves: 5)
+                let m0 = fbm(bx * 15.5 + 23.0, by * 15.5 - bz * 10.4 + 17.0, octaves: 4)
+                let mX = fbm((bx + 0.012) * 15.5 + 23.0, by * 15.5 - bz * 10.4 + 17.0, octaves: 4)
+                let mY = fbm(bx * 15.5 + 23.0, (by + 0.012) * 15.5 - bz * 10.4 + 17.0, octaves: 4)
+                let mZ = fbm(bx * 15.5 + 23.0, by * 15.5 - (bz + 0.012) * 10.4 + 17.0, octaves: 4)
+
+                let bScale = 0.025 + 0.125 * max(0.0, 1.0 - mareMask * 2.35)
+                var gbx = (mX - m0) * 10.0 * bScale
+                var gby = (mY - m0) * 10.0 * bScale
+                var gbz = (mZ - m0) * 10.0 * bScale
+
+                var albedo = 0.86 + 0.13 * fineReg
+                let mareDet = fbm(bx * 8.2 + 31.0, by * 8.2 + bz * 6.3 + 47.0, octaves: 4)
+                albedo -= mareMask * (0.78 + 0.28 * (0.5 - mareDet))
+
+                for rc in rays {
+                    let dLat = latDeg - rc.lat, dLon = wrapLon(lonDeg - rc.lon) * cos(rc.lat * .pi / 180.0)
+                    let dist = hypot(dLat, dLon)
+                    if dist < rc.reach && dist > rc.core * 0.45 {
+                        let ang = atan2(dLat, dLon)
+                        let rn = fbm(cos(ang) * rc.freq + rc.lat, sin(ang) * rc.freq + rc.lon, octaves: 3)
+                        albedo += rc.str * max(0.0, rn - 0.46) * 2.15 * pow(max(0.0, 1.0 - dist / rc.reach), 1.55)
+                    }
+                }
+
+                for c in craters3D {
+                    let dot = bx * c.ux + by * c.uy + bz * c.uz
+                    guard dot > c.minDot else { continue }
+                    let u = sqrt(max(0.0, 2.0 * (1.0 - dot))) / c.chordRad
+                    guard u < 1.46 else { continue }
+                    var tx = bx - dot * c.ux, ty = by - dot * c.uy, tz = bz - dot * c.uz
+                    let tLen = sqrt(tx * tx + ty * ty + tz * tz)
+                    if tLen > 0.00001 { tx /= tLen; ty /= tLen; tz /= tLen }
+                    var dH = 0.0
+                    if u < 0.78 {
+                        dH = 2.15 * c.depth * (u / 0.78)
+                        if c.hasPeak && u < 0.28 {
+                            let pw = u / 0.14
+                            dH -= 1.35 * c.depth * pw * exp(-pw * pw)
+                            albedo += 0.12 * exp(-pw * pw)
+                        }
+                        if c.darkFloor { albedo = min(albedo, 0.42 + 0.05 * fineReg) }
+                    } else if u < 1.0 {
+                        let s = (u - 0.78) / 0.22
+                        dH = (c.depth + c.rimLift) * 4.2 * s * (1.0 - s)
+                        albedo += 0.15 * exp(-pow((u - 0.98) / 0.10, 2.0))
+                    } else {
+                        let s = (u - 1.0) / 0.46
+                        dH = -c.rimLift * 3.1 * (1.0 - s) * (1.0 - s)
+                        albedo += 0.07 * (1.0 - s) * (1.0 - s)
+                    }
+                    gbx -= dH * tx; gby -= dH * ty; gbz -= dH * tz
+                }
+
+                let gDot = gbx * bx + gby * by + gbz * bz
+                var nbx = bx + (gbx - gDot * bx), nby = by + (gby - gDot * by), nbz = bz + (gbz - gDot * bz)
+                let nLen = max(0.0001, sqrt(nbx * nbx + nby * nby + nbz * nbz))
+                nbx /= nLen; nby /= nLen; nbz /= nLen
+
+                let vnx = nbx * cosRot - nbz * sinRot
+                let vny = nby
+                let vnz = nbx * sinRot + nbz * cosRot
+
+                let ndotl = vnx * lx + vny * ly + vnz * lz
+                let sunVis = min(1.0, max(0.0, (ndotl + 0.045) / 0.115))
+                let posN = max(0.0, ndotl)
+                let ls = posN / max(0.03, posN + 0.22 * nz)
+                let sunlit = min(1.06, max(0.24, albedo) * (0.14 + 0.96 * (0.72 * ls + 0.28 * pow(posN, 0.46))))
+                let earth = max(0.24, albedo) * 0.105 * (0.48 + 0.52 * nz)
+                let bas = min(1.0, mareMask * 1.85)
+                let aa = max(0.0, min(1.0, (1.0 - sqrt(r2)) * Double(dim) * 0.54))
+
+                let r = (earth * 0.72 * (1.0 - sunVis) + min(1.0, sunlit * (1.005 - 0.038 * bas)) * sunVis) * aa
+                let g = (earth * 0.84 * (1.0 - sunVis) + min(1.0, sunlit * (0.990 - 0.020 * bas)) * sunVis) * aa
+                let b = (earth * 1.16 * (1.0 - sunVis) + min(1.0, sunlit * (0.952 + 0.026 * bas)) * sunVis) * aa
+
+                let idx = (py * dim + px) * 4
+                pixels[idx] = UInt8(max(0, min(255, Int((r * 255.0).rounded()))))
+                pixels[idx + 1] = UInt8(max(0, min(255, Int((g * 255.0).rounded()))))
+                pixels[idx + 2] = UInt8(max(0, min(255, Int((b * 255.0).rounded()))))
+                pixels[idx + 3] = UInt8(max(0, min(255, Int((aa * 255.0).rounded()))))
+            }
+        }
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let cg = CGImage(
+                  width: dim, height: dim, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: dim * 4,
+                  space: cs, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+              ) else { return nil }
+        lock.lock()
+        if litMoonCache.count > 28 { litMoonCache.removeAll(keepingCapacity: true) }
+        litMoonCache[bucket] = cg
+        lock.unlock()
+        return cg
+    }
+
     static func galacticImage() -> CGImage? {
         lock.lock()
         if let hit = milkyWayImage { lock.unlock(); return hit }
         lock.unlock()
 
-        let w = 148, h = 182
+        let w = 180, h = 220
         var pixels = [UInt8](repeating: 0, count: w * h * 4)
-        let cosT = cos(-0.60), sinT = sin(-0.60)
+        let cosT = cos(-0.62), sinT = sin(-0.62)
 
         for py in 0..<h {
             let ny = (Double(py) / Double(h - 1)) * 2.0 - 1.0
@@ -1406,22 +1752,25 @@ private enum SimWatchDeepSpaceBackdropCache {
                 let nx = (Double(px) / Double(w - 1)) * 2.0 - 1.0
                 let gx = nx * cosT - ny * sinT
                 let gy = nx * sinT + ny * cosT
-                let warp = (fbm(gx * 1.9 + 3.7, gy * 2.4 + 8.1, octaves: 4) - 0.5) * 0.28
-                let band = exp(-pow(abs(gy + warp) / 0.52, 1.85))
-                let cloud = fbm(gx * 3.4 + 12.3, gy * 4.6 + 5.9, octaves: 5)
-                let dust = fbm(gx * 7.8 + 21.0, gy * 9.2 + 14.4, octaves: 4)
-                let rift = exp(-pow(abs(gy + warp * 0.65 - 0.03) / 0.13, 2.0)) * max(0.0, dust - 0.36) * 1.45
-                let lum = max(0.0, band * (0.042 + 0.095 * pow(cloud, 1.45)) * (1.0 - min(0.72, rift)))
-                let vig = max(0.0, 1.0 - 0.22 * (nx * nx + ny * ny))
+                let warp = (fbm(gx * 1.8 + 3.7, gy * 2.3 + 8.1, octaves: 4) - 0.5) * 0.26
+                let planeDist = abs(gy + warp)
+                let band = exp(-pow(planeDist / 0.44, 1.90))
+                let coreBulge = exp(-pow(gx * 1.15, 2.0) - pow(planeDist / 0.28, 2.0))
+                let cloud = fbm(gx * 3.8 + 12.3, gy * 5.2 + 5.9, octaves: 5)
+                let dust = fbm(gx * 9.6 + 21.0, gy * 11.4 + 14.4, octaves: 4)
+                let powder = 1.0 + 0.34 * pow(hash2D(px &* 17 &+ 3, py &* 29 &+ 7), 3.0) * band
+                let rift = exp(-pow(abs(gy + warp * 0.62 - 0.025) / 0.105, 2.0)) * max(0.0, dust - 0.33) * 1.65
+                let lum = max(0.0, (band * (0.036 + 0.092 * pow(cloud, 1.42)) + coreBulge * 0.034 * cloud) * powder * (1.0 - min(0.78, rift)))
+                let vig = max(0.0, 1.0 - 0.18 * (nx * nx + ny * ny))
 
-                let br = 0.006 + 0.010 * (1.0 - (ny + 1.0) * 0.5)
-                let bg = 0.011 + 0.018 * (1.0 - (ny + 1.0) * 0.5)
-                let bb = 0.026 + 0.038 * (1.0 - (ny + 1.0) * 0.5)
+                let br = 0.002 + 0.005 * (1.0 - (ny + 1.0) * 0.5)
+                let bg = 0.004 + 0.009 * (1.0 - (ny + 1.0) * 0.5)
+                let bb = 0.011 + 0.020 * (1.0 - (ny + 1.0) * 0.5)
 
                 let idx = (py * w + px) * 4
-                pixels[idx] = UInt8(max(0, min(255, Int((min(1.0, (br + lum * 0.76) * vig) * 255.0).rounded()))))
-                pixels[idx + 1] = UInt8(max(0, min(255, Int((min(1.0, (bg + lum * 0.88) * vig) * 255.0).rounded()))))
-                pixels[idx + 2] = UInt8(max(0, min(255, Int((min(1.0, (bb + lum * 1.18) * vig) * 255.0).rounded()))))
+                pixels[idx] = UInt8(max(0, min(255, Int((min(1.0, (br + lum * (0.82 + 0.22 * coreBulge)) * vig) * 255.0).rounded()))))
+                pixels[idx + 1] = UInt8(max(0, min(255, Int((min(1.0, (bg + lum * (0.89 + 0.10 * coreBulge)) * vig) * 255.0).rounded()))))
+                pixels[idx + 2] = UInt8(max(0, min(255, Int((min(1.0, (bb + lum * (1.16 - 0.08 * coreBulge)) * vig) * 255.0).rounded()))))
                 pixels[idx + 3] = 255
             }
         }
@@ -1444,7 +1793,7 @@ private struct SimWatchDeepSpaceCosmosView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.006, green: 0.010, blue: 0.024)
+            Color(red: 0.002, green: 0.004, blue: 0.011)
 
             if let mw = SimWatchDeepSpaceBackdropCache.galacticImage() {
                 Image(decorative: mw, scale: 1.0)
@@ -1454,7 +1803,7 @@ private struct SimWatchDeepSpaceCosmosView: View {
             }
 
             RadialGradient(
-                colors: [themeTint.opacity(0.11), .clear],
+                colors: [themeTint.opacity(0.075), .clear],
                 center: UnitPoint(x: 0.18, y: 0.12),
                 startRadius: 4,
                 endRadius: 135
@@ -1465,8 +1814,8 @@ private struct SimWatchDeepSpaceCosmosView: View {
                 Canvas { ctx, sz in
                     let w = Double(sz.width), h = Double(sz.height)
                     guard w > 10, h > 10 else { return }
-                    let cosT = cos(-0.60), sinT = sin(-0.60)
-                    for i in 0..<195 {
+                    let cosT = cos(-0.62), sinT = sin(-0.62)
+                    for i in 0..<260 {
                         let h1 = SimWatchDeepSpaceBackdropCache.hash2D(i &* 37 &+ 11, 67)
                         let h2 = SimWatchDeepSpaceBackdropCache.hash2D(i &* 53 &+ 19, 103)
                         let h3 = SimWatchDeepSpaceBackdropCache.hash2D(i &* 71 &+ 23, 149)
@@ -1475,37 +1824,42 @@ private struct SimWatchDeepSpaceCosmosView: View {
 
                         let xN: Double
                         let yN: Double
-                        if i % 12 < 5 {
-                            let along = h1 * 2.2 - 1.1
-                            let spread = (h2 - 0.5) * (h2 - 0.5) * (h2 < 0.5 ? -2.3 : 2.3) * 0.56
+                        if i < 10 {
+                            let ang = h1 * 2.0 * .pi
+                            let rad = pow(h2, 0.7) * 0.068
+                            xN = 0.21 + cos(ang) * rad
+                            yN = 0.27 + sin(ang) * rad * 0.85
+                        } else if i % 11 < 5 {
+                            let along = h1 * 2.24 - 1.12
+                            let spread = (h2 - 0.5) * (h2 - 0.5) * (h2 < 0.5 ? -2.25 : 2.25) * 0.52
                             let nx = along * cosT + spread * sinT
                             let ny = -along * sinT + spread * cosT
-                            xN = min(0.988, max(0.012, (nx + 1.0) * 0.5))
-                            yN = min(0.988, max(0.012, (ny + 1.0) * 0.5))
+                            xN = min(0.99, max(0.01, (nx + 1.0) * 0.5))
+                            yN = min(0.99, max(0.01, (ny + 1.0) * 0.5))
                         } else {
-                            xN = 0.012 + 0.976 * h1
-                            yN = 0.012 + 0.976 * h2
+                            xN = 0.01 + 0.98 * h1
+                            yN = 0.01 + 0.98 * h2
                         }
 
                         let x = xN * w, y = yN * h
-                        let lumCurve = pow(h3, 3.1)
-                        let freq = 0.75 + hFreq * 1.65
+                        let lumCurve = i < 4 ? (0.55 + 0.40 * h3) : pow(h3, 3.35)
+                        let freq = 0.70 + hFreq * 1.60
                         let ph = Double(i) * 2.399963
                         let w1 = 0.5 + 0.5 * sin(t * freq + ph)
-                        let w2 = 0.5 + 0.5 * cos(t * (freq * 1.68) - ph * 0.55)
-                        let floorTw = 0.28 + 0.44 * lumCurve
+                        let w2 = 0.5 + 0.5 * cos(t * (freq * 1.71) - ph * 0.55)
+                        let floorTw = 0.30 + 0.46 * lumCurve
                         let tw = floorTw + (1.0 - floorTw) * pow(w1 * 0.70 + w2 * 0.30, 1.85)
-                        let alpha = min(0.98, (0.20 + 0.80 * pow(h3, 1.50)) * tw)
-                        let r = (0.26 + 0.66 * lumCurve) * (0.90 + 0.14 * tw)
+                        let alpha = min(0.98, (0.18 + 0.82 * pow(max(h3, i < 4 ? 0.82 : 0.0), 1.45)) * tw)
+                        let r = (0.19 + 0.62 * lumCurve) * (0.90 + 0.14 * tw)
 
                         let col: Color
-                        if hTemp > 0.76 { col = Color(red: 0.79, green: 0.88, blue: 1.00) }
-                        else if hTemp > 0.36 { col = Color(red: 0.97, green: 0.98, blue: 1.00) }
-                        else if hTemp > 0.14 { col = Color(red: 1.00, green: 0.96, blue: 0.88) }
-                        else { col = Color(red: 1.00, green: 0.87, blue: 0.70) }
+                        if i < 10 || hTemp > 0.75 { col = Color(red: 0.78, green: 0.88, blue: 1.00) }
+                        else if hTemp > 0.35 { col = Color(red: 0.97, green: 0.98, blue: 1.00) }
+                        else if hTemp > 0.13 { col = Color(red: 1.00, green: 0.96, blue: 0.87) }
+                        else { col = Color(red: 1.00, green: 0.85, blue: 0.68) }
 
-                        if h3 > 0.84 {
-                            let psfR = r * (2.8 + 1.3 * tw)
+                        if lumCurve > 0.52 {
+                            let psfR = r * (2.9 + 1.3 * tw)
                             ctx.fill(
                                 Path(ellipseIn: CGRect(x: x - psfR, y: y - psfR, width: psfR * 2, height: psfR * 2)),
                                 with: .radialGradient(
@@ -1528,48 +1882,36 @@ private struct SimWatchGlowingDeepSpaceMoon: View {
     let rotationStep: Int
     let diameter: CGFloat
     let isFullMoonMilestone: Bool
-
-    private static func terminatorShadowPath(cx: CGFloat, cy: CGFloat, r: CGFloat, k: CGFloat) -> Path {
-        var p = Path()
-        p.addArc(center: CGPoint(x: cx, y: cy), radius: r, startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
-        let steps = 28
-        for s in 0...steps {
-            let theta: Double = (-.pi * 0.5) + (Double(s) / Double(steps)) * .pi
-            p.addLine(to: CGPoint(x: cx + k * r * CGFloat(cos(theta)), y: cy + r * CGFloat(sin(theta))))
-        }
-        p.closeSubpath()
-        return p
-    }
+    var tapShimmer: Double = 0.0
 
     var body: some View {
         let illum = min(1.0, max(0.14, illumination))
-        let f = CGFloat(illum)
         let sunShiftX = diameter * 0.09 * CGFloat(1.0 - illum)
         let moonHalf = diameter * 0.5
-        let nightSideWeight = 0.12 + 0.88 * pow(illum, 3.4)
-        let coreTint = isFullMoonMilestone ? Color(red: 1.00, green: 0.96, blue: 0.84) : Color(red: 0.98, green: 0.985, blue: 1.00)
+        let nightSideWeight = 0.10 + 0.90 * pow(illum, 3.4)
+        let coreTint = isFullMoonMilestone ? Color(red: 1.00, green: 0.96, blue: 0.84) : Color(red: 0.98, green: 0.988, blue: 1.00)
         let midTint = isFullMoonMilestone ? Color(red: 1.00, green: 0.91, blue: 0.70) : Color(red: 0.80, green: 0.88, blue: 1.00)
 
         TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { timeline in
-            let breath = 0.96 + 0.06 * sin(timeline.date.timeIntervalSinceReferenceDate * 1.45)
+            let breath = (0.96 + 0.05 * sin(timeline.date.timeIntervalSinceReferenceDate * 1.40)) * (1.0 + 0.22 * tapShimmer)
 
             ZStack {
                 Circle()
                     .fill(
                         RadialGradient(
                             stops: [
-                                .init(color: midTint.opacity((0.22 + 0.14 * illum) * breath), location: 0.0),
-                                .init(color: midTint.opacity((0.12 + 0.09 * illum) * breath), location: 0.28),
-                                .init(color: Color(red: 0.52, green: 0.68, blue: 0.96).opacity((0.05 + 0.04 * illum) * breath), location: 0.58),
-                                .init(color: Color(red: 0.42, green: 0.58, blue: 0.90).opacity(0.015 * breath), location: 0.82),
+                                .init(color: midTint.opacity(min(1.0, (0.24 + 0.15 * illum) * breath)), location: 0.0),
+                                .init(color: midTint.opacity(min(1.0, (0.13 + 0.09 * illum) * breath)), location: 0.28),
+                                .init(color: Color(red: 0.52, green: 0.68, blue: 0.96).opacity(min(1.0, (0.055 + 0.04 * illum) * breath)), location: 0.58),
+                                .init(color: Color(red: 0.42, green: 0.58, blue: 0.90).opacity(min(1.0, 0.016 * breath)), location: 0.82),
                                 .init(color: .clear, location: 1.0)
                             ],
                             center: .center,
                             startRadius: moonHalf * 0.88,
-                            endRadius: moonHalf * 2.38
+                            endRadius: moonHalf * 2.42
                         )
                     )
-                    .frame(width: diameter * 2.38, height: diameter * 2.38)
+                    .frame(width: diameter * 2.42, height: diameter * 2.42)
                     .offset(x: sunShiftX * 0.55)
                     .blendMode(.screen)
 
@@ -1577,24 +1919,24 @@ private struct SimWatchGlowingDeepSpaceMoon: View {
                     .fill(
                         RadialGradient(
                             stops: [
-                                .init(color: coreTint.opacity((0.52 + 0.26 * illum) * breath), location: 0.0),
-                                .init(color: coreTint.opacity((0.32 + 0.18 * illum) * breath), location: 0.16),
-                                .init(color: midTint.opacity((0.16 + 0.10 * illum) * breath), location: 0.38),
-                                .init(color: midTint.opacity((0.06 + 0.04 * illum) * breath), location: 0.65),
-                                .init(color: midTint.opacity(0.016 * breath), location: 0.84),
+                                .init(color: coreTint.opacity(min(1.0, (0.56 + 0.26 * illum) * breath)), location: 0.0),
+                                .init(color: coreTint.opacity(min(1.0, (0.34 + 0.18 * illum) * breath)), location: 0.16),
+                                .init(color: midTint.opacity(min(1.0, (0.17 + 0.10 * illum) * breath)), location: 0.38),
+                                .init(color: midTint.opacity(min(1.0, (0.065 + 0.04 * illum) * breath)), location: 0.65),
+                                .init(color: midTint.opacity(min(1.0, 0.018 * breath)), location: 0.84),
                                 .init(color: .clear, location: 1.0)
                             ],
                             center: .center,
                             startRadius: moonHalf * 0.86,
-                            endRadius: moonHalf * 1.72
+                            endRadius: moonHalf * 1.74
                         )
                     )
-                    .frame(width: diameter * 1.72, height: diameter * 1.72)
+                    .frame(width: diameter * 1.74, height: diameter * 1.74)
                     .mask(
                         LinearGradient(
                             stops: [
                                 .init(color: .black.opacity(nightSideWeight), location: 0.0),
-                                .init(color: .black.opacity(0.35 + 0.65 * nightSideWeight), location: 0.38),
+                                .init(color: .black.opacity(0.32 + 0.68 * nightSideWeight), location: 0.38),
                                 .init(color: .black, location: 0.62),
                                 .init(color: .black, location: 1.0)
                             ],
@@ -1605,83 +1947,40 @@ private struct SimWatchGlowingDeepSpaceMoon: View {
                     .blendMode(.screen)
 
                 Circle()
-                    .fill(Color(red: 0.010, green: 0.015, blue: 0.032))
-                    .frame(width: diameter - 0.6, height: diameter - 0.6)
+                    .fill(Color(red: 0.006, green: 0.010, blue: 0.022))
+                    .frame(width: diameter - 0.5, height: diameter - 0.5)
 
-                Canvas { ctx, size in
-                    let cx = size.width * 0.5, cy = size.height * 0.5
-                    let moonR = max(2.0, min(cx, cy) - 0.6)
-                    let moonRect = CGRect(x: cx - moonR, y: cy - moonR, width: moonR * 2, height: moonR * 2)
-                    let moonCircle = Path(ellipseIn: moonRect)
-
-                    ctx.drawLayer { sphereCtx in
-                        sphereCtx.clip(to: moonCircle)
-                        if let cg = MeLunarSelenography.rotatingMoonAlbedoImage(step: rotationStep) {
-                            sphereCtx.draw(sphereCtx.resolve(Image(decorative: cg, scale: 2.0)), in: moonRect)
-                        } else {
-                            sphereCtx.fill(moonCircle, with: .color(Color(white: 0.92)))
-                        }
-
-                        let kBase = 1.0 - 2.0 * f
-                        sphereCtx.blendMode = .softLight
-                        sphereCtx.fill(
-                            moonCircle,
-                            with: .radialGradient(
-                                Gradient(colors: [
-                                    Color(red: 1.0, green: 0.988, blue: 0.93).opacity(0.68),
-                                    Color(red: 0.96, green: 0.90, blue: 0.76).opacity(0.25),
-                                    .clear
-                                ]),
-                                center: CGPoint(x: cx + moonR * 0.42, y: cy - moonR * 0.14),
-                                startRadius: 1,
-                                endRadius: moonR * 1.65
-                            )
-                        )
-                        sphereCtx.blendMode = .normal
-
-                        if f < 0.995 {
-                            let slices = 12
-                            let sliceAlpha = 1.0 - pow(1.0 - 0.835, 1.0 / Double(slices))
-                            for i in 0..<slices {
-                                let frac = (CGFloat(i) / CGFloat(slices - 1)) * 2.0 - 1.0
-                                let ki = max(-1.02, min(1.02, kBase + frac * 0.18))
-                                let shadowPath = Self.terminatorShadowPath(cx: cx, cy: cy, r: moonR * 1.02, k: ki)
-                                sphereCtx.fill(
-                                    shadowPath,
-                                    with: .linearGradient(
-                                        Gradient(colors: [
-                                            Color(red: 0.05, green: 0.08, blue: 0.17).opacity(sliceAlpha),
-                                            Color(red: 0.025, green: 0.04, blue: 0.10).opacity(sliceAlpha * 1.04)
-                                        ]),
-                                        startPoint: CGPoint(x: cx - moonR, y: cy - moonR),
-                                        endPoint: CGPoint(x: cx + moonR * 0.4, y: cy + moonR)
+                if let cg = SimWatchDeepSpaceBackdropCache.litMoonImage(illumination: illum, rotationStep: rotationStep) {
+                    Image(decorative: cg, scale: 2.0)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: diameter, height: diameter)
+                        .overlay {
+                            ZStack {
+                                Circle()
+                                    .trim(from: 0.0, to: 0.46)
+                                    .rotation(.degrees(-82))
+                                    .stroke(
+                                        LinearGradient(
+                                            colors: [Color.white.opacity(0.35), Color(red: 1.0, green: 0.995, blue: 0.95).opacity(0.88), Color.white.opacity(0.35)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        ),
+                                        style: StrokeStyle(lineWidth: max(0.6, diameter * 0.013), lineCap: .round)
                                     )
-                                )
+
+                                Circle()
+                                    .trim(from: 0.0, to: 0.44)
+                                    .rotation(.degrees(100))
+                                    .stroke(
+                                        Color(red: 0.58, green: 0.72, blue: 0.96).opacity(0.22),
+                                        style: StrokeStyle(lineWidth: max(0.5, diameter * 0.010), lineCap: .round)
+                                    )
                             }
+                            .padding(0.3)
                         }
-
-                        var sunLimb = Path()
-                        sunLimb.addArc(center: CGPoint(x: cx, y: cy), radius: max(1.0, moonR - 0.35), startAngle: .degrees(-84), endAngle: .degrees(84), clockwise: false)
-                        sphereCtx.stroke(
-                            sunLimb,
-                            with: .linearGradient(
-                                Gradient(colors: [Color.white.opacity(0.48), Color(red: 1.0, green: 0.995, blue: 0.95).opacity(0.95), Color.white.opacity(0.48)]),
-                                startPoint: CGPoint(x: cx, y: cy - moonR),
-                                endPoint: CGPoint(x: cx, y: cy + moonR)
-                            ),
-                            style: StrokeStyle(lineWidth: max(0.75, moonR * 0.042), lineCap: .round)
-                        )
-
-                        var nightLimb = Path()
-                        nightLimb.addArc(center: CGPoint(x: cx, y: cy), radius: max(1.0, moonR - 0.30), startAngle: .degrees(98), endAngle: .degrees(262), clockwise: false)
-                        sphereCtx.stroke(
-                            nightLimb,
-                            with: .color(Color(red: 0.64, green: 0.76, blue: 0.96).opacity(0.24)),
-                            style: StrokeStyle(lineWidth: max(0.55, moonR * 0.030), lineCap: .round)
-                        )
-                    }
                 }
-                .frame(width: diameter, height: diameter)
             }
         }
         .frame(width: diameter, height: diameter)
