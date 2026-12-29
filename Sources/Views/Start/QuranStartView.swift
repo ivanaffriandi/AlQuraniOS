@@ -60,6 +60,8 @@ struct QuranStartView: View {
             VStack(spacing: 0) {
                 // Symmetrical Minimal Top Bar: [ Top-Left Liquid Glass Theme Orb <-> Morphing Slider Pillbar ] · Spacer · [ 7-Language Picker Orb ]
                 topUtilityBar(tokens: t, isDark: isDark, lang: lang)
+                    .frame(maxWidth: 820)
+                    .frame(maxWidth: .infinity)
                     .padding(.top, 10)
                     .opacity(showTopBar && !isLaunching ? 1 : 0)
                     .offset(y: showTopBar ? 0 : -8)
@@ -138,7 +140,7 @@ struct QuranStartView: View {
                                     .renderingMode(.template)
                                     .resizable()
                                     .scaledToFit()
-                                    .frame(height: 176)
+                                    .frame(height: stageGeo.size.width >= 680 ? 204 : 176)
                                     .foregroundStyle(calligraphyForegroundGradient(tokens: t, isDark: isDark))
                                     .shadow(color: calligraphyGlowColor(tokens: t, isDark: isDark), radius: 18, x: 0, y: 4)
                                     .padding(.vertical, 6)
@@ -667,6 +669,7 @@ struct QuranStartView: View {
                         ) {
                             handleSlideUnlocked()
                         }
+                        .frame(maxWidth: QuranDeviceMetrics.startControlMaxWidth)
                         .transition(.identity)
                     } else {
                         // Step 2 (First-Install Post-Slide): Pure Centered Mandatory Name Input Liquid Glass Pillbar (Submit Directly From Keyboard!)

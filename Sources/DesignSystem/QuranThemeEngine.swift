@@ -97,6 +97,10 @@ enum QuranDeviceMetrics {
         activeWindowScene?.screen.scale ?? 3.0
     }
 
+    static var isPadIdiom: Bool {
+        UIDevice.current.userInterfaceIdiom == .pad
+    }
+
     static var isWideViewport: Bool {
         windowBounds.width >= 640
     }
@@ -105,14 +109,21 @@ enum QuranDeviceMetrics {
         width >= 640
     }
 
+    nonisolated static func isSplitStudyCapable(for width: CGFloat) -> Bool {
+        width >= 860
+    }
+
     /// Maximum comfortable editorial width on iPad & unfolded iPhone Duo (full width on all standard/compact iPhones).
-    nonisolated static let readableColumnMaxWidth: CGFloat = 820
-    nonisolated static let readerColumnMaxWidth: CGFloat = 780
-    nonisolated static let floatingDrawerMaxWidth: CGFloat = 560
-    nonisolated static let floatingDockMaxWidth: CGFloat = 540
+    nonisolated static let readableColumnMaxWidth: CGFloat = 980
+    nonisolated static let journalColumnMaxWidth: CGFloat = 860
+    nonisolated static let readerColumnMaxWidth: CGFloat = 820
+    nonisolated static let readerDockMaxWidth: CGFloat = 660
+    nonisolated static let floatingDrawerMaxWidth: CGFloat = 580
+    nonisolated static let floatingDockMaxWidth: CGFloat = 560
+    nonisolated static let startControlMaxWidth: CGFloat = 404
 
     static var drawerOuterGap: CGFloat {
-        if isWideViewport { return 16.0 }
+        if isWideViewport { return 20.0 }
         return rawBottomSafeInset > 0 ? 9.0 : 8.0
     }
 

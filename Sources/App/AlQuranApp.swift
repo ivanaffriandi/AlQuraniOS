@@ -816,6 +816,11 @@ private struct AlQuranRootView: View {
         }
         .quranMinimizedAwareTabTint(expanded: accent, minimized: primaryInk)
         .quranAdaptiveTabChrome()
+        .background {
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                iPadHardwareKeyboardShortcutsBridge
+            }
+        }
 
         #if compiler(>=6.2)
         if #available(iOS 26.1, *), UIDevice.current.userInterfaceIdiom == .phone {
@@ -835,6 +840,37 @@ private struct AlQuranRootView: View {
         #else
         baseTabView
         #endif
+    }
+
+    @ViewBuilder
+    private var iPadHardwareKeyboardShortcutsBridge: some View {
+        ZStack {
+            Button("") { store.selectedTab = .read }
+                .keyboardShortcut("1", modifiers: .command)
+            Button("") { store.selectedTab = .search }
+                .keyboardShortcut("2", modifiers: .command)
+            Button("") { store.selectedTab = .bookmarks }
+                .keyboardShortcut("3", modifiers: .command)
+            Button("") { store.selectedTab = .settings }
+                .keyboardShortcut("4", modifiers: .command)
+            Button("") { openSmartSearchOrFeature(query: "") }
+                .keyboardShortcut("f", modifiers: .command)
+            Button("") { store.openLastRead() }
+                .keyboardShortcut("l", modifiers: .command)
+            Button("") {
+                store.selectedTab = .bookmarks
+                store.navigationPath.removeAll()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    store.showNewNoteEditor = true
+                }
+            }
+            .keyboardShortcut("n", modifiers: .command)
+        }
+        .labelsHidden()
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func handleDeepLink(_ url: URL) {

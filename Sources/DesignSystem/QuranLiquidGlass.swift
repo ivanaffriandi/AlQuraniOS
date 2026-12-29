@@ -1545,7 +1545,11 @@ extension View {
     func quranAdaptiveTabChrome() -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.tabBarMinimizeBehavior(.onScrollDown)
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                self.tabViewStyle(.sidebarAdaptable)
+            } else {
+                self.tabBarMinimizeBehavior(.onScrollDown)
+            }
         } else {
             self
         }
@@ -2356,12 +2360,13 @@ private struct QuranObservedAutosizingSheetBody<Header: View, Content: View, Bac
             let computedBottomGap: CGFloat = isKeyboardUp ? 6.0 : outerGap
             let bottomGap: CGFloat = isClosing ? (frozenCloseGap ?? computedBottomGap) : computedBottomGap
             let rawAvailableW = max(260, screenGeo.size.width - outerGap * 2)
-            let cardWidth = QuranDeviceMetrics.isWideCanvas(for: screenGeo.size.width)
+            let isWideSheetCanvas = QuranDeviceMetrics.isWideCanvas(for: screenGeo.size.width)
+            let cardWidth = isWideSheetCanvas
                 ? min(QuranDeviceMetrics.floatingDrawerMaxWidth, rawAvailableW)
                 : rawAvailableW
             let maxCardHeight = max(220, floor(screenGeo.size.height - topClearance - bottomGap))
-            let halfDetentHeight = min(maxCardHeight, max(372, floor(screenGeo.size.height * 0.62)))
-            let naturalAutoFitCeiling = floor(maxCardHeight * 0.80)
+            let halfDetentHeight = min(maxCardHeight, max(isWideSheetCanvas ? 420 : 372, floor(screenGeo.size.height * (isWideSheetCanvas ? 0.68 : 0.62))))
+            let naturalAutoFitCeiling = floor(maxCardHeight * (isWideSheetCanvas ? 0.85 : 0.80))
 
             let fullTargetHeight: CGFloat = {
                 if bodyHeight > 1 {
@@ -4305,8 +4310,9 @@ private struct QuranRootScrollMinimizeBinder: UIViewRepresentable {
                 }
                 if syncsRootTabBar {
                     if #available(iOS 15.0, *) {
-                        if hostVC.contentScrollView(for: .bottom) !== sv || lastBoundScrollView !== sv {
-                            hostVC.setContentScrollView(sv, for: .bottom)
+                        let targetEdge: NSDirectionalRectEdge = (UIDevice.current.userInterfaceIdiom == .pad) ? .top : .bottom
+                        if hostVC.contentScrollView(for: targetEdge) !== sv || lastBoundScrollView !== sv {
+                            hostVC.setContentScrollView(sv, for: targetEdge)
                             lastBoundScrollView = sv
                         }
                     }
@@ -4348,9 +4354,12 @@ private struct QuranStatusBarScrollBlurModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let topInset = QuranDeviceMetrics.topSafeInset
-        // Strictly behind the iPhone status bar only (never extending over the header pillbars!)
+        let isPadRootTab = (UIDevice.current.userInterfaceIdiom == .pad) && syncsRootTabBar
+        // Behind status bar on iPhone, and smoothly covering the floating top Liquid Glass tab bar zone on iPadOS 26!
         let clampedExtra = min(4.0, max(0.0, extraHeight))
-        let overlayHeight = max(24.0, topInset + clampedExtra)
+        let overlayHeight = isPadRootTab
+            ? max(68.0, topInset + 48.0)
+            : max(24.0, topInset + clampedExtra)
 
         applyScrollEdgeConfiguration(content)
             .background {

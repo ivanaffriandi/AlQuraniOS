@@ -422,6 +422,7 @@ struct SurahReaderView: View {
     @State private var showReaderStudioPopover: Bool = false
     @State private var isInSurahTafsirMode: Bool = false
     @State private var tafsirStudyAyahNumber: Int = 1
+    @State private var readerViewportWidth: CGFloat = 393
     @StateObject private var textSelection = ReaderTextSelectionController()
     @StateObject private var hifzVoice = QuranHifzVoiceService()
     @FocusState private var isHighlightNoteFocused: Bool
@@ -447,128 +448,17 @@ struct SurahReaderView: View {
     private var readerCanvasStack: some View {
         let t = theme.tokens
         let lang = store.language
+        let isPadSplitTafsir = isInSurahTafsirMode && QuranDeviceMetrics.isSplitStudyCapable(for: readerViewportWidth)
+        let splitStudyPaneW: CGFloat = isPadSplitTafsir ? min(472, round(readerViewportWidth * 0.43)) : 0
 
         return ZStack {
             QuranLiquidCanvas(readingFocus: true)
 
             if let surah, let audio = audioRef {
                 let isPureTranslation = (displayMode == .translationOnly || !store.showArabic)
-                ZStack {
-                    // Keep the active Surah ScrollView mounted alive underneath Tafsir so returning NEVER loses your exact pixel scroll position!
-                    Group {
-                        if isPureTranslation {
-                            MushafTranslationFlowReaderView(
-                                surah: surah,
-                                activeVerse: audio.activeVerse,
-                                audioPlayer: audio,
-                                targetAyahNumber: activeTargetAyahNumber,
-                                onConsumeTargetAyah: { activeTargetAyahNumber = nil },
-                                pendingJumpAyahNumber: $pendingJumpAyahNumber,
-                                visiblePageNumber: $visiblePageNumber,
-                                visibleJuzNumber: $visibleJuzNumber,
-                                visibleAyahNumber: $visibleAyahNumber,
-                                isCondensedDock: $isReaderCondensedDock,
-                                isAutoFollowDetached: $isReaderAutoFollowDetached,
-                                hifzRevealedWordsByAyah: $hifzRevealedWordsByAyah,
-                                revealedHifzAyahs: $revealedHifzAyahs,
-                                revealedHifzPages: $revealedHifzPages,
-                                textSelection: textSelection,
-                                onTapCanvas: handleCanvasTap,
-                                onOpenSurahInfo: {
-                                    lastInlineTapDate = Date()
-                                    QuranHaptics.selection()
-                                    store.openSurahContext(surahNumber: surah.number, isTranslationOnly: true)
-                                },
-                                onSelectAyah: { a in
-                                    lastInlineTapDate = Date()
-                                    QuranHaptics.light()
-                                    actionTarget = AyahActionTarget(surah: surah, ayah: a)
-                                },
-                                onOpenSurah: switchToSurah
-                            )
-                        } else if displayMode == .mushafPage {
-                            MushafSurahScrollReaderView(
-                                surah: surah,
-                                activeVerse: audio.activeVerse,
-                                audioPlayer: audio,
-                                targetAyahNumber: activeTargetAyahNumber,
-                                onConsumeTargetAyah: { activeTargetAyahNumber = nil },
-                                pendingJumpAyahNumber: $pendingJumpAyahNumber,
-                                visiblePageNumber: $visiblePageNumber,
-                                visibleJuzNumber: $visibleJuzNumber,
-                                isCondensedDock: $isReaderCondensedDock,
-                                isAutoFollowDetached: $isReaderAutoFollowDetached,
-                                hifzRevealedWordsByAyah: $hifzRevealedWordsByAyah,
-                                revealedHifzAyahs: $revealedHifzAyahs,
-                                revealedHifzPages: $revealedHifzPages,
-                                textSelection: textSelection,
-                                onTapCanvas: handleCanvasTap,
-                                onOpenSurahInfo: {
-                                    lastInlineTapDate = Date()
-                                    QuranHaptics.selection()
-                                    store.openSurahContext(surahNumber: surah.number, isTranslationOnly: false)
-                                },
-                                onSelectAyah: { a in
-                                    lastInlineTapDate = Date()
-                                    QuranHaptics.light()
-                                    actionTarget = AyahActionTarget(surah: surah, ayah: a)
-                                },
-                                onSelectTajwid: { a, rule, snippet in
-                                    handleTajwidTap(surah: surah, ayah: a, rule: rule, snippet: snippet)
-                                },
-                                onOpenSurah: switchToSurah
-                            )
-                        } else {
-                            AyahListReaderView(
-                                surah: surah,
-                                activeVerse: audio.activeVerse,
-                                audioPlayer: audio,
-                                forceTranslationOnly: false,
-                                targetAyahNumber: activeTargetAyahNumber,
-                                sessionLastReadAyah: sessionInitialLastReadAyah,
-                                onConsumeTargetAyah: { activeTargetAyahNumber = nil },
-                                pendingJumpAyahNumber: $pendingJumpAyahNumber,
-                                visiblePageNumber: $visiblePageNumber,
-                                visibleJuzNumber: $visibleJuzNumber,
-                                visibleAyahNumber: $visibleAyahNumber,
-                                isCondensedDock: $isReaderCondensedDock,
-                                isAutoFollowDetached: $isReaderAutoFollowDetached,
-                                hifzRevealedWordsByAyah: $hifzRevealedWordsByAyah,
-                                revealedHifzAyahs: $revealedHifzAyahs,
-                                revealedHifzTransliterations: $revealedHifzTransliterations,
-                                revealedHifzPages: $revealedHifzPages,
-                                textSelection: textSelection,
-                                onTapCanvas: handleCanvasTap,
-                                onOpenSurahInfo: {
-                                    lastInlineTapDate = Date()
-                                    QuranHaptics.selection()
-                                    store.openSurahContext(surahNumber: surah.number, isTranslationOnly: isPureTranslation)
-                                },
-                                onSelectAyah: { a in
-                                    lastInlineTapDate = Date()
-                                    QuranHaptics.light()
-                                    actionTarget = AyahActionTarget(surah: surah, ayah: a)
-                                },
-                                onSelectTafsir: { a in
-                                    lastInlineTapDate = Date()
-                                    QuranHaptics.selection()
-                                    tafsirStudyAyahNumber = a.number
-                                    withAnimation(QuranLiquidSpring.islandMorph) {
-                                        isInSurahTafsirMode = true
-                                    }
-                                },
-                                onSelectTajwid: { a, rule, snippet in
-                                    handleTajwidTap(surah: surah, ayah: a, rule: rule, snippet: snippet)
-                                },
-                                onOpenSurah: switchToSurah
-                            )
-                        }
-                    }
-                    .opacity(isInSurahTafsirMode ? 0 : 1)
-                    .allowsHitTesting(!isInSurahTafsirMode)
-                    .accessibilityHidden(isInSurahTafsirMode)
-
-                    if isInSurahTafsirMode {
+                // Persistent structural identity: `HStack -> ZStack -> Group` keeps the Surah ScrollView alive at the exact pixel offset across Split-Sanctuary open/close & iPad rotation!
+                HStack(spacing: 0) {
+                    if isPadSplitTafsir {
                         SurahTafsirStudyView(
                             surah: surah,
                             activeAyahNumber: $tafsirStudyAyahNumber,
@@ -579,14 +469,18 @@ struct SurahReaderView: View {
                                     withAnimation(QuranLiquidSpring.islandMorph) {
                                         tafsirStudyAyahNumber = targetA
                                     }
+                                    handleInReaderJump(
+                                        InReaderJumpRequest(
+                                            surahNumber: targetS,
+                                            ayahNumber: targetA,
+                                            preferredMode: nil
+                                        )
+                                    )
                                 } else {
                                     switchToSurah(targetS, targetAyah: targetA, keepTafsirStudy: true)
                                 }
                             },
-                            onJumpToMushafVerse: { targetS, targetA, page in
-                                withAnimation(QuranLiquidSpring.islandMorph) {
-                                    isInSurahTafsirMode = false
-                                }
+                            onJumpToMushafVerse: { targetS, targetA, _ in
                                 handleInReaderJump(
                                     InReaderJumpRequest(
                                         surahNumber: targetS,
@@ -596,9 +490,163 @@ struct SurahReaderView: View {
                                 )
                             }
                         )
-                        .transition(AnyTransition(.blurReplace))
+                        .frame(width: splitStudyPaneW)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+
+                        Rectangle()
+                            .fill(t.hairline)
+                            .frame(width: 0.75)
+                            .ignoresSafeArea()
                     }
+
+                    ZStack {
+                        Group {
+                            if isPureTranslation {
+                                MushafTranslationFlowReaderView(
+                                    surah: surah,
+                                    activeVerse: audio.activeVerse,
+                                    audioPlayer: audio,
+                                    targetAyahNumber: activeTargetAyahNumber,
+                                    onConsumeTargetAyah: { activeTargetAyahNumber = nil },
+                                    pendingJumpAyahNumber: $pendingJumpAyahNumber,
+                                    visiblePageNumber: $visiblePageNumber,
+                                    visibleJuzNumber: $visibleJuzNumber,
+                                    visibleAyahNumber: $visibleAyahNumber,
+                                    isCondensedDock: $isReaderCondensedDock,
+                                    isAutoFollowDetached: $isReaderAutoFollowDetached,
+                                    hifzRevealedWordsByAyah: $hifzRevealedWordsByAyah,
+                                    revealedHifzAyahs: $revealedHifzAyahs,
+                                    revealedHifzPages: $revealedHifzPages,
+                                    textSelection: textSelection,
+                                    onTapCanvas: handleCanvasTap,
+                                    onOpenSurahInfo: {
+                                        lastInlineTapDate = Date()
+                                        QuranHaptics.selection()
+                                        store.openSurahContext(surahNumber: surah.number, isTranslationOnly: true)
+                                    },
+                                    onSelectAyah: { a in
+                                        lastInlineTapDate = Date()
+                                        QuranHaptics.light()
+                                        actionTarget = AyahActionTarget(surah: surah, ayah: a)
+                                    },
+                                    onOpenSurah: switchToSurah
+                                )
+                            } else if displayMode == .mushafPage {
+                                MushafSurahScrollReaderView(
+                                    surah: surah,
+                                    activeVerse: audio.activeVerse,
+                                    audioPlayer: audio,
+                                    targetAyahNumber: activeTargetAyahNumber,
+                                    onConsumeTargetAyah: { activeTargetAyahNumber = nil },
+                                    pendingJumpAyahNumber: $pendingJumpAyahNumber,
+                                    visiblePageNumber: $visiblePageNumber,
+                                    visibleJuzNumber: $visibleJuzNumber,
+                                    isCondensedDock: $isReaderCondensedDock,
+                                    isAutoFollowDetached: $isReaderAutoFollowDetached,
+                                    hifzRevealedWordsByAyah: $hifzRevealedWordsByAyah,
+                                    revealedHifzAyahs: $revealedHifzAyahs,
+                                    revealedHifzPages: $revealedHifzPages,
+                                    textSelection: textSelection,
+                                    onTapCanvas: handleCanvasTap,
+                                    onOpenSurahInfo: {
+                                        lastInlineTapDate = Date()
+                                        QuranHaptics.selection()
+                                        store.openSurahContext(surahNumber: surah.number, isTranslationOnly: false)
+                                    },
+                                    onSelectAyah: { a in
+                                        lastInlineTapDate = Date()
+                                        QuranHaptics.light()
+                                        actionTarget = AyahActionTarget(surah: surah, ayah: a)
+                                    },
+                                    onSelectTajwid: { a, rule, snippet in
+                                        handleTajwidTap(surah: surah, ayah: a, rule: rule, snippet: snippet)
+                                    },
+                                    onOpenSurah: switchToSurah
+                                )
+                            } else {
+                                AyahListReaderView(
+                                    surah: surah,
+                                    activeVerse: audio.activeVerse,
+                                    audioPlayer: audio,
+                                    forceTranslationOnly: false,
+                                    targetAyahNumber: activeTargetAyahNumber,
+                                    sessionLastReadAyah: sessionInitialLastReadAyah,
+                                    onConsumeTargetAyah: { activeTargetAyahNumber = nil },
+                                    pendingJumpAyahNumber: $pendingJumpAyahNumber,
+                                    visiblePageNumber: $visiblePageNumber,
+                                    visibleJuzNumber: $visibleJuzNumber,
+                                    visibleAyahNumber: $visibleAyahNumber,
+                                    isCondensedDock: $isReaderCondensedDock,
+                                    isAutoFollowDetached: $isReaderAutoFollowDetached,
+                                    hifzRevealedWordsByAyah: $hifzRevealedWordsByAyah,
+                                    revealedHifzAyahs: $revealedHifzAyahs,
+                                    revealedHifzTransliterations: $revealedHifzTransliterations,
+                                    revealedHifzPages: $revealedHifzPages,
+                                    textSelection: textSelection,
+                                    onTapCanvas: handleCanvasTap,
+                                    onOpenSurahInfo: {
+                                        lastInlineTapDate = Date()
+                                        QuranHaptics.selection()
+                                        store.openSurahContext(surahNumber: surah.number, isTranslationOnly: isPureTranslation)
+                                    },
+                                    onSelectAyah: { a in
+                                        lastInlineTapDate = Date()
+                                        QuranHaptics.light()
+                                        actionTarget = AyahActionTarget(surah: surah, ayah: a)
+                                    },
+                                    onSelectTafsir: { a in
+                                        lastInlineTapDate = Date()
+                                        QuranHaptics.selection()
+                                        tafsirStudyAyahNumber = a.number
+                                        withAnimation(QuranLiquidSpring.islandMorph) {
+                                            isInSurahTafsirMode = true
+                                        }
+                                    },
+                                    onSelectTajwid: { a, rule, snippet in
+                                        handleTajwidTap(surah: surah, ayah: a, rule: rule, snippet: snippet)
+                                    },
+                                    onOpenSurah: switchToSurah
+                                )
+                            }
+                        }
+                        .opacity((isInSurahTafsirMode && !isPadSplitTafsir) ? 0 : 1)
+                        .allowsHitTesting(!(isInSurahTafsirMode && !isPadSplitTafsir))
+                        .accessibilityHidden(isInSurahTafsirMode && !isPadSplitTafsir)
+
+                        if isInSurahTafsirMode && !isPadSplitTafsir {
+                            SurahTafsirStudyView(
+                                surah: surah,
+                                activeAyahNumber: $tafsirStudyAyahNumber,
+                                isCondensedDock: $isReaderCondensedDock,
+                                onOpenSurah: { nextS in switchToSurah(nextS) },
+                                onStudyCrossRefVerse: { targetS, targetA in
+                                    if targetS == currentSurahNumber {
+                                        withAnimation(QuranLiquidSpring.islandMorph) {
+                                            tafsirStudyAyahNumber = targetA
+                                        }
+                                    } else {
+                                        switchToSurah(targetS, targetAyah: targetA, keepTafsirStudy: true)
+                                    }
+                                },
+                                onJumpToMushafVerse: { targetS, targetA, page in
+                                    withAnimation(QuranLiquidSpring.islandMorph) {
+                                        isInSurahTafsirMode = false
+                                    }
+                                    handleInReaderJump(
+                                        InReaderJumpRequest(
+                                            surahNumber: targetS,
+                                            ayahNumber: targetA,
+                                            preferredMode: nil
+                                        )
+                                    )
+                                }
+                            )
+                            .transition(AnyTransition(.blurReplace))
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
+                .animation(QuranLiquidSpring.islandMorph, value: isPadSplitTafsir)
                 .id(surah.number)
                 .transition(QuranTransition.surahSlide(forwardToNextOnLeft: surahSlideForward))
             }
@@ -659,6 +707,7 @@ struct SurahReaderView: View {
 
                 Spacer()
             }
+            .quranAdaptiveCanvasColumn(maxWidth: isPadSplitTafsir ? 1320 : QuranDeviceMetrics.readableColumnMaxWidth)
             .ignoresSafeArea(.container, edges: .top)
             .zIndex(15)
 
@@ -717,6 +766,8 @@ struct SurahReaderView: View {
                         }
                     }
                     .padding(.horizontal, 16)
+                    .frame(maxWidth: QuranDeviceMetrics.readerDockMaxWidth)
+                    .frame(maxWidth: .infinity)
                     .transition(
                         .asymmetric(
                             insertion: .scale(scale: 0.80, anchor: .bottom)
@@ -785,6 +836,8 @@ struct SurahReaderView: View {
                         }
                     )
                     .padding(.horizontal, 16)
+                    .frame(maxWidth: QuranDeviceMetrics.readerDockMaxWidth)
+                    .frame(maxWidth: .infinity)
                 }
             }
             .padding(.bottom, isHighlightNoteFocused ? 10 : bottomBarOffsetFromEdge)
@@ -818,6 +871,11 @@ struct SurahReaderView: View {
                     }
                 )
                 .zIndex(30)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nextW in
+            if nextW > 200 && abs(nextW - readerViewportWidth) > 1.0 {
+                readerViewportWidth = nextW
             }
         }
     }

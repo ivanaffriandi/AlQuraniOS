@@ -58,6 +58,8 @@ struct QuranAgendaView: View {
     @State private var measuredCompactHeight: CGFloat = 60
     @State private var measuredExpandedHeight: CGFloat = 290
     @State private var calendarIdleCollapseTask: Task<Void, Never>? = nil
+    @State private var agendaCanvasWidth: CGFloat = 393
+    @State private var didApplyInitialPadExpand: Bool = false
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -164,11 +166,22 @@ struct QuranAgendaView: View {
                                     .buttonStyle(.plain)
                                 }
 
-                                // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
-                                expandableCalendarCard(tokens: t, lang: lang)
+                                // Native iPadOS 26 Dual-Pane Calendar + Selected-Day Agenda when spacious (>= 720pt), clean vertical stack on iPhone & narrow Split View!
+                                if agendaCanvasWidth >= 720 {
+                                    HStack(alignment: .top, spacing: 16) {
+                                        expandableCalendarCard(tokens: t, lang: lang)
+                                            .frame(maxWidth: .infinity)
 
-                                // 2. Focused Selected-Day Event & Personal Reminders
-                                selectedDayAgendaSection(tokens: t, lang: lang)
+                                        selectedDayAgendaSection(tokens: t, lang: lang)
+                                            .frame(maxWidth: .infinity)
+                                    }
+                                } else {
+                                    // 1. Weekly-Default Expandable Dual Hijri-Gregorian Calendar
+                                    expandableCalendarCard(tokens: t, lang: lang)
+
+                                    // 2. Focused Selected-Day Event & Personal Reminders
+                                    selectedDayAgendaSection(tokens: t, lang: lang)
+                                }
 
                                 // 3. Upcoming Islamic Landmarks
                                 upcomingEventsSection(tokens: t, lang: lang)
@@ -176,6 +189,17 @@ struct QuranAgendaView: View {
                             .padding(.horizontal, 18)
                             .quranSmartBottomClearance(hasNavbar: true)
                             .quranAdaptiveCanvasColumn()
+                            .onGeometryChange(for: CGFloat.self) { geo in
+                                min(geo.size.width, QuranDeviceMetrics.readableColumnMaxWidth)
+                            } action: { nextW in
+                                if nextW > 200 && abs(nextW - agendaCanvasWidth) > 1.0 {
+                                    agendaCanvasWidth = nextW
+                                    if nextW >= 720 && !didApplyInitialPadExpand {
+                                        didApplyInitialPadExpand = true
+                                        isMonthExpanded = true
+                                    }
+                                }
+                            }
                         }
                     }
                     .scrollDismissesKeyboard(.interactively)

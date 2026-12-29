@@ -100,7 +100,7 @@ struct QuranHomeView: View {
         let slots = store.homeWidgetSlots
         return HomeBentoWidgetFlowLayout.computePlan(
             slots: slots,
-            showsTrailingAddTile: isEditingWidgets && HomeBentoWidgetFlowLayout.hasUnpairedTrailingSmallSlot(slots),
+            showsTrailingAddTile: isEditingWidgets && HomeBentoWidgetFlowLayout.hasUnpairedTrailingSmallSlot(slots, containerWidth: max(240, widgetGridWidth)),
             containerWidth: max(240, widgetGridWidth),
             spacing: 12
         )
@@ -301,7 +301,7 @@ struct QuranHomeView: View {
                             .frame(maxWidth: .infinity)
                             .coordinateSpace(name: "readScrollContentSpace")
                             .onGeometryChange(for: CGFloat.self) { geo in
-                                geo.size.width - 36
+                                min(geo.size.width, QuranDeviceMetrics.readableColumnMaxWidth) - 36
                             } action: { nextW in
                                 if nextW > 180 && abs(nextW - widgetGridWidth) > 0.5 {
                                     widgetGridWidth = nextW
@@ -2269,14 +2269,14 @@ struct QuranHomeView: View {
     private func floatingDraggedWidgetOverlay(
         slot: HomeWidgetSlot,
         squareSide: CGFloat,
+        wideWidth: CGFloat,
         wideHeight: CGFloat,
-        containerWidth: CGFloat,
         tokens t: QuranThemeTokens,
         lang: AppLanguage
     ) -> some View {
         let isSq = (slot.size == .small)
         let isDark = isDarkResolved
-        let cardW = isSq ? squareSide : containerWidth
+        let cardW = isSq ? squareSide : wideWidth
         let cardH = isSq ? squareSide : wideHeight
         let lifted = !isDropSettling
 
@@ -2435,7 +2435,7 @@ struct QuranHomeView: View {
                             .layoutValue(key: HomeBentoSlotSizeLayoutKey.self, value: slot.size)
                         }
 
-                        if isEditingWidgets && HomeBentoWidgetFlowLayout.hasUnpairedTrailingSmallSlot(slots) {
+                        if isEditingWidgets && HomeBentoWidgetFlowLayout.hasUnpairedTrailingSmallSlot(slots, containerWidth: gridW) {
                             Button {
                                 QuranHaptics.selection()
                                 store.showStackCustomizerSheet = true
@@ -2470,8 +2470,8 @@ struct QuranHomeView: View {
                         floatingDraggedWidgetOverlay(
                             slot: draggedSlot,
                             squareSide: layoutPlan.squareSide,
+                            wideWidth: layoutPlan.wideWidth,
                             wideHeight: layoutPlan.wideHeight,
-                            containerWidth: gridW,
                             tokens: t,
                             lang: lang
                         )
@@ -3951,21 +3951,29 @@ struct QuranHomeView: View {
             isTranslationOnly: store.isTranslationOnlyActive,
             lastReadPos: store.lastRead,
             isDark: isDarkResolved,
-            surahFilter: surahFilter
+            surahFilter: surahFilter,
+            isTwoColumnGrid: widgetGridWidth >= 620
         )
     }
 
+    @ViewBuilder
     private var juzListSection: some View {
         let t = theme.tokens
         let lang = store.language
         let summaries = repository.juzSummaries
-        return LazyVStack(spacing: 0) {
-            ForEach(Array(summaries.enumerated()), id: \.element.id) { idx, info in
-                Button {
-                    QuranHaptics.light()
-                    store.openSurah(info.startSurahNumber, ayah: info.startAyahNumber, page: info.startPage)
-                } label: {
-                    VStack(spacing: 0) {
+        let useTwoColumns = widgetGridWidth >= 620
+
+        if useTwoColumns {
+            let columns = [
+                GridItem(.flexible(), spacing: 12),
+                GridItem(.flexible(), spacing: 12)
+            ]
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(summaries) { info in
+                    Button {
+                        QuranHaptics.light()
+                        store.openSurah(info.startSurahNumber, ayah: info.startAyahNumber, page: info.startPage)
+                    } label: {
                         HStack(spacing: 13) {
                             QuranSurahMedallionBadge(number: info.juz, size: 40)
 
@@ -3988,23 +3996,61 @@ struct QuranHomeView: View {
                                 .environment(\.layoutDirection, .rightToLeft)
                         }
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 11.5)
+                        .padding(.vertical, 12)
                         .contentShape(Rectangle())
+                        .quranEditorialSurface(cornerRadius: 18, clipsContent: false)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } else {
+            LazyVStack(spacing: 0) {
+                ForEach(Array(summaries.enumerated()), id: \.element.id) { idx, info in
+                    Button {
+                        QuranHaptics.light()
+                        store.openSurah(info.startSurahNumber, ayah: info.startAyahNumber, page: info.startPage)
+                    } label: {
+                        VStack(spacing: 0) {
+                            HStack(spacing: 13) {
+                                QuranSurahMedallionBadge(number: info.juz, size: 40)
 
-                        if idx < summaries.count - 1 {
-                            Rectangle()
-                                .fill(t.hairline.opacity(0.82))
-                                .frame(height: 0.65)
-                                .padding(.leading, 67)
-                                .padding(.trailing, 14)
+                                VStack(alignment: .leading, spacing: 2.5) {
+                                    Text(L.juzNumber(lang, info.juz))
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .tracking(-0.18)
+                                        .foregroundStyle(t.primaryInk)
+                                    Text("\(info.startSurahName) · \(L.verse(lang)) \(info.startAyahNumber) · \(L.pageShort(lang)) \(info.startPage)")
+                                        .font(.system(size: 11.5).monospacedDigit())
+                                        .foregroundStyle(t.secondaryInk)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                Text(info.startSurahArabic)
+                                    .font(store.arabicFontChoice.swiftUIFont(size: 21))
+                                    .foregroundStyle(t.accent)
+                                    .environment(\.layoutDirection, .rightToLeft)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 11.5)
+                            .contentShape(Rectangle())
+
+                            if idx < summaries.count - 1 {
+                                Rectangle()
+                                    .fill(t.hairline.opacity(0.82))
+                                    .frame(height: 0.65)
+                                    .padding(.leading, 67)
+                                    .padding(.trailing, 14)
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            .padding(.vertical, 4)
+            .quranEditorialSurface(cornerRadius: 22, clipsContent: false)
         }
-        .padding(.vertical, 4)
-        .quranEditorialSurface(cornerRadius: 22, clipsContent: false)
     }
 }
 
@@ -4179,24 +4225,27 @@ private struct HomeBentoWidgetFlowLayout: Layout {
 
     struct BentoPlan {
         let squareSide: CGFloat
+        let wideWidth: CGFloat
         let wideHeight: CGFloat
         let framesByID: [UUID: CGRect]
         let orderedFrames: [CGRect]
         let totalHeight: CGFloat
     }
 
-    static func hasUnpairedTrailingSmallSlot(_ slots: [HomeWidgetSlot]) -> Bool {
-        var idx = 0
-        while idx < slots.count {
-            if slots[idx].size == .medium {
-                idx += 1
-            } else if idx + 1 < slots.count && slots[idx + 1].size == .small {
-                idx += 2
-            } else {
-                return true
+    static func hasUnpairedTrailingSmallSlot(_ slots: [HomeWidgetSlot], containerWidth: CGFloat = 354) -> Bool {
+        let cols = containerWidth >= 620 ? 4 : 2
+        var colCursor = 0
+        for s in slots {
+            let span = (s.size == .medium) ? 2 : 1
+            if colCursor + span > cols {
+                colCursor = 0
+            }
+            colCursor += span
+            if colCursor >= cols {
+                colCursor = 0
             }
         }
-        return false
+        return colCursor > 0 && colCursor < cols
     }
 
     static func computePlan(
@@ -4206,8 +4255,12 @@ private struct HomeBentoWidgetFlowLayout: Layout {
         spacing: CGFloat = 12
     ) -> BentoPlan {
         let safeW = max(220, containerWidth)
-        let sq = floor((safeW - spacing) / 2.0)
-        let wideH = max(162, min(174, sq))
+        let cols = safeW >= 620 ? 4 : 2
+        let sq: CGFloat = (cols == 4)
+            ? floor((safeW - spacing * 3.0) / 4.0)
+            : floor((safeW - spacing) / 2.0)
+        let wideW: CGFloat = (cols == 4) ? (sq * 2.0 + spacing) : safeW
+        let wideH: CGFloat = (cols == 4) ? sq : max(162, min(174, sq))
 
         var sizes: [(UUID?, HomeWidgetSize)] = slots.map { ($0.id, $0.size) }
         if showsTrailingAddTile {
@@ -4219,36 +4272,43 @@ private struct HomeBentoWidgetFlowLayout: Layout {
         ordered.reserveCapacity(sizes.count)
 
         var y: CGFloat = 0
-        var idx = 0
-        while idx < sizes.count {
-            let (idA, sizeA) = sizes[idx]
-            if sizeA == .medium {
-                let rect = CGRect(x: 0, y: y, width: safeW, height: wideH)
-                if let idA { framesByID[idA] = rect }
-                ordered.append(rect)
-                y += wideH + spacing
-                idx += 1
-            } else {
-                let leftRect = CGRect(x: 0, y: y, width: sq, height: sq)
-                if let idA { framesByID[idA] = leftRect }
-                ordered.append(leftRect)
+        var colCursor = 0
+        var rowHeight: CGFloat = 0
 
-                if idx + 1 < sizes.count && sizes[idx + 1].1 == .small {
-                    let (idB, _) = sizes[idx + 1]
-                    let rightRect = CGRect(x: sq + spacing, y: y, width: sq, height: sq)
-                    if let idB { framesByID[idB] = rightRect }
-                    ordered.append(rightRect)
-                    idx += 2
-                } else {
-                    idx += 1
-                }
-                y += sq + spacing
+        for (idOpt, itemSize) in sizes {
+            let span = (itemSize == .medium) ? 2 : 1
+            let itemW = (itemSize == .medium) ? wideW : sq
+            let itemH = (itemSize == .medium) ? wideH : sq
+
+            if colCursor + span > cols {
+                y += rowHeight + spacing
+                colCursor = 0
+                rowHeight = 0
             }
+
+            let x = CGFloat(colCursor) * (sq + spacing)
+            let rect = CGRect(x: x, y: y, width: itemW, height: itemH)
+            if let idOpt { framesByID[idOpt] = rect }
+            ordered.append(rect)
+
+            colCursor += span
+            rowHeight = max(rowHeight, itemH)
+
+            if colCursor >= cols {
+                y += rowHeight + spacing
+                colCursor = 0
+                rowHeight = 0
+            }
+        }
+
+        if colCursor > 0 {
+            y += rowHeight + spacing
         }
 
         let totalH = max(0, y - (ordered.isEmpty ? 0 : spacing))
         return BentoPlan(
             squareSide: sq,
+            wideWidth: wideW,
             wideHeight: wideH,
             framesByID: framesByID,
             orderedFrames: ordered,
@@ -4258,31 +4318,48 @@ private struct HomeBentoWidgetFlowLayout: Layout {
 
     private func computeSubviewFrames(subviews: Subviews, containerWidth: CGFloat) -> (frames: [CGRect], totalHeight: CGFloat) {
         let safeW = max(220, containerWidth)
-        let sq = floor((safeW - spacing) / 2.0)
-        let wideH = max(162, min(174, sq))
+        let cols = safeW >= 620 ? 4 : 2
+        let sq: CGFloat = (cols == 4)
+            ? floor((safeW - spacing * 3.0) / 4.0)
+            : floor((safeW - spacing) / 2.0)
+        let wideW: CGFloat = (cols == 4) ? (sq * 2.0 + spacing) : safeW
+        let wideH: CGFloat = (cols == 4) ? sq : max(162, min(174, sq))
 
         var frames: [CGRect] = []
         frames.reserveCapacity(subviews.count)
         var y: CGFloat = 0
-        var idx = 0
+        var colCursor = 0
+        var rowHeight: CGFloat = 0
 
-        while idx < subviews.count {
-            let sizeA = subviews[idx][HomeBentoSlotSizeLayoutKey.self]
-            if sizeA == .medium {
-                frames.append(CGRect(x: 0, y: y, width: safeW, height: wideH))
-                y += wideH + spacing
-                idx += 1
-            } else {
-                frames.append(CGRect(x: 0, y: y, width: sq, height: sq))
-                if idx + 1 < subviews.count && subviews[idx + 1][HomeBentoSlotSizeLayoutKey.self] == .small {
-                    frames.append(CGRect(x: sq + spacing, y: y, width: sq, height: sq))
-                    idx += 2
-                } else {
-                    idx += 1
-                }
-                y += sq + spacing
+        for subview in subviews {
+            let itemSize = subview[HomeBentoSlotSizeLayoutKey.self]
+            let span = (itemSize == .medium) ? 2 : 1
+            let itemW = (itemSize == .medium) ? wideW : sq
+            let itemH = (itemSize == .medium) ? wideH : sq
+
+            if colCursor + span > cols {
+                y += rowHeight + spacing
+                colCursor = 0
+                rowHeight = 0
+            }
+
+            let x = CGFloat(colCursor) * (sq + spacing)
+            frames.append(CGRect(x: x, y: y, width: itemW, height: itemH))
+
+            colCursor += span
+            rowHeight = max(rowHeight, itemH)
+
+            if colCursor >= cols {
+                y += rowHeight + spacing
+                colCursor = 0
+                rowHeight = 0
             }
         }
+
+        if colCursor > 0 {
+            y += rowHeight + spacing
+        }
+
         let totalH = max(0, y - (frames.isEmpty ? 0 : spacing))
         return (frames, totalH)
     }
@@ -4783,64 +4860,84 @@ private struct HomeSurahListSection: View {
     let lastReadPos: QuranReadingPosition?
     let isDark: Bool
     let surahFilter: SurahFilter
+    var isTwoColumnGrid: Bool = false
+
+    @ViewBuilder
+    private func surahCardButton(_ surah: Surah, isPlaying: Bool, isLastRead: Bool, showDivider: Bool) -> some View {
+        Button {
+            QuranHaptics.light()
+            store.openSurah(surah.number, page: surah.startPage)
+        } label: {
+            SurahRowCard(
+                surah: surah,
+                language: language,
+                arabicFont: arabicFont,
+                isTranslationOnly: isTranslationOnly,
+                isPlaying: isPlaying,
+                isLastRead: isLastRead,
+                lastReadAyah: isLastRead ? lastReadPos?.ayahNumber : nil,
+                isDark: isDark,
+                showsBottomDivider: showDivider
+            )
+            .equatable()
+        }
+        .buttonStyle(.plain)
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contextMenu {
+            Button {
+                store.openSurah(surah.number, page: surah.startPage, mode: .ayahList)
+            } label: {
+                Label(ReaderDisplayMode.ayahList.title(for: language), systemImage: "text.alignright")
+            }
+            Button {
+                store.openSurah(surah.number, page: surah.startPage, mode: .mushafPage)
+            } label: {
+                Label(ReaderDisplayMode.mushafPage.title(for: language), systemImage: "book.pages")
+            }
+            Button {
+                store.openSurah(surah.number, page: surah.startPage, mode: .translationOnly)
+            } label: {
+                Label(ReaderDisplayMode.translationOnly.title(for: language), systemImage: "text.bubble")
+            }
+            if !store.hifzBlurMode.isActive {
+                Button {
+                    audioRef?.play(surah: surah.number, ayah: 1)
+                } label: {
+                    Label(L.playRecitation(language), systemImage: "play.fill")
+                }
+            }
+        }
+    }
 
     var body: some View {
         let activeSurah = homeAudio.playingSurahNumber
         let lastSurahNumber = surahs.last?.number
 
-        LazyVStack(spacing: 0) {
-            ForEach(surahs) { surah in
-                let isPlaying = (activeSurah == surah.number)
-                let isLastRead = (lastReadPos?.surahNumber == surah.number)
-                let showDivider = (surah.number != lastSurahNumber)
-
-                Button {
-                    QuranHaptics.light()
-                    store.openSurah(surah.number, page: surah.startPage)
-                } label: {
-                    SurahRowCard(
-                        surah: surah,
-                        language: language,
-                        arabicFont: arabicFont,
-                        isTranslationOnly: isTranslationOnly,
-                        isPlaying: isPlaying,
-                        isLastRead: isLastRead,
-                        lastReadAyah: isLastRead ? lastReadPos?.ayahNumber : nil,
-                        isDark: isDark,
-                        showsBottomDivider: showDivider
-                    )
-                    .equatable()
-                }
-                .buttonStyle(.plain)
-                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .contextMenu {
-                    Button {
-                        store.openSurah(surah.number, page: surah.startPage, mode: .ayahList)
-                    } label: {
-                        Label(ReaderDisplayMode.ayahList.title(for: language), systemImage: "text.alignright")
-                    }
-                    Button {
-                        store.openSurah(surah.number, page: surah.startPage, mode: .mushafPage)
-                    } label: {
-                        Label(ReaderDisplayMode.mushafPage.title(for: language), systemImage: "book.pages")
-                    }
-                    Button {
-                        store.openSurah(surah.number, page: surah.startPage, mode: .translationOnly)
-                    } label: {
-                        Label(ReaderDisplayMode.translationOnly.title(for: language), systemImage: "text.bubble")
-                    }
-                    if !store.hifzBlurMode.isActive {
-                        Button {
-                            audioRef?.play(surah: surah.number, ayah: 1)
-                        } label: {
-                            Label(L.playRecitation(language), systemImage: "play.fill")
-                        }
-                    }
+        if isTwoColumnGrid {
+            let columns = [
+                GridItem(.flexible(), spacing: 12),
+                GridItem(.flexible(), spacing: 12)
+            ]
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(surahs) { surah in
+                    let isPlaying = (activeSurah == surah.number)
+                    let isLastRead = (lastReadPos?.surahNumber == surah.number)
+                    surahCardButton(surah, isPlaying: isPlaying, isLastRead: isLastRead, showDivider: false)
+                        .quranEditorialSurface(cornerRadius: 18, clipsContent: false)
                 }
             }
+        } else {
+            LazyVStack(spacing: 0) {
+                ForEach(surahs) { surah in
+                    let isPlaying = (activeSurah == surah.number)
+                    let isLastRead = (lastReadPos?.surahNumber == surah.number)
+                    let showDivider = (surah.number != lastSurahNumber)
+                    surahCardButton(surah, isPlaying: isPlaying, isLastRead: isLastRead, showDivider: showDivider)
+                }
+            }
+            .padding(.vertical, 4)
+            .quranEditorialSurface(cornerRadius: 22, clipsContent: false)
         }
-        .padding(.vertical, 4)
-        .quranEditorialSurface(cornerRadius: 22, clipsContent: false)
     }
 }
 

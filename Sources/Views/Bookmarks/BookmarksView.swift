@@ -1668,7 +1668,7 @@ struct BookmarksView: View {
                                 }
                                 .padding(.horizontal, 18)
                                 .quranSmartBottomClearance(hasNavbar: true)
-                                .quranAdaptiveCanvasColumn()
+                                .quranAdaptiveCanvasColumn(maxWidth: QuranDeviceMetrics.journalColumnMaxWidth)
                             }
                         }
                         .coordinateSpace(name: "journalScrollViewport")
@@ -1694,7 +1694,7 @@ struct BookmarksView: View {
                 headerBar(tokens: t, lang: lang)
                     .padding(.horizontal, 18)
                     .padding(.top, 6)
-                    .quranAdaptiveCanvasColumn()
+                    .quranAdaptiveCanvasColumn(maxWidth: QuranDeviceMetrics.journalColumnMaxWidth)
                     .zIndex(20)
             }
             .quranRootTabBarVisibility()
@@ -2312,9 +2312,20 @@ struct BookmarksView: View {
                 }
             } else {
                 if !pinned.isEmpty {
-                    VStack(spacing: 10) {
-                        ForEach(pinned) { note in
-                            swipeableNoteRow(note, tokens: t, lang: lang)
+                    if UIDevice.current.userInterfaceIdiom == .pad && pinned.count >= 2 {
+                        LazyVGrid(
+                            columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                            spacing: 10
+                        ) {
+                            ForEach(pinned) { note in
+                                swipeableNoteRow(note, tokens: t, lang: lang)
+                            }
+                        }
+                    } else {
+                        VStack(spacing: 10) {
+                            ForEach(pinned) { note in
+                                swipeableNoteRow(note, tokens: t, lang: lang)
+                            }
                         }
                     }
                 }
@@ -5364,6 +5375,7 @@ private struct NativeJournalEditorView: View {
                 .padding(.bottom, editorScrollContentBottomClearance)
                 .animation(QuranLiquidSpring.tabBarLockstep, value: editorScrollContentBottomClearance)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .quranAdaptiveCanvasColumn(maxWidth: QuranDeviceMetrics.journalColumnMaxWidth)
             }
             .coordinateSpace(name: "editorScrollSpace")
             .scrollDismissesKeyboard(.interactively)
@@ -5397,6 +5409,7 @@ private struct NativeJournalEditorView: View {
             editorTopBar(accent: accent, tokens: t, lang: lang)
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
+                .quranAdaptiveCanvasColumn(maxWidth: QuranDeviceMetrics.journalColumnMaxWidth)
                 .zIndex(15)
 
             if showDeleteConfirm {
@@ -5505,6 +5518,8 @@ private struct NativeJournalEditorView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, snugEditorBottomPad)
                     }
+                    .frame(maxWidth: QuranDeviceMetrics.journalColumnMaxWidth)
+                    .frame(maxWidth: .infinity)
                 }
                 .animation(QuranLiquidSpring.morph, value: showFormatBar)
                 .animation(QuranLiquidSpring.islandMorph, value: showStationeryPopover)
