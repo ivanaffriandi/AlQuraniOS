@@ -912,7 +912,8 @@ struct SurahReaderView: View {
                 }
                 syncLiveReaderSpot()
                 #if targetEnvironment(simulator)
-                if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"] {
+                if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"] ?? UserDefaults.standard.string(forKey: "alquran.simActiveScene"),
+                   !scene.isEmpty {
                     applyReaderSimulatorScene(scene)
                 }
                 #endif

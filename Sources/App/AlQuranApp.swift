@@ -131,7 +131,9 @@ struct AlQuranApp: App {
             return false
         }
         let scene = resolvedScene
+        UserDefaults.standard.set(scene, forKey: "alquran.simActiveScene")
         store.prayerNotificationsEnabled = false
+        store.prayerCityPresetID = "jakarta"
         store.autoSpecialDayThemeEnabled = false
         store.activeSpecialOccasionOverlay = nil
         store.showRamadanWelcomeOverlay = false
@@ -341,7 +343,10 @@ struct AlQuranApp: App {
         store.selectedTheme = resolvedTheme
         store.appearanceMode = resolvedDark ? .dark : .light
         store.hasCompletedOnboarding = true
-        store.navigationPath = []
+        if !store.navigationPath.isEmpty {
+            store.navigationPath = []
+            try? await Task.sleep(nanoseconds: 110_000_000)
+        }
         store.agendaNavigationPath = []
         store.pendingOpenNoteID = nil
         store.pendingSettingsSubpageRaw = nil
@@ -566,12 +571,14 @@ struct AlQuranApp: App {
         case "ipad_12_reader_mushaf_light":
             store.selectedTheme = .madinah
             store.appearanceMode = .light
+            store.readerDisplayMode = .mushafPage
             store.lastRead = alKahfPos
             store.selectedTab = .read
             store.openSurah(18, ayah: 1, page: 293, mode: .mushafPage)
         case "ipad_13_reader_mushaf_dark":
             store.selectedTheme = .dusk
             store.appearanceMode = .dark
+            store.readerDisplayMode = .mushafPage
             store.lastRead = alMulkPos
             store.selectedTab = .read
             store.openSurah(67, ayah: 1, page: 562, mode: .mushafPage)
