@@ -3180,6 +3180,46 @@ private struct MinimalPrayerWidgetView: View {
             .padding(2)
             .widgetURL(URL(string: "alquran://prayer"))
             .containerBackground(p.minimalistMatteCanvas, for: .widget)
+        } else if family == .accessoryInline {
+            let abbr = snap.nextPrayer.kind.title(for: lang)
+            Label("\(abbr) \(snap.formattedTime(snap.nextPrayer.time))", systemImage: snap.nextPrayer.kind.systemIcon)
+                .widgetURL(URL(string: "alquran://prayer"))
+                .containerBackground(.clear, for: .widget)
+        } else if family == .accessoryCircular {
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 1) {
+                    Text(String(snap.nextPrayer.kind.title(for: lang).prefix(3)).uppercased())
+                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .widgetAccentable()
+                    Text(snap.formattedTime(snap.nextPrayer.time))
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded).monospacedDigit())
+                        .minimumScaleFactor(0.75)
+                }
+            }
+            .widgetURL(URL(string: "alquran://prayer"))
+            .containerBackground(.clear, for: .widget)
+        } else if family == .accessoryRectangular {
+            let upcoming = Array(snap.todayEntries.filter { $0.kind.isObligatory && $0.time >= entry.date }.prefix(3))
+            let displayRows = upcoming.isEmpty ? Array(snap.todayEntries.filter(\.kind.isObligatory).prefix(3)) : upcoming
+            VStack(alignment: .leading, spacing: 2.5) {
+                ForEach(Array(displayRows.enumerated()), id: \.offset) { idx, item in
+                    HStack(spacing: 4) {
+                        Text(item.kind.title(for: lang))
+                            .font(.system(size: 11.5, weight: idx == 0 ? .bold : .medium))
+                            .foregroundStyle(idx == 0 ? .primary : .secondary)
+                            .widgetAccentable(idx == 0)
+                        Spacer(minLength: 4)
+                        Text(snap.formattedTime(item.time))
+                            .font(.system(size: 11.5, weight: idx == 0 ? .bold : .regular, design: .rounded).monospacedDigit())
+                            .foregroundStyle(idx == 0 ? .primary : .secondary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .widgetURL(URL(string: "alquran://prayer"))
+            .containerBackground(.clear, for: .widget)
         } else {
             VStack(alignment: .leading, spacing: 2) {
                 Text(snap.nextPrayer.kind.title(for: lang))
@@ -3221,7 +3261,7 @@ struct AlQuranMinimalPrayerWidget: Widget {
         .description(
             AppLanguage.m(lang, en: "Pure typographic prayer time and countdown on a quiet matte canvas.", id: "Tipografi waktu sholat bersih dan tenang tanpa ornamen.", nl: "Pure typografische gebedstijd op een rustige achtergrond.", fr: "Typographie épurée de la prière sur fond mat silencieux.", de: "Reine Typografie der Gebetszeit auf ruhigem mattem Grund.", zh: "纯粹排版美学，静谧哑光底色上的礼拜时刻。", ja: "装飾を省いた静かなマット背景の礼拝時刻ウィジェット。")
         )
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -5026,11 +5066,87 @@ private struct LockScreenPrayerLiveActivityBanner: View {
     }
 }
 
+#if compiler(>=6.0)
+@available(iOSApplicationExtension 18.0, *)
+private struct AdaptivePrayerLiveActivityContainer: View {
+    @Environment(\.activityFamily) private var activityFamily
+    let state: QuranPrayerActivityAttributes.ContentState
+    let cityName: String
+
+    var body: some View {
+        if activityFamily == .small {
+            let window = min(state.windowStart, state.targetTime)...max(state.windowStart.addingTimeInterval(1), state.targetTime)
+            let p = WidgetSurfacePalette(isDark: true, themeRaw: state.themeRaw)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Image(systemName: state.prayerSystemIcon)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(p.islandAccent)
+                    Text(state.prayerName)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(state.formattedTargetTime)
+                        .font(.system(size: 12.5, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(p.islandAccent)
+                }
+
+                Text(timerInterval: window, countsDown: true)
+                    .font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
+
+                ProgressView(timerInterval: window, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .tint(p.islandAccent)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .activityBackgroundTint(Color.black)
+        } else {
+            LockScreenPrayerLiveActivityBanner(state: state, cityName: cityName)
+        }
+    }
+}
+#endif
+
 struct QuranPrayerLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
+        #if compiler(>=6.0)
+        if #available(iOSApplicationExtension 18.0, *) {
+            return makeWatchCompatibleConfiguration()
+        } else {
+            return makeStandardConfiguration()
+        }
+        #else
+        return makeStandardConfiguration()
+        #endif
+    }
+
+    #if compiler(>=6.0)
+    @available(iOSApplicationExtension 18.0, *)
+    private func makeWatchCompatibleConfiguration() -> some WidgetConfiguration {
+        ActivityConfiguration(for: QuranPrayerActivityAttributes.self) { context in
+            AdaptivePrayerLiveActivityContainer(state: context.state, cityName: context.attributes.cityName)
+        } dynamicIsland: { context in
+            makePrayerDynamicIsland(context: context)
+        }
+        .supplementalActivityFamilies([.small])
+    }
+    #endif
+
+    private func makeStandardConfiguration() -> some WidgetConfiguration {
         ActivityConfiguration(for: QuranPrayerActivityAttributes.self) { context in
             LockScreenPrayerLiveActivityBanner(state: context.state, cityName: context.attributes.cityName)
         } dynamicIsland: { context in
+            makePrayerDynamicIsland(context: context)
+        }
+    }
+
+    private func makePrayerDynamicIsland(context: ActivityViewContext<QuranPrayerActivityAttributes>) -> DynamicIsland {
             let state = context.state
             let window = min(state.windowStart, state.targetTime)...max(state.windowStart.addingTimeInterval(1), state.targetTime)
             let p = WidgetSurfacePalette(isDark: true, themeRaw: state.themeRaw)
@@ -5143,7 +5259,6 @@ struct QuranPrayerLiveActivityWidget: Widget {
             }
             .widgetURL(URL(string: "alquran://prayer"))
             .keylineTint(accent)
-        }
     }
 }
 

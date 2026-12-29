@@ -680,18 +680,18 @@ enum QuranPrayerCalculator {
 
 enum QuranWatchBackdropStyle: String, CaseIterable, Codable, Identifiable, Hashable, Sendable {
     case matchAppTheme = "matchApp"
+    case pureWhite = "pureWhite"
+    case softPink = "softPink"
+    case rosePink = "rosePink"
+    case berryFuchsia = "berryFuchsia"
     case emeraldRawdah = "emeraldRawdah"
     case sapphireFajr = "sapphireFajr"
     case tealOcean = "tealOcean"
     case cobaltSky = "cobaltSky"
     case violetLayl = "violetLayl"
-    case berryFuchsia = "berryFuchsia"
-    case roseSakina = "roseSakina"
     case crimsonDawn = "crimsonDawn"
     case amberSahara = "amberSahara"
     case oliveSage = "oliveSage"
-    case ivoryParchment = "ivoryParchment"
-    case blushMist = "blushMist"
     case lunarMidnight = "lunarMidnight"
     case pureOLED = "pureOLED"
 
@@ -700,9 +700,16 @@ enum QuranWatchBackdropStyle: String, CaseIterable, Codable, Identifiable, Hasha
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         let raw = (try? container.decode(String.self)) ?? ""
-        if raw == "warmObsidian" {
+        switch raw {
+        case "warmObsidian":
             self = .amberSahara
-        } else {
+        case "ivoryParchment":
+            self = .pureWhite
+        case "blushMist":
+            self = .softPink
+        case "roseSakina":
+            self = .rosePink
+        default:
             self = QuranWatchBackdropStyle(rawValue: raw) ?? .matchAppTheme
         }
     }
