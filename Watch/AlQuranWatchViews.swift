@@ -194,8 +194,8 @@ struct WatchSanctuaryDialPage: View {
                         store.openLastRead()
                     } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: "book.pages.fill")
-                                .font(.system(size: 11.5, weight: .semibold))
+                            Image(systemName: "book.fill")
+                                .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(Self.goldAccent)
 
                             VStack(alignment: .leading, spacing: 0.5) {
@@ -654,6 +654,7 @@ struct WatchSurahReaderView: View {
                         .foregroundStyle(Color.white)
                         .multilineTextAlignment(.trailing)
                         .lineSpacing(6)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .environment(\.layoutDirection, .rightToLeft)
                         .padding(.vertical, 2)
@@ -663,6 +664,7 @@ struct WatchSurahReaderView: View {
                             .font(.system(size: 11.5, weight: .regular).italic())
                             .foregroundStyle(Self.goldAccent.opacity(0.84))
                             .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
@@ -675,6 +677,7 @@ struct WatchSurahReaderView: View {
                             .foregroundStyle(Color.white.opacity(0.84))
                             .multilineTextAlignment(.leading)
                             .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -775,6 +778,7 @@ struct WatchSurahReaderView: View {
                                 .foregroundStyle(Color.white)
                                 .multilineTextAlignment(.trailing)
                                 .lineSpacing(5.5)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                                 .environment(\.layoutDirection, .rightToLeft)
 
@@ -782,6 +786,7 @@ struct WatchSurahReaderView: View {
                                 Text(ayah.transliteration)
                                     .font(.system(size: 11).italic())
                                     .foregroundStyle(Self.goldAccent.opacity(0.82))
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
 
                             if store.showTranslation {
@@ -789,6 +794,7 @@ struct WatchSurahReaderView: View {
                                     .font(.system(size: 12))
                                     .foregroundStyle(Color.white.opacity(0.80))
                                     .lineSpacing(1.5)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .padding(10)

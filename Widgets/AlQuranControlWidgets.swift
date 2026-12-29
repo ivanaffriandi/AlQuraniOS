@@ -60,7 +60,7 @@ struct AlQuranContinueReadingControl: ControlWidget {
                     Text(state.primaryTitle)
                     Text(state.spotSubtitle)
                 } icon: {
-                    Image(systemName: "book.pages.fill")
+                    Image(systemName: "book.fill")
                 }
             }
             .tint(Color(red: 0.24, green: 0.54, blue: 0.88))
@@ -152,7 +152,7 @@ struct AlQuranQuickTasbihControl: ControlWidget {
                     Text(state.titleText)
                     Text(state.countSubtitle)
                 } icon: {
-                    Image(systemName: "circle.dotted.circle.fill")
+                    Image(systemName: "circle.dotted")
                 }
             }
             .tint(Color(red: 0.84, green: 0.62, blue: 0.22))

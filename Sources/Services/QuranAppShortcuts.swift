@@ -502,7 +502,7 @@ struct QuranAppShortcutsProvider: AppShortcutsProvider {
                 "Open last read in \(.applicationName)"
             ],
             shortTitle: "Continue Reading",
-            systemImageName: "book.pages"
+            systemImageName: "book.fill"
         )
         AppShortcut(
             intent: PlayRecitationAppIntent(),
@@ -565,7 +565,7 @@ struct QuranAppShortcutsProvider: AppShortcutsProvider {
                 "Next Tasbih bead in \(.applicationName)"
             ],
             shortTitle: "Tasbih +1",
-            systemImageName: "circle.dotted.circle"
+            systemImageName: "circle.dotted"
         )
         AppShortcut(
             intent: ActionButtonLogPrayerAppIntent(),

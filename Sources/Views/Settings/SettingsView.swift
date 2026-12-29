@@ -3391,7 +3391,7 @@ private struct SettingsSubpageHostView: View {
                 Divider().overlay(t.hairline)
 
                 HStack(alignment: .top, spacing: 11) {
-                    Image(systemName: "button.vertical.left.press")
+                    Image(systemName: "iphone.radiowaves.left.and.right")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(t.accent)
                         .frame(width: 34, height: 34)
