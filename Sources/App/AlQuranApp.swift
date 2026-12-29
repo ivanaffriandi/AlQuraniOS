@@ -55,9 +55,12 @@ struct AlQuranApp: App {
                     )
                     #if targetEnvironment(simulator)
                     let isDaemonCapture = (ProcessInfo.processInfo.environment["QURAN_CAPTURE_DAEMON"] == "1")
-                    let isMockupCapture = isDaemonCapture || (await applyMockupCaptureSceneIfNeeded())
+                    let isMockupCapture: Bool
                     if isDaemonCapture {
+                        isMockupCapture = true
                         startSimulatorCaptureDaemon()
+                    } else {
+                        isMockupCapture = await applyMockupCaptureSceneIfNeeded()
                     }
                     #else
                     let isMockupCapture = false
