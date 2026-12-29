@@ -45,6 +45,53 @@ enum WatchArabicNumerals {
         verseRun.append(markerRun)
         return verseRun
     }
+
+    /// Continuous inline Mushaf passage (`berkelanjutan` matching iPhone Mushaf view):
+    /// Joins verses seamlessly in one flowing right-aligned Mushaf paragraph separated by golden ornate verse medallions!
+    @MainActor
+    static func attributedContinuousPassage(
+        ayahs: [WatchAyah],
+        fontChoice: QuranWatchArabicFont,
+        fontSize: CGFloat,
+        textColor: Color,
+        medallionColor: Color
+    ) -> AttributedString {
+        let verseFont = WatchQuranRepository.arabicFont(choice: fontChoice, size: fontSize)
+        let medallionFont = WatchQuranRepository.arabicFont(choice: fontChoice, size: max(14.0, fontSize - 2.0))
+        var result = AttributedString("\u{200F}")
+        result.font = verseFont
+        result.foregroundColor = textColor
+
+        for (idx, ayah) in ayahs.enumerated() {
+            let prefix = idx == 0 ? "" : " "
+            var textRun = AttributedString("\(prefix)\(ayah.arabic)\u{00A0}")
+            textRun.font = verseFont
+            textRun.foregroundColor = textColor
+            result.append(textRun)
+
+            var markerRun = AttributedString(exactMedallion(ayah.number))
+            markerRun.font = medallionFont
+            markerRun.foregroundColor = medallionColor
+            result.append(markerRun)
+        }
+        return result
+    }
+}
+
+/// Crisp vector rendering of the official Al-Qur'an Thuluth calligraphy app logo (`ThuluthCalligraphyMark`).
+struct WatchAppLogoGlyph: View {
+    var size: CGFloat = 17
+    var color: Color = .white
+
+    var body: some View {
+        Image("ThuluthCalligraphyMark")
+            .renderingMode(.template)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .foregroundStyle(color)
+            .frame(width: size, height: size)
+    }
 }
 
 enum WatchSelenographicRasterCache {
@@ -195,36 +242,46 @@ enum WatchSelenographicRasterCache {
 }
 
 struct WatchSelenographicMoonView: View {
-    let hijriDay: Int
+    var hijriDay: Int = 14
     var diameter: CGFloat = 24
     var isLightSurface: Bool = false
+    /// Optional explicit illumination (`0.08...1.0`) & step rotation so Dzikir mode ties lunar waxing & crater rotation directly to live Dzikir count!
+    var customIllumination: Double? = nil
+    var customRotationStep: Int? = nil
+    var isFullMoonMilestone: Bool = false
 
     private var illumination: Double {
+        if let customIllumination {
+            return min(1.0, max(0.08, customIllumination))
+        }
         let phase = Double(max(1, min(30, hijriDay)) - 1) / 29.53
         return max(0.10, 0.5 * (1.0 - cos(2.0 * .pi * phase)))
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.4)) { context in
-            let slot = Int(context.date.timeIntervalSinceReferenceDate / 1.4) % 16
-            let waxing = hijriDay <= 15
+        TimelineView(.periodic(from: .now, by: 1.6)) { context in
+            let ambientSlot = Int(context.date.timeIntervalSinceReferenceDate / 1.6) % 16
+            let slot = customRotationStep.map { (($0 % 16) + 16) % 16 } ?? ambientSlot
+            let waxing = customIllumination != nil ? true : (hijriDay <= 15)
 
             ZStack {
                 Circle()
                     .fill(
                         RadialGradient(
                             colors: [
-                                isLightSurface
-                                    ? Color.black.opacity(0.10)
-                                    : Color(red: 1.0, green: 0.96, blue: 0.85).opacity(0.24),
+                                isFullMoonMilestone
+                                    ? Color(red: 1.0, green: 0.90, blue: 0.58).opacity(isLightSurface ? 0.34 : 0.46)
+                                    : (isLightSurface
+                                        ? Color.black.opacity(0.09)
+                                        : Color(red: 1.0, green: 0.96, blue: 0.85).opacity(0.24)),
                                 .clear
                             ],
                             center: .center,
-                            startRadius: diameter * 0.25,
-                            endRadius: diameter * 0.78
+                            startRadius: diameter * 0.22,
+                            endRadius: diameter * (isFullMoonMilestone ? 0.95 : 0.78)
                         )
                     )
-                    .frame(width: diameter * 1.35, height: diameter * 1.35)
+                    .frame(width: diameter * 1.45, height: diameter * 1.45)
 
                 if let cg = WatchSelenographicRasterCache.moonImage(
                     illumination: illumination,
@@ -236,7 +293,7 @@ struct WatchSelenographicMoonView: View {
                         .interpolation(.high)
                         .scaledToFit()
                         .frame(width: diameter, height: diameter)
-                        .shadow(color: Color.black.opacity(isLightSurface ? 0.18 : 0.30), radius: 2.5, x: 0, y: 1)
+                        .shadow(color: Color.black.opacity(isLightSurface ? 0.16 : 0.28), radius: 2.2, x: 0, y: 1)
                 } else {
                     Circle()
                         .fill(Color(white: 0.85))
@@ -594,5 +651,395 @@ extension View {
                     lineWidth: 0.85
                 )
             )
+    }
+}
+
+// MARK: - Dzikir Water-Wave Ripple Field & Lunar Tidal Orb (Matching iPhone Tasbih Water Waves!)
+
+struct WatchWaterWaveImpulse: Identifiable, Equatable {
+    let id = UUID()
+    let startTime: TimeInterval
+}
+
+struct WatchDzikirWaterRippleField: View {
+    let impulses: [WatchWaterWaveImpulse]
+    let tint: Color
+    let isLightCanvas: Bool
+
+    static let lifetime: Double = 1.75
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 45.0, paused: impulses.isEmpty)) { timeline in
+            let now = timeline.date.timeIntervalSinceReferenceDate
+            let active = impulses
+
+            Canvas { ctx, size in
+                let center = CGPoint(x: size.width * 0.5, y: size.height * 0.48)
+                let startR: CGFloat = min(size.width, size.height) * 0.28
+                let maxTravel: CGFloat = max(size.width, size.height) * 0.56
+
+                for imp in active {
+                    let age = now - imp.startTime
+                    guard age >= 0 && age < Self.lifetime else { continue }
+                    let u = age / Self.lifetime
+                    let birth = min(1.0, u / 0.14)
+                    let birthSmooth = birth * birth * (3.0 - 2.0 * birth)
+                    let fade = pow(max(0.0, 1.0 - u), 1.65)
+                    let strength = birthSmooth * fade
+                    guard strength > 0.004 else { continue }
+
+                    // 1. Primary liquid water swell
+                    let r1 = startR + maxTravel * CGFloat(pow(u, 0.72))
+                    let hw1 = CGFloat(15.0 + 16.0 * u)
+                    drawWaterSwell(ctx: &ctx, center: center, radius: r1, halfWidth: hw1, strength: strength)
+
+                    // 2. Trailing harmonic wake
+                    if u > 0.14 {
+                        let u2 = (u - 0.14) / 0.86
+                        let r2 = startR + maxTravel * 0.70 * CGFloat(pow(u2, 0.76))
+                        let hw2 = CGFloat(11.0 + 12.0 * u2)
+                        let s2 = birthSmooth * pow(max(0.0, 1.0 - u2), 1.75) * 0.68
+                        drawWaterSwell(ctx: &ctx, center: center, radius: r2, halfWidth: hw2, strength: s2)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func drawWaterSwell(
+        ctx: inout GraphicsContext,
+        center: CGPoint,
+        radius: CGFloat,
+        halfWidth: CGFloat,
+        strength: Double
+    ) {
+        let innerR = max(2.0, radius - halfWidth)
+        let outerR = radius + halfWidth * 1.15
+        guard outerR > innerR + 2.0 else { return }
+        let rect = CGRect(x: center.x - outerR, y: center.y - outerR, width: outerR * 2, height: outerR * 2)
+        let troughAlpha = (isLightCanvas ? 0.10 : 0.18) * strength
+        let crestAlpha = (isLightCanvas ? 0.24 : 0.30) * strength
+        let glintAlpha = (isLightCanvas ? 0.34 : 0.22) * strength
+
+        ctx.fill(
+            Path(ellipseIn: rect),
+            with: .radialGradient(
+                Gradient(stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: Color.black.opacity(troughAlpha), location: 0.26),
+                    .init(color: tint.opacity(crestAlpha), location: 0.56),
+                    .init(color: Color.white.opacity(glintAlpha), location: 0.64),
+                    .init(color: tint.opacity(crestAlpha * 0.45), location: 0.82),
+                    .init(color: .clear, location: 1.0)
+                ]),
+                center: center,
+                startRadius: innerR,
+                endRadius: outerR
+            )
+        )
+    }
+}
+
+/// Dual-sine continuous liquid water fill inside the Dzikir counter orb — level rises with Dzikir progress (`0...1`)
+/// as the 3D Moon above it waxes from thin crescent (`hilal`) to Full Moon (`purnama`)!
+struct WatchLiquidTideOrbFill: View {
+    let progress: Double // 0.0 ... 1.0
+    let waveEnergy: Double // boosted briefly on each tap
+    let waterTint: Color
+    let isLightCanvas: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 36.0)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let clamped = min(1.0, max(0.06, progress))
+
+            Canvas { ctx, size in
+                let w = size.width
+                let h = size.height
+                let baseY = h * (1.0 - CGFloat(clamped) * 0.88 - 0.05)
+                let amp1: CGFloat = CGFloat(2.4 + 2.8 * waveEnergy)
+                let amp2: CGFloat = CGFloat(1.7 + 2.0 * waveEnergy)
+
+                // Back harmonic water wave
+                var backPath = Path()
+                backPath.move(to: CGPoint(x: 0, y: h))
+                let steps = 28
+                for i in 0...steps {
+                    let u = CGFloat(i) / CGFloat(steps)
+                    let x = u * w
+                    let y = baseY
+                        + sin(u * .pi * 2.4 - CGFloat(t * 2.1)) * amp2
+                        + cos(u * .pi * 4.0 + CGFloat(t * 1.4)) * (amp2 * 0.4)
+                    backPath.addLine(to: CGPoint(x: x, y: y))
+                }
+                backPath.addLine(to: CGPoint(x: w, y: h))
+                backPath.closeSubpath()
+                ctx.fill(backPath, with: .color(waterTint.opacity(isLightCanvas ? 0.16 : 0.24)))
+
+                // Front translucent water crest + specular rim
+                var frontPath = Path()
+                var crestLine = Path()
+                frontPath.move(to: CGPoint(x: 0, y: h))
+                for i in 0...steps {
+                    let u = CGFloat(i) / CGFloat(steps)
+                    let x = u * w
+                    let y = baseY + 1.5
+                        + sin(u * .pi * 2.2 + CGFloat(t * 2.8)) * amp1
+                        + sin(u * .pi * 4.6 - CGFloat(t * 1.9)) * (amp1 * 0.35)
+                    frontPath.addLine(to: CGPoint(x: x, y: y))
+                    if i == 0 {
+                        crestLine.move(to: CGPoint(x: x, y: y))
+                    } else {
+                        crestLine.addLine(to: CGPoint(x: x, y: y))
+                    }
+                }
+                frontPath.addLine(to: CGPoint(x: w, y: h))
+                frontPath.closeSubpath()
+
+                ctx.fill(
+                    frontPath,
+                    with: .linearGradient(
+                        Gradient(colors: [
+                            waterTint.opacity(isLightCanvas ? 0.30 : 0.42),
+                            waterTint.opacity(isLightCanvas ? 0.14 : 0.20)
+                        ]),
+                        startPoint: CGPoint(x: w * 0.5, y: baseY - 4),
+                        endPoint: CGPoint(x: w * 0.5, y: h)
+                    )
+                )
+                ctx.stroke(
+                    crestLine,
+                    with: .color(Color.white.opacity(isLightCanvas ? 0.55 : 0.42)),
+                    lineWidth: 1.0
+                )
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Zero-Truncation Horizontal Marquee Text & Horizontal Dhikr WheelPicker for Apple Watch
+
+/// Centers text calmly when it fits; when longer than the container (`kalimatnya ga muat`),
+/// smoothly glides horizontally (`berjalan horizontally`) in a seamless marquee loop — NEVER truncated!
+struct WatchOverflowMarqueeText: View {
+    let text: String
+    let font: Font
+    let color: Color
+    var isRTL: Bool = false
+    var speed: Double = 22.0
+    var gap: CGFloat = 28.0
+    var height: CGFloat = 22.0
+
+    @State private var textWidth: CGFloat = 0
+    @State private var anchorDate: Date = Date()
+
+    var body: some View {
+        GeometryReader { geo in
+            let containerW = max(40, geo.size.width)
+            let overflows = textWidth > (containerW - 4)
+
+            if overflows {
+                let cycleW = max(1, textWidth + gap)
+                TimelineView(.animation(minimumInterval: 1.0 / 45.0)) { timeline in
+                    let elapsed = max(0, timeline.date.timeIntervalSince(anchorDate))
+                    let shift = CGFloat(elapsed * speed).truncatingRemainder(dividingBy: cycleW)
+
+                    HStack(spacing: gap) {
+                        singleLabel
+                        singleLabel
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .offset(x: isRTL ? shift - cycleW : -shift)
+                    .frame(width: containerW, height: height, alignment: .leading)
+                }
+                .clipped()
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.0),
+                            .init(color: .black, location: 0.07),
+                            .init(color: .black, location: 0.93),
+                            .init(color: .clear, location: 1.0)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+            } else {
+                singleLabel
+                    .frame(width: containerW, height: height, alignment: .center)
+            }
+        }
+        .frame(height: height)
+        .background(
+            singleLabel
+                .fixedSize(horizontal: true, vertical: false)
+                .hidden()
+                .background(
+                    GeometryReader { mGeo in
+                        Color.clear
+                            .onAppear {
+                                textWidth = ceil(mGeo.size.width)
+                                anchorDate = Date()
+                            }
+                            .onChange(of: mGeo.size.width) { _, nextW in
+                                textWidth = ceil(nextW)
+                                anchorDate = Date()
+                            }
+                    }
+                )
+        )
+        .onChange(of: text) { _, _ in
+            anchorDate = Date()
+        }
+    }
+
+    private var singleLabel: some View {
+        Text(isRTL ? "\u{200F}\(text)" : text)
+            .font(font)
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// Sleek horizontal drum wheelpicker on Apple Watch to switch Dhikr phrases by swiping left/right,
+/// automatically marquee-scrolling any selected phrase that exceeds the center pill width!
+struct WatchHorizontalDhikrWheelPicker: View {
+    let phrases: [WatchDhikrPhrase]
+    let selectedIndex: Int
+    let palette: WatchThemePalette
+    let hapticsEnabled: Bool
+    let onSelect: (Int) -> Void
+
+    @State private var dragTranslation: CGFloat = 0
+    @State private var dragBaseIndex: Int = 0
+    @State private var isDragging: Bool = false
+
+    private let pointsPerSlot: CGFloat = 46.0
+
+    var body: some View {
+        let count = max(1, phrases.count)
+        let clampedSelected = max(0, min(count - 1, selectedIndex))
+        let livePos: CGFloat = isDragging
+            ? min(CGFloat(count - 1) + 0.35, max(-0.35, CGFloat(dragBaseIndex) - dragTranslation / pointsPerSlot))
+            : CGFloat(clampedSelected)
+
+        GeometryReader { geo in
+            let w = max(90, geo.size.width)
+            let lensW = min(w - 22, max(102, w * 0.72))
+
+            ZStack {
+                Capsule(style: .continuous)
+                    .fill(palette.isLightCanvas ? Color.black.opacity(0.04) : Color.white.opacity(0.08))
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: 0.7)
+                    )
+
+                // Center selection pill
+                Capsule(style: .continuous)
+                    .fill(palette.isLightCanvas ? Color.white.opacity(0.92) : Color.white.opacity(0.16))
+                    .frame(width: lensW, height: 24)
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: 0.75)
+                    )
+
+                if !isDragging, clampedSelected < phrases.count {
+                    // Active settled phrase -> auto-marquee horizontally if too long to fit!
+                    ZStack {
+                        // Subtle left/right neighbor peek cues
+                        if clampedSelected > 0 {
+                            HStack {
+                                Image(systemName: "chevron.compact.left")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(palette.secondaryInk.opacity(0.55))
+                                    .padding(.leading, 5)
+                                Spacer()
+                            }
+                        }
+                        if clampedSelected < count - 1 {
+                            HStack {
+                                Spacer()
+                                Image(systemName: "chevron.compact.right")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(palette.secondaryInk.opacity(0.55))
+                                    .padding(.trailing, 5)
+                            }
+                        }
+
+                        WatchOverflowMarqueeText(
+                            text: phrases[clampedSelected].latin,
+                            font: .system(size: 11, weight: .semibold),
+                            color: palette.primaryInk,
+                            speed: 20.0,
+                            gap: 24.0,
+                            height: 22
+                        )
+                        .frame(width: lensW - 14)
+                    }
+                } else {
+                    // Live horizontal cylindrical wheel drum while swiping!
+                    ForEach(phrases) { item in
+                        let delta = CGFloat(item.index) - livePos
+                        if abs(delta) < 1.8 {
+                            let theta = delta * 0.76
+                            let depth = max(0, cos(theta))
+                            let xOff = sin(theta) * (w * 0.44)
+                            Text(item.latin)
+                                .font(.system(size: 10.8, weight: abs(delta) < 0.45 ? .semibold : .medium))
+                                .foregroundStyle(abs(delta) < 0.45 ? palette.primaryInk : palette.secondaryInk)
+                                .lineLimit(1)
+                                .frame(width: lensW - 16)
+                                .scaleEffect(0.78 + 0.22 * depth)
+                                .opacity(Double(0.25 + 0.75 * depth))
+                                .offset(x: xOff)
+                        }
+                    }
+                }
+            }
+            .contentShape(Capsule(style: .continuous))
+            .gesture(
+                DragGesture(minimumDistance: 5)
+                    .onChanged { val in
+                        if !isDragging {
+                            isDragging = true
+                            dragBaseIndex = clampedSelected
+                        }
+                        dragTranslation = val.translation.width
+                        let candidate = max(0, min(count - 1, Int((CGFloat(dragBaseIndex) - dragTranslation / pointsPerSlot).rounded())))
+                        if candidate != selectedIndex {
+                            onSelect(candidate)
+                        }
+                    }
+                    .onEnded { val in
+                        let projected = val.predictedEndTranslation.width
+                        let finalIdx = max(0, min(count - 1, Int((CGFloat(dragBaseIndex) - projected / pointsPerSlot).rounded())))
+                        withAnimation(.spring(duration: 0.24, bounce: 0.05)) {
+                            isDragging = false
+                            dragTranslation = 0
+                        }
+                        if finalIdx != selectedIndex {
+                            onSelect(finalIdx)
+                        }
+                    }
+            )
+            .simultaneousGesture(
+                SpatialTapGesture()
+                    .onEnded { tap in
+                        let relX = tap.location.x - w * 0.5
+                        if relX < -(lensW * 0.36) && clampedSelected > 0 {
+                            onSelect(clampedSelected - 1)
+                        } else if relX > (lensW * 0.36) && clampedSelected < count - 1 {
+                            onSelect(clampedSelected + 1)
+                        }
+                    }
+            )
+        }
+        .frame(height: 29)
     }
 }

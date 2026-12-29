@@ -1611,7 +1611,7 @@ struct ReadingSettingsSheet: View {
                                     QuranHorizontalWheelOption(value: $0, label: $0.title(for: lang))
                                 },
                                 selection: $store.arabicFontChoice,
-                                density: .label,
+                                density: .wideLabel,
                                 height: 35
                             )
                         }

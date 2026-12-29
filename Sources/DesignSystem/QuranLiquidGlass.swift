@@ -4377,10 +4377,13 @@ struct QuranSwipeActionRow<Content: View>: View {
     @State private var suppressContentTouches: Bool = false
     @State private var touchGuardToken: Int = 0
     @State private var lastSwipeUptime: TimeInterval = 0
+    @State private var rowInstanceID = UUID()
+    @State private var autoCloseTask: Task<Void, Never>? = nil
 
     private let buttonWidth: CGFloat = 76
     private let revealOffset: CGFloat = 84
     private let fullSwipeThreshold: CGFloat = 132
+    private let inactivityAutoCloseSeconds: UInt64 = 2_600_000_000
 
     private var isSwipeBusy: Bool {
         settledSide != 0 || suppressContentTouches || isHorizontalLock == true || abs(offsetX) > 1.0
@@ -4388,6 +4391,23 @@ struct QuranSwipeActionRow<Content: View>: View {
 
     private func stampSwipeActivity() {
         lastSwipeUptime = ProcessInfo.processInfo.systemUptime
+    }
+
+    private func cancelAutoClose() {
+        autoCloseTask?.cancel()
+        autoCloseTask = nil
+    }
+
+    private func scheduleInactivityAutoClose() {
+        cancelAutoClose()
+        let duration = inactivityAutoCloseSeconds
+        autoCloseTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: duration)
+            guard !Task.isCancelled else { return }
+            if settledSide != 0 && isHorizontalLock != true {
+                closeSwipe()
+            }
+        }
     }
 
     var body: some View {
@@ -4515,6 +4535,7 @@ struct QuranSwipeActionRow<Content: View>: View {
         .gesture(
             QuranHorizontalRowSwipePanGesture(
                 onBegan: {
+                    cancelAutoClose()
                     isHorizontalLock = true
                     touchGuardToken &+= 1
                     suppressContentTouches = true
@@ -4528,6 +4549,18 @@ struct QuranSwipeActionRow<Content: View>: View {
                 }
             )
         )
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("QuranSwipeActionRowDidOpen"))) { note in
+            if let openedID = note.object as? UUID, openedID != rowInstanceID, settledSide != 0 {
+                closeSwipe()
+            }
+        }
+        .onDisappear {
+            cancelAutoClose()
+            if settledSide != 0 || abs(offsetX) > 0.5 {
+                offsetX = 0
+                settledSide = 0
+            }
+        }
     }
 
     private func handleHorizontalPanChanged(dx: CGFloat) {
@@ -4620,11 +4653,15 @@ struct QuranSwipeActionRow<Content: View>: View {
                 offsetX = revealOffset
                 settledSide = 1
             }
+            NotificationCenter.default.post(name: Notification.Name("QuranSwipeActionRowDidOpen"), object: rowInstanceID)
+            scheduleInactivityAutoClose()
         } else if (-offsetX > revealOffset * 0.38 || (-offsetX > 18 && velUnit < -2.2)) && trailingAction != nil {
             withAnimation(releaseSpring) {
                 offsetX = -revealOffset
                 settledSide = -1
             }
+            NotificationCenter.default.post(name: Notification.Name("QuranSwipeActionRowDidOpen"), object: rowInstanceID)
+            scheduleInactivityAutoClose()
         } else {
             closeSwipe(animation: releaseSpring)
         }
@@ -4658,6 +4695,7 @@ struct QuranSwipeActionRow<Content: View>: View {
     }
 
     private func closeSwipe(animation: Animation = .interpolatingSpring(stiffness: 380, damping: 33)) {
+        cancelAutoClose()
         stampSwipeActivity()
         touchGuardToken &+= 1
         suppressContentTouches = true
@@ -4946,15 +4984,45 @@ struct QuranHorizontalWheelPicker<Value: Hashable>: View {
         }
     }
 
-    private func lensWidth(for totalWidth: CGFloat) -> CGFloat {
+    private func baseLensWidth(for totalWidth: CGFloat) -> CGFloat {
         switch density {
         case .numeric:
-            return min(58, max(46, totalWidth * 0.22))
+            return min(58, max(48, totalWidth * 0.22))
         case .label:
-            return min(114, max(86, totalWidth * 0.38))
+            return min(118, max(88, totalWidth * 0.38))
         case .wideLabel:
-            return min(154, max(118, totalWidth * 0.48))
+            return min(162, max(122, totalWidth * 0.48))
         }
+    }
+
+    private func measuredLabelWidth(_ text: String) -> CGFloat {
+        guard !text.isEmpty else { return 36 }
+        let fontSize: CGFloat = (density == .numeric) ? 13.5 : 12.5
+        let uiFont = (density == .numeric)
+            ? UIFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold)
+            : UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+        let rawW = (text as NSString).size(withAttributes: [.font: uiFont]).width
+        return ceil(rawW)
+    }
+
+    /// Dynamically adapts the selection capsule width to the exact typography of the active word
+    /// with generous horizontal breathing room (+30pt for labels) so longer words like "Scheherazade"
+    /// NEVER touch or squeeze against the capsule borders!
+    private func dynamicLensWidth(for totalWidth: CGFloat, scrollPos: CGFloat) -> CGFloat {
+        let base = baseLensWidth(for: totalWidth)
+        guard !options.isEmpty else { return base }
+        let maxIdx = options.count - 1
+        let clamped = min(CGFloat(maxIdx), max(0, scrollPos))
+        let lowIdx = min(maxIdx, max(0, Int(floor(clamped))))
+        let highIdx = min(maxIdx, max(0, Int(ceil(clamped))))
+        let frac = clamped - CGFloat(lowIdx)
+        let lowW = measuredLabelWidth(options[lowIdx].label)
+        let highW = (highIdx == lowIdx) ? lowW : measuredLabelWidth(options[highIdx].label)
+        let blendedTextW = lowW + (highW - lowW) * frac
+        let horizontalPadding: CGFloat = (density == .numeric) ? 22 : 32
+        let required = blendedTextW + horizontalPadding
+        let maxAllowed = max(base, totalWidth - 28)
+        return min(maxAllowed, max(base, required))
     }
 
     var body: some View {
@@ -4965,8 +5033,8 @@ struct QuranHorizontalWheelPicker<Value: Hashable>: View {
 
         GeometryReader { geo in
             let wheelW = max(120, geo.size.width)
-            let drumRadius = wheelW * 0.47
-            let centerLensW = lensWidth(for: wheelW)
+            let centerLensW = dynamicLensWidth(for: wheelW, scrollPos: scrollPos)
+            let drumRadius = max(wheelW * 0.47, (centerLensW * 0.56 + 20) / max(0.34, sin(slotAngle)))
 
             ZStack {
                 // Outer Track Shell
@@ -5056,8 +5124,8 @@ struct QuranHorizontalWheelPicker<Value: Hashable>: View {
                                             : t.secondaryInk.opacity(0.90)
                                     )
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.80)
-                                    .frame(width: centerLensW - 12)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.horizontal, 12)
                                     .scaleEffect(drumScale + centerProximity * 0.02)
                                     .rotation3DEffect(
                                         .radians(Double(-theta * 0.78)),
@@ -5266,15 +5334,14 @@ struct QuranStocksHorizontalTicker<Item: Identifiable, ItemContent: View>: View 
         let shouldPauseAuto = items.isEmpty
             || isUserDragging
             || scenePhase != .active
-            || chrome.activeDrawerCount > 0
-            || !perfPolicy.allowsContinuousAmbientShaders
+            || perfPolicy.thermalState == .critical
 
         GeometryReader { geo in
             let viewportW = max(120, geo.size.width)
             let cycleW = max(1, singleSequenceWidth + spacing)
-            let copiesNeeded = singleSequenceWidth > 10
-                ? max(2, Int(ceil((viewportW * 2.2) / cycleW)) + 1)
-                : 2
+            let copiesNeeded = singleSequenceWidth > 8
+                ? max(3, Int(ceil((viewportW * 2.5) / cycleW)) + 1)
+                : 3
 
             TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: shouldPauseAuto)) { timeline in
                 let now = timeline.date
@@ -5300,13 +5367,22 @@ struct QuranStocksHorizontalTicker<Item: Identifiable, ItemContent: View>: View 
                         }
                     }
                     .fixedSize(horizontal: true, vertical: false)
-                    .onGeometryChange(for: CGFloat.self) { proxy in
-                        proxy.size.width
-                    } action: { measuredW in
-                        if measuredW > 10 && abs(measuredW - singleSequenceWidth) > 0.5 {
-                            singleSequenceWidth = measuredW
+                    .background(
+                        GeometryReader { seqGeo in
+                            Color.clear
+                                .onAppear {
+                                    let w = seqGeo.size.width
+                                    if w > 8 && abs(w - singleSequenceWidth) > 0.5 {
+                                        singleSequenceWidth = w
+                                    }
+                                }
+                                .onChange(of: seqGeo.size.width) { _, w in
+                                    if w > 8 && abs(w - singleSequenceWidth) > 0.5 {
+                                        singleSequenceWidth = w
+                                    }
+                                }
                         }
-                    }
+                    )
 
                     ForEach(1..<copiesNeeded, id: \.self) { _ in
                         HStack(spacing: spacing) {
@@ -5317,6 +5393,7 @@ struct QuranStocksHorizontalTicker<Item: Identifiable, ItemContent: View>: View 
                         .fixedSize(horizontal: true, vertical: false)
                     }
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .offset(x: wrappedOffset)
                 .frame(height: height, alignment: .leading)
             }
@@ -5363,6 +5440,18 @@ struct QuranStocksHorizontalTicker<Item: Identifiable, ItemContent: View>: View 
             )
             .onAppear {
                 phaseAnchorDate = Date()
+            }
+            .onChange(of: shouldPauseAuto) { wasPaused, nowPaused in
+                let now = Date()
+                if !wasPaused && nowPaused {
+                    if now >= resumeAtDate {
+                        let activeSince = max(phaseAnchorDate, resumeAtDate)
+                        accumulatedAutoAdvance += CGFloat(max(0, now.timeIntervalSince(activeSince)) * speedPointsPerSecond)
+                    }
+                    phaseAnchorDate = now
+                } else if wasPaused && !nowPaused {
+                    phaseAnchorDate = now
+                }
             }
         }
         .frame(height: height)
