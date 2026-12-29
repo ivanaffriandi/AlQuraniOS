@@ -16,6 +16,12 @@ enum WatchArabicNumerals {
     static func medallion(_ ayahNumber: Int) -> String {
         " ﴿\(string(ayahNumber))﴾"
     }
+
+    /// Prepends Unicode Right-to-Left Mark (`\u{200F}`) so CoreText shapes Arabic words & trailing Uthmani medallion `﴿١﴾`
+    /// natively right-to-left while SwiftUI LTR `.trailing` pins every line 100% flush to the physical right edge (`rata kanan`).
+    static func rtlVerseLine(arabic: String, ayahNumber: Int) -> String {
+        "\u{200F}\(arabic)\u{00A0}﴿\(string(ayahNumber))﴾"
+    }
 }
 
 enum WatchSelenographicRasterCache {
@@ -208,21 +214,55 @@ struct WatchSelenographicMoonView: View {
     }
 }
 
-// MARK: - True OLED Bezel-Melting Minimalist Atmospheric Backdrop
+// MARK: - True OLED Bezel-Melting Minimalist Atmospheric Backdrop (Synced to iPhone Theme or Watch Style!)
 
 struct WatchAtmosphericBackdrop: View {
     let activePrayer: PrayerKind
+    var backdropStyle: QuranWatchBackdropStyle = .matchAppTheme
+    var appThemeRaw: String = "ivory"
 
-    private var subtleZenith: Color {
-        switch activePrayer {
-        case .fajr, .sunrise:
-            return Color(red: 0.16, green: 0.21, blue: 0.34)
-        case .dhuhr, .asr:
-            return Color(red: 0.14, green: 0.22, blue: 0.32)
-        case .maghrib:
-            return Color(red: 0.24, green: 0.18, blue: 0.26)
-        case .isha:
-            return Color(red: 0.10, green: 0.14, blue: 0.24)
+    static func resolvedZenithTint(
+        style: QuranWatchBackdropStyle,
+        appThemeRaw: String,
+        prayer: PrayerKind
+    ) -> Color? {
+        switch style {
+        case .pureOLED:
+            return nil
+        case .lunarMidnight:
+            return Color(red: 0.12, green: 0.18, blue: 0.34)
+        case .warmObsidian:
+            return Color(red: 0.24, green: 0.18, blue: 0.14)
+        case .matchAppTheme:
+            switch appThemeRaw {
+            case "madinah", "jumuah":
+                return Color(red: 0.10, green: 0.26, blue: 0.20)
+            case "sage":
+                return Color(red: 0.14, green: 0.24, blue: 0.20)
+            case "mist":
+                return Color(red: 0.13, green: 0.23, blue: 0.34)
+            case "cobalt", "ramadan":
+                return Color(red: 0.12, green: 0.20, blue: 0.42)
+            case "violet":
+                return Color(red: 0.22, green: 0.15, blue: 0.38)
+            case "fuchsia":
+                return Color(red: 0.32, green: 0.11, blue: 0.26)
+            case "crimson", "eid":
+                return Color(red: 0.30, green: 0.12, blue: 0.18)
+            case "dusk":
+                return Color(red: 0.26, green: 0.17, blue: 0.25)
+            case "dune", "linen":
+                return Color(red: 0.24, green: 0.19, blue: 0.14)
+            case "ink":
+                return nil
+            default:
+                switch prayer {
+                case .fajr, .sunrise: return Color(red: 0.16, green: 0.21, blue: 0.34)
+                case .dhuhr, .asr: return Color(red: 0.14, green: 0.22, blue: 0.32)
+                case .maghrib: return Color(red: 0.24, green: 0.18, blue: 0.26)
+                case .isha: return Color(red: 0.10, green: 0.14, blue: 0.24)
+                }
+            }
         }
     }
 
@@ -230,20 +270,23 @@ struct WatchAtmosphericBackdrop: View {
         GeometryReader { geo in
             let w = max(120, geo.size.width)
             let h = max(120, geo.size.height)
+            let tintOpt = Self.resolvedZenithTint(style: backdropStyle, appThemeRaw: appThemeRaw, prayer: activePrayer)
 
             ZStack {
                 Color.black
 
-                RadialGradient(
-                    colors: [
-                        subtleZenith.opacity(0.56),
-                        subtleZenith.opacity(0.16),
-                        Color.black
-                    ],
-                    center: UnitPoint(x: 0.50, y: 0.06),
-                    startRadius: 4,
-                    endRadius: max(w, h) * 0.74
-                )
+                if let tint = tintOpt {
+                    RadialGradient(
+                        colors: [
+                            tint.opacity(0.60),
+                            tint.opacity(0.18),
+                            Color.black
+                        ],
+                        center: UnitPoint(x: 0.50, y: 0.06),
+                        startRadius: 4,
+                        endRadius: max(w, h) * 0.74
+                    )
+                }
             }
         }
         .ignoresSafeArea()

@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.9.70"
-    CURRENT_PROJECT_VERSION: "120"
+    MARKETING_VERSION: "4.9.71"
+    CURRENT_PROJECT_VERSION: "121"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -169,6 +169,8 @@ targets:
         buildPhase: resources
       - path: Resources/Fonts/AmiriQuran-Regular.ttf
         buildPhase: resources
+      - path: Resources/Fonts/ScheherazadeNew-Regular.ttf
+        buildPhase: resources
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
     settings:
@@ -208,5 +210,6 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UIAppFonts:
           - AmiriQuran-Regular.ttf
+          - ScheherazadeNew-Regular.ttf
         NSLocationWhenInUseUsageDescription: "Allow Al-Qur'an on Apple Watch to find Qibla direction and local prayer times."
 

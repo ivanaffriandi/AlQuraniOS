@@ -24,6 +24,7 @@ struct QuranWatchIncomingPayload: Codable, Sendable {
     var completedPrayersDate: String?
     var completedPrayers: [String]?
     var languageRaw: String?
+    var watchContentModeRaw: String?
 }
 
 final class QuranWatchSyncService: NSObject, ObservableObject {
@@ -73,11 +74,16 @@ final class QuranWatchSyncService: NSObject, ObservableObject {
             hasher.combine(snapshot.lastAyahNumber)
             hasher.combine(snapshot.streakDays)
             hasher.combine(snapshot.tasbihCount)
+            hasher.combine(snapshot.tasbihCycle)
             hasher.combine(snapshot.tasbihPhraseIdx)
             hasher.combine(snapshot.completedPrayers)
             hasher.combine(snapshot.languageRaw)
             hasher.combine(snapshot.prayerCityPresetID)
+            hasher.combine(snapshot.hijriMethodRaw)
+            hasher.combine(snapshot.hijriDayOffset)
             hasher.combine(snapshot.readPagesTodayCount)
+            hasher.combine(snapshot.themeRaw)
+            hasher.combine(snapshot.watchConfig)
             let digest = hasher.finalize()
             if !force && digest == self.lastPushedDigest {
                 return
@@ -147,6 +153,12 @@ final class QuranWatchSyncService: NSObject, ObservableObject {
                     snap.isTodayStreakActive = true
                     snap.streakDays = max(1, snap.streakDays + 1)
                 }
+            }
+            if let modeRaw = payload.watchContentModeRaw,
+               let parsedMode = QuranWatchContentMode(rawValue: modeRaw) {
+                var cfg = snap.watchConfig ?? QuranWatchCustomizationConfig()
+                cfg.contentMode = parsedMode
+                snap.watchConfig = cfg
             }
         }
 

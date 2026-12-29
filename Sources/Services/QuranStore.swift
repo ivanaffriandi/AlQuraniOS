@@ -385,6 +385,12 @@ final class QuranStore: ObservableObject {
     @Published var defaultJournalPaperStyle: JournalPaperStyle {
         didSet { UserDefaults.standard.set(defaultJournalPaperStyle.rawValue, forKey: Keys.defaultJournalPaperStyle) }
     }
+    @Published var watchConfig: QuranWatchCustomizationConfig {
+        didSet {
+            persistCodable(watchConfig, key: Keys.watchConfig)
+            scheduleWidgetSync()
+        }
+    }
 
     /// Resolves today's special occasion theme automatically on first open of Jumu'ah / Major Islamic Days unless manually overridden today.
     var effectiveTheme: QuranAppTheme {
@@ -876,6 +882,7 @@ final class QuranStore: ObservableObject {
         static let hifzRevealStyle = "alquran.hifzRevealStyle"
         static let iCloudSyncEnabled = "alquran.iCloudSyncEnabled"
         static let prayerLiveActivityEnabled = "alquran.prayerLiveActivityEnabled"
+        static let watchConfig = "alquran.watchConfig"
     }
 
     init() {
@@ -908,6 +915,7 @@ final class QuranStore: ObservableObject {
         self.autoSpecialDayThemeEnabled = ud.object(forKey: Keys.autoSpecialDayTheme) as? Bool ?? true
         self.manualThemeOverrideDateKey = ud.string(forKey: Keys.manualThemeOverrideDateKey) ?? ""
         self.defaultJournalPaperStyle = JournalPaperStyle(rawValue: ud.string(forKey: Keys.defaultJournalPaperStyle) ?? "") ?? .plain
+        self.watchConfig = Self.loadCodable(QuranWatchCustomizationConfig.self, key: Keys.watchConfig) ?? QuranWatchCustomizationConfig()
         self.appearanceMode = AppearanceMode.persisted
         self.arabicFontChoice = ArabicFontChoice(rawValue: ud.string(forKey: Keys.arabicFont) ?? "") ?? .amiriQuran
         let savedArabSize = ud.double(forKey: Keys.arabicSize)
@@ -1796,6 +1804,7 @@ final class QuranStore: ObservableObject {
             snap.completedPrayersDate = today
             snap.completedPrayers = completedList
             snap.fastedToday = fastedToday
+            snap.watchConfig = watchConfig
 
             if let lr = effectiveSpot {
                 let canonical = QuranWidgetSharedBridge.canonicalSurahNames(for: lr.surahNumber)
@@ -1845,6 +1854,11 @@ final class QuranStore: ObservableObject {
                 readPagesAllTime.insert(max(1, min(604, newlyRead)))
                 updateStreak(today: Self.todayKey())
             }
+        }
+        if let modeRaw = payload.watchContentModeRaw,
+           let parsedMode = QuranWatchContentMode(rawValue: modeRaw),
+           watchConfig.contentMode != parsedMode {
+            watchConfig.contentMode = parsedMode
         }
         ingestInteractiveWidgetUpdates(triggerReload: true)
     }

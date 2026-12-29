@@ -676,6 +676,101 @@ enum QuranPrayerCalculator {
 
 // MARK: - Instant Cross-Process App <-> WidgetKit Atomic Sync Bridge (Official & Sideloaded App Groups!)
 
+// MARK: - Apple Watch Full Customization Config (Edited from iPhone App & Synced Bidirectionally!)
+
+enum QuranWatchBackdropStyle: String, CaseIterable, Codable, Identifiable, Hashable, Sendable {
+    case matchAppTheme = "matchApp"
+    case pureOLED = "pureOLED"
+    case lunarMidnight = "lunarMidnight"
+    case warmObsidian = "warmObsidian"
+
+    var id: String { rawValue }
+}
+
+enum QuranWatchContentMode: String, CaseIterable, Codable, Identifiable, Hashable, Sendable {
+    case arabicAndTranslation = "both"
+    case arabicOnly = "arabic"
+    case translationOnly = "translation"
+
+    var id: String { rawValue }
+
+    var nextMode: QuranWatchContentMode {
+        switch self {
+        case .arabicAndTranslation: return .arabicOnly
+        case .arabicOnly: return .translationOnly
+        case .translationOnly: return .arabicAndTranslation
+        }
+    }
+
+    var modeSymbolName: String {
+        switch self {
+        case .arabicAndTranslation: return "text.book.closed"
+        case .arabicOnly: return "text.alignright"
+        case .translationOnly: return "text.alignleft"
+        }
+    }
+}
+
+enum QuranWatchArabicFont: String, CaseIterable, Codable, Identifiable, Hashable, Sendable {
+    case amiri = "amiri"
+    case scheherazade = "scheherazade"
+    case damascus = "damascus"
+
+    var id: String { rawValue }
+
+    var displayTitle: String {
+        switch self {
+        case .amiri: return "Amiri"
+        case .scheherazade: return "Scheherazade"
+        case .damascus: return "Damascus"
+        }
+    }
+}
+
+struct QuranWatchCustomizationConfig: Codable, Equatable, Hashable, Sendable {
+    var backdropStyle: QuranWatchBackdropStyle = .matchAppTheme
+    var showMoonOnDial: Bool = true
+    var showHijriOnDial: Bool = true
+    var showStreakOnDial: Bool = true
+    var showQuickContinueOnDial: Bool = true
+
+    var enablePrayerDialPage: Bool = true
+    var enableQuranBrowserPage: Bool = true
+    var enableTasbihPage: Bool = true
+    var enableQiblaPage: Bool = true
+
+    var contentMode: QuranWatchContentMode = .arabicAndTranslation
+    var arabicFont: QuranWatchArabicFont = .amiri
+    var arabicFontSize: Double = 21.0
+    var translationFontSize: Double = 12.5
+    var showTransliteration: Bool = false
+    var showBismillahHeader: Bool = true
+
+    var crownHapticsEnabled: Bool = true
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.backdropStyle = (try? c.decodeIfPresent(QuranWatchBackdropStyle.self, forKey: .backdropStyle)) ?? .matchAppTheme
+        self.showMoonOnDial = (try? c.decodeIfPresent(Bool.self, forKey: .showMoonOnDial)) ?? true
+        self.showHijriOnDial = (try? c.decodeIfPresent(Bool.self, forKey: .showHijriOnDial)) ?? true
+        self.showStreakOnDial = (try? c.decodeIfPresent(Bool.self, forKey: .showStreakOnDial)) ?? true
+        self.showQuickContinueOnDial = (try? c.decodeIfPresent(Bool.self, forKey: .showQuickContinueOnDial)) ?? true
+        self.enablePrayerDialPage = (try? c.decodeIfPresent(Bool.self, forKey: .enablePrayerDialPage)) ?? true
+        self.enableQuranBrowserPage = (try? c.decodeIfPresent(Bool.self, forKey: .enableQuranBrowserPage)) ?? true
+        self.enableTasbihPage = (try? c.decodeIfPresent(Bool.self, forKey: .enableTasbihPage)) ?? true
+        self.enableQiblaPage = (try? c.decodeIfPresent(Bool.self, forKey: .enableQiblaPage)) ?? true
+        self.contentMode = (try? c.decodeIfPresent(QuranWatchContentMode.self, forKey: .contentMode)) ?? .arabicAndTranslation
+        self.arabicFont = (try? c.decodeIfPresent(QuranWatchArabicFont.self, forKey: .arabicFont)) ?? .amiri
+        self.arabicFontSize = min(30.0, max(17.0, (try? c.decodeIfPresent(Double.self, forKey: .arabicFontSize)) ?? 21.0))
+        self.translationFontSize = min(16.5, max(10.5, (try? c.decodeIfPresent(Double.self, forKey: .translationFontSize)) ?? 12.5))
+        self.showTransliteration = (try? c.decodeIfPresent(Bool.self, forKey: .showTransliteration)) ?? false
+        self.showBismillahHeader = (try? c.decodeIfPresent(Bool.self, forKey: .showBismillahHeader)) ?? true
+        self.crownHapticsEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .crownHapticsEnabled)) ?? true
+    }
+}
+
 struct QuranWidgetSyncSnapshot: Codable, Sendable {
     var updatedAt: Double = Date().timeIntervalSince1970
     var languageRaw: String = "en"
@@ -730,6 +825,9 @@ struct QuranWidgetSyncSnapshot: Codable, Sendable {
     var fastingDirty: Bool = false
     var adhkarDirty: Bool = false
     var pendingExtraPages: Int = 0
+
+    // Full Apple Watch Customization Preferences (Optional for 100% backward-compatible Codable synthesis)
+    var watchConfig: QuranWatchCustomizationConfig? = nil
 }
 
 enum QuranWidgetSharedBridge {

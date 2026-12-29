@@ -9,7 +9,7 @@ import WatchKit
 import WatchConnectivity
 #endif
 
-// MARK: - Shared Language Enum Matching `QuranPrayerTimes.swift`
+// MARK: - Shared Language Enum Automatically Synced to iPhone App Language (Indonesia · Melayu · English)
 
 enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
     case indonesian = "id"
@@ -25,11 +25,33 @@ enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
         return .english
     }
 
+    private static let malayTermPairs: [(String, String)] = [
+        ("Waktu Sholat", "Waktu Solat"),
+        ("Jadwal Sholat", "Waktu Solat"),
+        ("Sholat", "Solat"),
+        ("sholat", "solat"),
+        ("Dzuhur", "Zohor"),
+        ("Ashar", "Asar"),
+        ("Isya", "Isyak"),
+        ("Dzikir", "Zikir"),
+        ("dzikir", "zikir"),
+        ("Ramadhan", "Ramadan"),
+        ("Lanjut Baca", "Sambung Baca")
+    ]
+
+    static func adaptToMalay(_ text: String) -> String {
+        var out = text
+        for (src, dst) in malayTermPairs where out.contains(src) {
+            out = out.replacingOccurrences(of: src, with: dst)
+        }
+        return out
+    }
+
     static func m(_ l: AppLanguage, en: String, id: String, ms: String? = nil) -> String {
         switch l {
         case .english: return en
         case .indonesian: return id
-        case .malay: return ms ?? id
+        case .malay: return ms ?? adaptToMalay(id)
         }
     }
 }
@@ -37,25 +59,29 @@ enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
 // MARK: - Tactile Wrist Haptics
 
 enum WatchHaptics {
-    static func click() {
+    static func click(enabled: Bool = true) {
+        guard enabled else { return }
         #if os(watchOS)
         WKInterfaceDevice.current().play(.click)
         #endif
     }
 
-    static func success() {
+    static func success(enabled: Bool = true) {
+        guard enabled else { return }
         #if os(watchOS)
         WKInterfaceDevice.current().play(.success)
         #endif
     }
 
-    static func milestone() {
+    static func milestone(enabled: Bool = true) {
+        guard enabled else { return }
         #if os(watchOS)
         WKInterfaceDevice.current().play(.notification)
         #endif
     }
 
-    static func qiblaLock() {
+    static func qiblaLock(enabled: Bool = true) {
+        guard enabled else { return }
         #if os(watchOS)
         WKInterfaceDevice.current().play(.directionUp)
         #endif
@@ -81,8 +107,10 @@ struct WatchAyah: Identifiable, Hashable, Sendable {
         switch lang {
         case .english:
             return translationEN
-        case .indonesian, .malay:
+        case .indonesian:
             return translationID.isEmpty ? translationEN : translationID
+        case .malay:
+            return translationID.isEmpty ? translationEN : AppLanguage.adaptToMalay(translationID)
         }
     }
 }
@@ -102,21 +130,6 @@ struct WatchSurah: Identifiable, Hashable, Sendable {
     let ayahs: [WatchAyah]
 
     var id: Int { number }
-
-    func meaning(for lang: AppLanguage) -> String {
-        switch lang {
-        case .english: return meaningEN
-        case .indonesian, .malay: return meaningID.isEmpty ? meaningEN : meaningID
-        }
-    }
-
-    func revelationLabel(for lang: AppLanguage) -> String {
-        let isMakki = revelation.lowercased().contains("mek") || revelation.lowercased().contains("mak") || revelation.lowercased().contains("mecc")
-        if isMakki {
-            return AppLanguage.m(lang, en: "Makkiyah", id: "Makkiyah", ms: "Makkiyah")
-        }
-        return AppLanguage.m(lang, en: "Madaniyah", id: "Madaniyah", ms: "Madaniyah")
-    }
 }
 
 struct WatchJuzInfo: Identifiable, Hashable, Sendable {
@@ -135,22 +148,6 @@ struct WatchReaderTarget: Identifiable, Hashable, Sendable {
     let initialAyah: Int
 
     var id: String { "\(surahNumber):\(initialAyah)" }
-}
-
-enum WatchReaderMode: String, CaseIterable, Identifiable {
-    case focusAyah
-    case surahFlow
-
-    var id: String { rawValue }
-
-    func title(for lang: AppLanguage) -> String {
-        switch self {
-        case .focusAyah:
-            return AppLanguage.m(lang, en: "Verse Card", id: "Per Ayat", ms: "Per Ayat")
-        case .surahFlow:
-            return AppLanguage.m(lang, en: "Full Flow", id: "Mengalir", ms: "Mengalir")
-        }
-    }
 }
 
 enum WatchBinaryPackLoader {
@@ -301,46 +298,33 @@ final class WatchQuranRepository: ObservableObject {
 
     private var surahsByNumber: [Int: WatchSurah] = [:]
 
-    static let bismillahArabic = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
-
-    struct SunnahPick: Identifiable {
-        let id: String
-        let title: String
-        let subtitleEN: String
-        let subtitleID: String
-        let arabicTitle: String
-        let surahNumber: Int
-        let ayahNumber: Int
-    }
-
-    static let sunnahPicks: [SunnahPick] = [
-        .init(id: "kursi", title: "Ayat al-Kursi", subtitleEN: "Al-Baqarah · 2:255", subtitleID: "Al-Baqarah · 2:255", arabicTitle: "آية الكرسي", surahNumber: 2, ayahNumber: 255),
-        .init(id: "kahf", title: "Al-Kahf", subtitleEN: "Friday Sunnah · 18", subtitleID: "Sunnah Jumat · 18", arabicTitle: "الكهف", surahNumber: 18, ayahNumber: 1),
-        .init(id: "mulk", title: "Al-Mulk", subtitleEN: "Before Sleep · 67", subtitleID: "Sebelum Tidur · 67", arabicTitle: "الملك", surahNumber: 67, ayahNumber: 1),
-        .init(id: "yasin", title: "Ya-Sin", subtitleEN: "Heart of Qur'an · 36", subtitleID: "Jantung Qur'an · 36", arabicTitle: "يس", surahNumber: 36, ayahNumber: 1),
-        .init(id: "rahman", title: "Ar-Rahman", subtitleEN: "The Most Merciful · 55", subtitleID: "Yang Maha Pengasih · 55", arabicTitle: "الرحمن", surahNumber: 55, ayahNumber: 1),
-        .init(id: "waqiah", title: "Al-Waqi'ah", subtitleEN: "Evening Sustenance · 56", subtitleID: "Surah Keberkahan · 56", arabicTitle: "الواقعة", surahNumber: 56, ayahNumber: 1),
-        .init(id: "ikhlas", title: "Al-Ikhlas", subtitleEN: "Sincerity · 112", subtitleID: "Kemurnian Tauhid · 112", arabicTitle: "الإخلاص", surahNumber: 112, ayahNumber: 1),
-        .init(id: "falaq", title: "Al-Falaq", subtitleEN: "Daybreak · 113", subtitleID: "Waktu Subuh · 113", arabicTitle: "الفلق", surahNumber: 113, ayahNumber: 1),
-        .init(id: "nas", title: "An-Nas", subtitleEN: "Mankind · 114", subtitleID: "Umat Manusia · 114", arabicTitle: "الناس", surahNumber: 114, ayahNumber: 1)
-    ]
+    static let bismillahArabic = "\u{200F}بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
 
     init() {
-        Self.registerAmiriFont()
+        Self.registerBundledFonts()
     }
 
-    static func registerAmiriFont() {
-        let candidates = [
-            Bundle.main.url(forResource: "AmiriQuran-Regular", withExtension: "ttf"),
-            Bundle.main.url(forResource: "AmiriQuran-Regular", withExtension: "ttf", subdirectory: "Fonts")
-        ]
-        for case let url? in candidates {
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+    static func registerBundledFonts() {
+        for fontBase in ["AmiriQuran-Regular", "ScheherazadeNew-Regular"] {
+            let candidates = [
+                Bundle.main.url(forResource: fontBase, withExtension: "ttf"),
+                Bundle.main.url(forResource: fontBase, withExtension: "ttf", subdirectory: "Fonts")
+            ]
+            for case let url? in candidates {
+                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            }
         }
     }
 
-    static func arabicFont(size: CGFloat) -> Font {
-        .custom("AmiriQuran-Regular", size: size)
+    static func arabicFont(choice: QuranWatchArabicFont = .amiri, size: CGFloat) -> Font {
+        switch choice {
+        case .amiri:
+            return .custom("AmiriQuran-Regular", size: size)
+        case .scheherazade:
+            return .custom("ScheherazadeNew-Regular", size: size)
+        case .damascus:
+            return .custom("Damascus", size: size)
+        }
     }
 
     func loadIfNeeded() async {
@@ -387,7 +371,6 @@ final class WatchQuranRepository: ObservableObject {
         return s.ayahs[ayahNumber - 1]
     }
 
-    /// Parses direct verse jumps ("18:10", "2 255", "kahf 10", "kursi") for instant wrist opening!
     func parseQuickJump(_ raw: String) -> WatchReaderTarget? {
         let q = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !q.isEmpty else { return nil }
@@ -434,30 +417,24 @@ struct WatchDhikrPhrase: Identifiable, Sendable {
     let index: Int
     let arabic: String
     let latin: String
-    let meaningEN: String
-    let meaningID: String
 
     var id: Int { index }
 
-    func meaning(for lang: AppLanguage) -> String {
-        AppLanguage.m(lang, en: meaningEN, id: meaningID, ms: meaningID)
-    }
-
     static let catalog: [WatchDhikrPhrase] = [
-        .init(index: 0, arabic: "سُبْحَانَ اللَّهِ", latin: "Subhanallah", meaningEN: "Glory be to Allah", meaningID: "Mahasuci Allah"),
-        .init(index: 1, arabic: "الْحَمْدُ لِلَّهِ", latin: "Alhamdulillah", meaningEN: "All praise is due to Allah", meaningID: "Segala puji bagi Allah"),
-        .init(index: 2, arabic: "اللَّهُ أَكْبَرُ", latin: "Allahu Akbar", meaningEN: "Allah is the Greatest", meaningID: "Allah Mahabesar"),
-        .init(index: 3, arabic: "لَا إِلَٰهَ إِلَّا اللَّهُ", latin: "La ilaha illallah", meaningEN: "None worthy of worship but Allah", meaningID: "Tiada Tuhan selain Allah"),
-        .init(index: 4, arabic: "أَسْتَغْفِرُ اللَّهَ", latin: "Astaghfirullah", meaningEN: "I seek forgiveness from Allah", meaningID: "Aku memohon ampun kepada Allah"),
-        .init(index: 5, arabic: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", latin: "Subhanallahi wa bihamdih", meaningEN: "Glory and praise be to Allah", meaningID: "Mahasuci Allah dan segala puji bagi-Nya"),
-        .init(index: 6, arabic: "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", latin: "La hawla wa la quwwata illa billah", meaningEN: "No power nor strength except by Allah", meaningID: "Tiada daya dan kekuatan kecuali dengan Allah"),
-        .init(index: 7, arabic: "اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ", latin: "Allahumma salli 'ala Muhammad", meaningEN: "O Allah, send blessings upon Muhammad", meaningID: "Ya Allah, limpahkan shalawat kepada Muhammad"),
-        .init(index: 8, arabic: "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ", latin: "Hasbunallahu wa ni'mal wakil", meaningEN: "Sufficient for us is Allah", meaningID: "Cukuplah Allah menjadi Penolong kami"),
-        .init(index: 9, arabic: "سُبْحَانَ اللَّهِ الْعَظِيمِ", latin: "Subhanallahil 'Azim", meaningEN: "Glory be to Allah, the Supreme", meaningID: "Mahasuci Allah Yang Mahaagung")
+        .init(index: 0, arabic: "سُبْحَانَ اللَّهِ", latin: "Subhanallah"),
+        .init(index: 1, arabic: "الْحَمْدُ لِلَّهِ", latin: "Alhamdulillah"),
+        .init(index: 2, arabic: "اللَّهُ أَكْبَرُ", latin: "Allahu Akbar"),
+        .init(index: 3, arabic: "لَا إِلَٰهَ إِلَّا اللَّهُ", latin: "La ilaha illallah"),
+        .init(index: 4, arabic: "أَسْتَغْفِرُ اللَّهَ", latin: "Astaghfirullah"),
+        .init(index: 5, arabic: "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ", latin: "Subhanallahi wa bihamdih"),
+        .init(index: 6, arabic: "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ", latin: "La hawla wa la quwwata"),
+        .init(index: 7, arabic: "اللَّهُمَّ صَلِّ عَلَىٰ مُحَمَّدٍ", latin: "Allahumma salli 'ala Muhammad"),
+        .init(index: 8, arabic: "حَسْبُنَا اللَّهُ وَنِعْمَ الْوَكِيلُ", latin: "Hasbunallahu wa ni'mal wakil"),
+        .init(index: 9, arabic: "سُبْحَانَ اللَّهِ الْعَظِيمِ", latin: "Subhanallahil 'Azim")
     ]
 }
 
-// MARK: - Bidirectional Watch Store + WatchConnectivity Sync
+// MARK: - Bidirectional Watch Store + iPhone Customization Sync
 
 private struct WatchOutgoingMutationPayload: Codable, Sendable {
     var updatedAt: TimeInterval
@@ -472,11 +449,14 @@ private struct WatchOutgoingMutationPayload: Codable, Sendable {
     var completedPrayersDate: String?
     var completedPrayers: [String]?
     var languageRaw: String?
+    var watchContentModeRaw: String?
 }
 
 @MainActor
 final class WatchQuranStore: NSObject, ObservableObject {
     @Published var language: AppLanguage
+    @Published var appThemeRaw: String
+    @Published var watchConfig: QuranWatchCustomizationConfig
     @Published var lastSurahNumber: Int
     @Published var lastAyahNumber: Int
     @Published var lastPage: Int
@@ -493,31 +473,38 @@ final class WatchQuranStore: NSObject, ObservableObject {
     @Published var tasbihPhraseIdx: Int
     @Published var completedPrayersDate: String
     @Published var completedPrayers: Set<String>
-    @Published var bookmarkedVerseKeys: [String]
-    @Published var arabicFontSize: Double
-    @Published var showTranslation: Bool
-    @Published var showTransliteration: Bool
-    @Published var readerMode: WatchReaderMode
     @Published var activeReaderTarget: WatchReaderTarget? = nil
     @Published private(set) var isPhoneConnected: Bool = false
 
     private let ud = UserDefaults.standard
     private var localReadPagesToday = Set<Int>()
+    private var pendingScrollSpotTask: Task<Void, Never>? = nil
 
     override init() {
         let snap = QuranWidgetSharedBridge.readSnapshot()
-        let savedLang = UserDefaults.standard.string(forKey: "watch.language") ?? snap?.languageRaw ?? ""
+        let savedLang = snap?.languageRaw ?? UserDefaults.standard.string(forKey: "watch.language") ?? ""
         self.language = AppLanguage(rawValue: savedLang) ?? .systemPreferred
-        self.lastSurahNumber = max(1, min(114, UserDefaults.standard.object(forKey: "watch.lastSurah") as? Int ?? snap?.lastSurahNumber ?? 18))
+        self.appThemeRaw = snap?.themeRaw ?? UserDefaults.standard.string(forKey: "watch.themeRaw") ?? "ivory"
+
+        if let cfg = snap?.watchConfig {
+            self.watchConfig = cfg
+        } else if let savedData = UserDefaults.standard.data(forKey: "watch.configJSON"),
+                  let decoded = try? JSONDecoder().decode(QuranWatchCustomizationConfig.self, from: savedData) {
+            self.watchConfig = decoded
+        } else {
+            self.watchConfig = QuranWatchCustomizationConfig()
+        }
+
+        self.lastSurahNumber = max(1, min(114, UserDefaults.standard.object(forKey: "watch.lastSurah") as? Int ?? snap?.lastSurahNumber ?? 1))
         self.lastAyahNumber = max(1, UserDefaults.standard.object(forKey: "watch.lastAyah") as? Int ?? snap?.lastAyahNumber ?? 1)
-        self.lastPage = max(1, min(604, UserDefaults.standard.object(forKey: "watch.lastPage") as? Int ?? snap?.lastPage ?? 293))
-        self.lastJuz = max(1, min(30, UserDefaults.standard.object(forKey: "watch.lastJuz") as? Int ?? snap?.lastJuz ?? 15))
+        self.lastPage = max(1, min(604, UserDefaults.standard.object(forKey: "watch.lastPage") as? Int ?? snap?.lastPage ?? 1))
+        self.lastJuz = max(1, min(30, UserDefaults.standard.object(forKey: "watch.lastJuz") as? Int ?? snap?.lastJuz ?? 1))
         self.streakDays = max(0, UserDefaults.standard.object(forKey: "watch.streakDays") as? Int ?? snap?.streakDays ?? 0)
         self.isTodayStreakActive = UserDefaults.standard.object(forKey: "watch.todayActive") as? Bool ?? snap?.isTodayStreakActive ?? false
         self.readPagesTodayCount = max(0, UserDefaults.standard.object(forKey: "watch.pagesToday") as? Int ?? snap?.readPagesTodayCount ?? 0)
         self.dailyPageGoal = max(1, UserDefaults.standard.object(forKey: "watch.dailyGoal") as? Int ?? snap?.dailyPageGoal ?? 4)
         self.prayerCityPresetID = UserDefaults.standard.string(forKey: "watch.cityPreset") ?? snap?.prayerCityPresetID ?? PrayerCityPreset.autoID
-        self.hijriMethodRaw = UserDefaults.standard.string(forKey: "watch.hijriMethod") ?? snap?.hijriMethodRaw ?? "ummAlQura"
+        self.hijriMethodRaw = UserDefaults.standard.string(forKey: "watch.hijriMethod") ?? snap?.hijriMethodRaw ?? "kemenagMabims"
         self.hijriDayOffset = UserDefaults.standard.object(forKey: "watch.hijriOffset") as? Int ?? snap?.hijriDayOffset ?? 0
         self.tasbihCount = max(0, UserDefaults.standard.object(forKey: "watch.tasbihCount") as? Int ?? snap?.tasbihCount ?? 0)
         let cyc = UserDefaults.standard.object(forKey: "watch.tasbihCycle") as? Int ?? snap?.tasbihCycle ?? 33
@@ -535,14 +522,6 @@ final class WatchQuranStore: NSObject, ObservableObject {
             self.completedPrayersDate = today
         }
 
-        self.bookmarkedVerseKeys = UserDefaults.standard.stringArray(forKey: "watch.bookmarks") ?? ["2:255", "18:10", "67:1"]
-        let savedFont = UserDefaults.standard.double(forKey: "watch.arabicFontSize")
-        self.arabicFontSize = (savedFont >= 18 && savedFont <= 34) ? savedFont : 23.5
-        self.showTranslation = UserDefaults.standard.object(forKey: "watch.showTranslation") as? Bool ?? true
-        self.showTransliteration = UserDefaults.standard.object(forKey: "watch.showTransliteration") as? Bool ?? false
-        let savedMode = UserDefaults.standard.string(forKey: "watch.readerMode") ?? ""
-        self.readerMode = WatchReaderMode(rawValue: savedMode) ?? .focusAyah
-
         super.init()
         activateWatchConnectivity()
     }
@@ -552,17 +531,36 @@ final class WatchQuranStore: NSObject, ObservableObject {
     }
 
     func openLastRead() {
-        WatchHaptics.click()
+        WatchHaptics.click(enabled: watchConfig.crownHapticsEnabled)
         activeReaderTarget = WatchReaderTarget(surahNumber: lastSurahNumber, initialAyah: lastAyahNumber)
     }
 
     func openSurah(_ surahNumber: Int, ayah: Int = 1) {
-        WatchHaptics.click()
+        WatchHaptics.click(enabled: watchConfig.crownHapticsEnabled)
         activeReaderTarget = WatchReaderTarget(surahNumber: surahNumber, initialAyah: max(1, ayah))
     }
 
-    func recordReadingSpot(surah: WatchSurah, ayah: WatchAyah) {
+    /// Lightweight debounced reading position tracker — zero @Published / disk / WCSession thrash while actively scrolling!
+    func scheduleScrollReadingSpot(surah: WatchSurah, ayah: WatchAyah) {
+        pendingScrollSpotTask?.cancel()
+        pendingScrollSpotTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 750_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.commitReadingSpot(surah: surah, ayah: ayah)
+        }
+    }
+
+    func flushReadingSpotImmediately(surah: WatchSurah, ayah: WatchAyah) {
+        pendingScrollSpotTask?.cancel()
+        pendingScrollSpotTask = nil
+        commitReadingSpot(surah: surah, ayah: ayah)
+    }
+
+    private func commitReadingSpot(surah: WatchSurah, ayah: WatchAyah) {
+        let changedSpot = (lastSurahNumber != surah.number || lastAyahNumber != ayah.number)
         let isNewPage = !localReadPagesToday.contains(ayah.page)
+        guard changedSpot || isNewPage else { return }
+
         if isNewPage {
             localReadPagesToday.insert(ayah.page)
             readPagesTodayCount = max(readPagesTodayCount, localReadPagesToday.count)
@@ -595,20 +593,26 @@ final class WatchQuranStore: NSObject, ObservableObject {
         )
     }
 
-    func isBookmarked(surah: Int, ayah: Int) -> Bool {
-        bookmarkedVerseKeys.contains("\(surah):\(ayah)")
-    }
+    /// Single-tap Mode Switcher inside Watch Surah Reader (cycles Arab+Terjemahan -> Arab Saja -> Terjemahan Saja and syncs back to iPhone!)
+    func cycleContentMode() -> QuranWatchContentMode {
+        let next = watchConfig.contentMode.nextMode
+        watchConfig.contentMode = next
+        WatchHaptics.click(enabled: watchConfig.crownHapticsEnabled)
+        persistLocalDefaults()
 
-    func toggleBookmark(surah: Int, ayah: Int) {
-        let key = "\(surah):\(ayah)"
-        if let idx = bookmarkedVerseKeys.firstIndex(of: key) {
-            bookmarkedVerseKeys.remove(at: idx)
-            WatchHaptics.click()
-        } else {
-            bookmarkedVerseKeys.insert(key, at: 0)
-            WatchHaptics.success()
+        QuranWidgetSharedBridge.mutateSnapshot { snap in
+            var cfg = snap.watchConfig ?? watchConfig
+            cfg.contentMode = next
+            snap.watchConfig = cfg
         }
-        ud.set(bookmarkedVerseKeys, forKey: "watch.bookmarks")
+
+        pushMutationToPhone(
+            WatchOutgoingMutationPayload(
+                updatedAt: Date().timeIntervalSince1970,
+                watchContentModeRaw: next.rawValue
+            )
+        )
+        return next
     }
 
     func incrementTasbih() {
@@ -616,9 +620,9 @@ final class WatchQuranStore: NSObject, ObservableObject {
         tasbihCount = (max(0, tasbihCount) + 1) % maxWrap
         let within = tasbihCount % tasbihCycle
         if within == 0 {
-            WatchHaptics.milestone()
+            WatchHaptics.milestone(enabled: watchConfig.crownHapticsEnabled)
         } else {
-            WatchHaptics.click()
+            WatchHaptics.click(enabled: watchConfig.crownHapticsEnabled)
         }
         markTodayActiveLocally()
         persistLocalDefaults()
@@ -635,7 +639,7 @@ final class WatchQuranStore: NSObject, ObservableObject {
 
     func resetTasbih() {
         tasbihCount = 0
-        WatchHaptics.click()
+        WatchHaptics.click(enabled: watchConfig.crownHapticsEnabled)
         persistLocalDefaults()
         pushMutationToPhone(
             WatchOutgoingMutationPayload(
@@ -649,7 +653,7 @@ final class WatchQuranStore: NSObject, ObservableObject {
 
     func selectDhikrPhrase(_ idx: Int) {
         tasbihPhraseIdx = max(0, min(WatchDhikrPhrase.catalog.count - 1, idx))
-        WatchHaptics.click()
+        WatchHaptics.click(enabled: watchConfig.crownHapticsEnabled)
         persistLocalDefaults()
         pushMutationToPhone(
             WatchOutgoingMutationPayload(
@@ -663,11 +667,18 @@ final class WatchQuranStore: NSObject, ObservableObject {
 
     func toggleTasbihCycle() {
         tasbihCycle = (tasbihCycle == 33) ? 99 : 33
-        WatchHaptics.click()
+        WatchHaptics.click(enabled: watchConfig.crownHapticsEnabled)
         persistLocalDefaults()
+        pushMutationToPhone(
+            WatchOutgoingMutationPayload(
+                updatedAt: Date().timeIntervalSince1970,
+                tasbihCount: tasbihCount,
+                tasbihCycle: tasbihCycle,
+                tasbihPhraseIdx: tasbihPhraseIdx
+            )
+        )
     }
 
-    /// Enforces strict prayer-time discipline: cannot log a future prayer before its scheduled adhan time arrives!
     @discardableResult
     func togglePrayer(_ kind: PrayerKind, in snapshot: PrayerSnapshot, now: Date = Date()) -> Bool {
         guard kind.isObligatory else { return false }
@@ -678,7 +689,7 @@ final class WatchQuranStore: NSObject, ObservableObject {
         }
         if completedPrayers.contains(kind.rawValue) {
             completedPrayers.remove(kind.rawValue)
-            WatchHaptics.click()
+            WatchHaptics.click(enabled: watchConfig.crownHapticsEnabled)
         } else {
             guard let entry = snapshot.todayEntries.first(where: { $0.kind == kind }),
                   now >= entry.time else {
@@ -686,7 +697,7 @@ final class WatchQuranStore: NSObject, ObservableObject {
             }
             completedPrayers.insert(kind.rawValue)
             markTodayActiveLocally()
-            WatchHaptics.success()
+            WatchHaptics.success(enabled: watchConfig.crownHapticsEnabled)
         }
         persistLocalDefaults()
 
@@ -700,30 +711,6 @@ final class WatchQuranStore: NSObject, ObservableObject {
         return true
     }
 
-    func adjustArabicFontSize(delta: Double) {
-        arabicFontSize = min(32.0, max(19.0, arabicFontSize + delta))
-        ud.set(arabicFontSize, forKey: "watch.arabicFontSize")
-        WatchHaptics.click()
-    }
-
-    func setReaderMode(_ mode: WatchReaderMode) {
-        readerMode = mode
-        ud.set(mode.rawValue, forKey: "watch.readerMode")
-        WatchHaptics.click()
-    }
-
-    func setShowTranslation(_ show: Bool) {
-        showTranslation = show
-        ud.set(show, forKey: "watch.showTranslation")
-        WatchHaptics.click()
-    }
-
-    func setShowTransliteration(_ show: Bool) {
-        showTransliteration = show
-        ud.set(show, forKey: "watch.showTransliteration")
-        WatchHaptics.click()
-    }
-
     private func markTodayActiveLocally() {
         if !isTodayStreakActive {
             isTodayStreakActive = true
@@ -733,6 +720,10 @@ final class WatchQuranStore: NSObject, ObservableObject {
 
     private func persistLocalDefaults() {
         ud.set(language.rawValue, forKey: "watch.language")
+        ud.set(appThemeRaw, forKey: "watch.themeRaw")
+        if let cfgData = try? JSONEncoder().encode(watchConfig) {
+            ud.set(cfgData, forKey: "watch.configJSON")
+        }
         ud.set(lastSurahNumber, forKey: "watch.lastSurah")
         ud.set(lastAyahNumber, forKey: "watch.lastAyah")
         ud.set(lastPage, forKey: "watch.lastPage")
@@ -754,6 +745,12 @@ final class WatchQuranStore: NSObject, ObservableObject {
     private func applyIncomingSnapshot(_ snap: QuranWidgetSyncSnapshot) {
         if let lang = AppLanguage(rawValue: snap.languageRaw) {
             language = lang
+        }
+        if !snap.themeRaw.isEmpty {
+            appThemeRaw = snap.themeRaw
+        }
+        if let cfg = snap.watchConfig {
+            watchConfig = cfg
         }
         lastSurahNumber = max(1, min(114, snap.lastSurahNumber))
         lastAyahNumber = max(1, snap.lastAyahNumber)
