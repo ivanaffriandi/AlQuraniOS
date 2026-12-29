@@ -88,12 +88,49 @@ struct WatchRootShellView: View {
     }
 }
 
+private struct WatchTopBlurStepPreferenceKey: PreferenceKey {
+    static var defaultValue: Int = 0
+    static func reduce(value: inout Int, nextValue: () -> Int) {
+        value = nextValue()
+    }
+}
+
+private struct WatchScrollTopBlurProbe: View {
+    let spaceName: String
+
+    var body: some View {
+        GeometryReader { geo in
+            let minY = geo.frame(in: .named(spaceName)).minY
+            let rawProgress = min(1.0, max(0.0, (-minY - 1.0) / 22.0))
+            Color.clear
+                .preference(key: WatchTopBlurStepPreferenceKey.self, value: Int((rawProgress * 24.0).rounded()))
+        }
+        .frame(height: 0)
+    }
+}
+
+@ViewBuilder
+private func watchFloatingGlassBarContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+    #if compiler(>=6.2)
+    if #available(watchOS 26.0, *) {
+        GlassEffectContainer(spacing: 6) {
+            content()
+        }
+    } else {
+        content()
+    }
+    #else
+    content()
+    #endif
+}
+
 // MARK: - Mode 1: Minimalist Full-Bleed Al-Qur'an Home (3D Streak Moon + Bespoke Tasbih Beads Button + 114 Surahs)
 
 struct WatchQuranHomePage: View {
     @EnvironmentObject private var repository: WatchQuranRepository
     @EnvironmentObject private var store: WatchQuranStore
     let onSwitchToDzikir: () -> Void
+    @State private var topBlurStep: Int = 0
 
     var body: some View {
         let cfg = store.watchConfig
@@ -106,6 +143,8 @@ struct WatchQuranHomePage: View {
         ZStack(alignment: .top) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 7) {
+                    WatchScrollTopBlurProbe(spaceName: "watchHomeScrollSpace")
+
                     // Top clearance so initial cards sit neatly below the floating blurred header while scrolling glides behind it!
                     Color.clear.frame(height: 40)
 
@@ -160,33 +199,43 @@ struct WatchQuranHomePage: View {
                 .padding(.horizontal, 11)
                 .padding(.bottom, 22)
             }
+            .coordinateSpace(name: "watchHomeScrollSpace")
+            .onPreferenceChange(WatchTopBlurStepPreferenceKey.self) { next in
+                if topBlurStep != next { topBlurStep = next }
+            }
             .ignoresSafeArea()
 
-            // Progressive Native Feathered Blur Behind Floating Top Bar
-            WatchTopProgressiveBlurVeil(isLightCanvas: p.isLightCanvas, height: 48)
+            // Scroll-Reactive Progressive Native Optical Blur Behind Floating Top Bar
+            WatchTopProgressiveBlurVeil(
+                palette: p,
+                scrollProgress: CGFloat(topBlurStep) / 24.0,
+                height: 50
+            )
 
             // Floating Top Header: 3D Reading-Streak Moon on Left + Bespoke Tasbih Beads Button on Right!
-            HStack(spacing: 6) {
-                WatchSelenographicMoonView(
-                    diameter: 23,
-                    isLightSurface: p.isLightCanvas,
-                    customIllumination: streakIllum
-                )
+            watchFloatingGlassBarContainer {
+                HStack(spacing: 6) {
+                    WatchSelenographicMoonView(
+                        diameter: 23,
+                        isLightSurface: p.isLightCanvas,
+                        customIllumination: streakIllum
+                    )
 
-                if store.streakDays > 0 {
-                    Text("\(store.streakDays)")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(p.secondaryInk)
+                    if store.streakDays > 0 {
+                        Text("\(store.streakDays)")
+                            .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(p.secondaryInk)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Button(action: onSwitchToDzikir) {
+                        WatchTasbihBeadsGlyph(size: 15.5, color: p.primaryInk)
+                            .frame(width: 30, height: 30)
+                            .watchGlassOrb(prominent: true, isLight: p.isLightCanvas)
+                    }
+                    .buttonStyle(.plain)
                 }
-
-                Spacer(minLength: 4)
-
-                Button(action: onSwitchToDzikir) {
-                    WatchTasbihBeadsGlyph(size: 15.5, color: p.primaryInk)
-                        .frame(width: 30, height: 30)
-                        .watchGlassOrb(prominent: true, isLight: p.isLightCanvas)
-                }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, 15)
             .padding(.top, 9)
@@ -367,6 +416,7 @@ struct WatchSurahReaderView: View {
     @State private var showSurahQuickPicker: Bool = false
     @State private var modeBannerText: String? = nil
     @State private var modeBannerTask: Task<Void, Never>? = nil
+    @State private var topBlurStep: Int = 0
 
     private var activeSurah: WatchSurah? {
         repository.surah(currentSurahNumber)
@@ -418,6 +468,8 @@ struct WatchSurahReaderView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 12) {
+                            WatchScrollTopBlurProbe(spaceName: "watchReaderScrollSpace")
+
                             Color.clear
                                 .frame(height: 40)
                                 .id("watch-surah-top")
@@ -507,6 +559,10 @@ struct WatchSurahReaderView: View {
                         .padding(.horizontal, 12)
                         .padding(.bottom, 22)
                     }
+                    .coordinateSpace(name: "watchReaderScrollSpace")
+                    .onPreferenceChange(WatchTopBlurStepPreferenceKey.self) { next in
+                        if topBlurStep != next { topBlurStep = next }
+                    }
                     .ignoresSafeArea()
                     .onAppear {
                         currentSurahNumber = initialSurahNumber
@@ -535,62 +591,68 @@ struct WatchSurahReaderView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            // Progressive Native Feathered Blur Layer Behind Floating Top Controls!
-            WatchTopProgressiveBlurVeil(isLightCanvas: p.isLightCanvas, height: 50)
+            // Scroll-Reactive Progressive Native Optical Blur Behind Floating Top Controls!
+            WatchTopProgressiveBlurVeil(
+                palette: p,
+                scrollProgress: CGFloat(topBlurStep) / 24.0,
+                height: 52
+            )
 
             // Floating watchOS 26 / 27 Liquid Glass Controls: [ < ] · [ Pure Icon-Free Surah Title ] · [ Mode ]
-            HStack(spacing: 5) {
-                Button(action: onClose) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(p.primaryInk)
-                        .frame(width: 28, height: 28)
-                        .watchGlassOrb(prominent: true, isLight: p.isLightCanvas)
-                }
-                .buttonStyle(.plain)
-
-                Spacer(minLength: 2)
-
-                Button {
-                    WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
-                    showSurahQuickPicker = true
-                } label: {
-                    Text(activeSurah?.name ?? "Al-Qur'an")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(p.primaryInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                        .padding(.horizontal, 13)
-                        .frame(height: 28)
-                        .watchGlassCapsule(prominent: true, isLight: p.isLightCanvas)
-                }
-                .buttonStyle(.plain)
-
-                Spacer(minLength: 2)
-
-                Button {
-                    let next = withAnimation(.spring(duration: 0.32, bounce: 0.10)) {
-                        store.cycleContentMode()
+            watchFloatingGlassBarContainer {
+                HStack(spacing: 5) {
+                    Button(action: onClose) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(p.primaryInk)
+                            .frame(width: 28, height: 28)
+                            .watchGlassOrb(prominent: true, isLight: p.isLightCanvas)
                     }
-                    modeBannerTask?.cancel()
-                    withAnimation(.spring(duration: 0.24)) {
-                        modeBannerText = modeTitle(next, lang: lang)
+                    .buttonStyle(.plain)
+
+                    Spacer(minLength: 2)
+
+                    Button {
+                        WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
+                        showSurahQuickPicker = true
+                    } label: {
+                        Text(activeSurah?.name ?? "Al-Qur'an")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(p.primaryInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                            .padding(.horizontal, 13)
+                            .frame(height: 28)
+                            .watchGlassCapsule(prominent: true, isLight: p.isLightCanvas)
                     }
-                    modeBannerTask = Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 1_050_000_000)
-                        guard !Task.isCancelled else { return }
-                        withAnimation(.spring(duration: 0.24)) {
-                            modeBannerText = nil
+                    .buttonStyle(.plain)
+
+                    Spacer(minLength: 2)
+
+                    Button {
+                        let next = withAnimation(.spring(duration: 0.32, bounce: 0.10)) {
+                            store.cycleContentMode()
                         }
+                        modeBannerTask?.cancel()
+                        withAnimation(.spring(duration: 0.24)) {
+                            modeBannerText = modeTitle(next, lang: lang)
+                        }
+                        modeBannerTask = Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 1_050_000_000)
+                            guard !Task.isCancelled else { return }
+                            withAnimation(.spring(duration: 0.24)) {
+                                modeBannerText = nil
+                            }
+                        }
+                    } label: {
+                        Image(systemName: cfg.contentMode.modeSymbolName)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(p.primaryInk)
+                            .frame(width: 28, height: 28)
+                            .watchGlassOrb(prominent: true, isLight: p.isLightCanvas)
                     }
-                } label: {
-                    Image(systemName: cfg.contentMode.modeSymbolName)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(p.primaryInk)
-                        .frame(width: 28, height: 28)
-                        .watchGlassOrb(prominent: true, isLight: p.isLightCanvas)
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
             .padding(.top, 9)

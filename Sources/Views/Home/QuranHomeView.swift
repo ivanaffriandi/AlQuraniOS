@@ -38,6 +38,8 @@ struct QuranHomeView: View {
 
     @State private var browseMode: BrowseMode = .surah
     @State private var surahFilter: SurahFilter = .all
+    @State private var pillVisualBrowseMode: BrowseMode = .surah
+    @State private var pillVisualSurahFilter: SurahFilter = .all
     @State private var currentTimeZone: TimeZone = .current
     @State private var isPrayerSlimPill: Bool = false
     @State private var isHeroCardOffscreen: Bool = false
@@ -66,6 +68,7 @@ struct QuranHomeView: View {
     @State private var isSearchExpanded: Bool = false
     @State private var searchQuery: String = ""
     @State private var searchScope: InlineSearchScope = .all
+    @State private var pillVisualSearchScope: InlineSearchScope = .all
     @State private var matchingSurahs: [Surah] = []
     @State private var ayahHits: [QuranSearchHit] = []
     @State private var isSearching: Bool = false
@@ -264,6 +267,20 @@ struct QuranHomeView: View {
                                     if !store.homeWidgetSlots.isEmpty || isEditingWidgets || showEmptyCanvasAddWidgetPrompt {
                                         iosWidgetStackGridSection
                                             .id("home-post-hero-anchor")
+                                            .background {
+                                                Color.clear
+                                                    .contentShape(Rectangle())
+                                                    .onTapGesture {
+                                                        handleEmptyReadCanvasTap()
+                                                    }
+                                                    .onLongPressGesture(minimumDuration: 0.38) {
+                                                        if store.homeWidgetSlots.isEmpty {
+                                                            revealEmptyCanvasAddWidgetPrompt()
+                                                        } else {
+                                                            enterWidgetJiggleMode()
+                                                        }
+                                                    }
+                                            }
                                     }
 
                                     browseAndFilterRow
@@ -289,20 +306,6 @@ struct QuranHomeView: View {
                                 if nextW > 180 && abs(nextW - widgetGridWidth) > 0.5 {
                                     widgetGridWidth = nextW
                                 }
-                            }
-                            .background {
-                                Color.clear
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        handleEmptyReadCanvasTap()
-                                    }
-                                    .onLongPressGesture(minimumDuration: 0.38) {
-                                        if store.homeWidgetSlots.isEmpty {
-                                            revealEmptyCanvasAddWidgetPrompt()
-                                        } else {
-                                            enterWidgetJiggleMode()
-                                        }
-                                    }
                             }
                         }
                         .onReceive(NotificationCenter.default.publisher(for: .quranActiveTabReselected)) { note in
@@ -336,10 +339,10 @@ struct QuranHomeView: View {
                                   !isSearchExpanded,
                                   !isEditingWidgets else { return }
                             let p = heroMorphProgress
-                            if p > 0.06 && p < 0.94 {
-                                withAnimation(.spring(duration: 0.34, bounce: 0.04)) {
-                                    if p >= 0.44 {
-                                        homeScrollProxy.scrollTo("home-post-hero-anchor", anchor: UnitPoint(x: 0.5, y: 0.095))
+                            if p > 0.004 && p < 0.996 {
+                                withAnimation(.spring(duration: 0.32, bounce: 0.04)) {
+                                    if p >= 0.42 {
+                                        homeScrollProxy.scrollTo("home-post-hero-anchor", anchor: UnitPoint(x: 0.5, y: 0.08))
                                     } else {
                                         homeScrollProxy.scrollTo("read-root-top", anchor: .top)
                                     }
@@ -350,18 +353,18 @@ struct QuranHomeView: View {
                             // Also settle any Home Widget row that stopped mid-morph so no widget ever parks half-morphed in mid-air!
                             for slot in store.homeWidgetSlots {
                                 let wp = widgetMorphProgress(for: slot.id)
-                                if wp > 0.06 && wp < 0.94 {
+                                if wp > 0.004 && wp < 0.996 {
                                     let slotRestMinY = widgetRestingRects[slot.id]?.minY ?? 0
                                     let nextRowSlot = store.homeWidgetSlots.first { candidate in
                                         guard let candRect = widgetRestingRects[candidate.id] else { return false }
                                         return candRect.minY > slotRestMinY + 32.0
                                     }
-                                    withAnimation(.spring(duration: 0.34, bounce: 0.04)) {
-                                        if wp >= 0.44 {
+                                    withAnimation(.spring(duration: 0.32, bounce: 0.04)) {
+                                        if wp >= 0.42 {
                                             if let nextRowSlot {
-                                                homeScrollProxy.scrollTo(nextRowSlot.id, anchor: UnitPoint(x: 0.5, y: 0.095))
+                                                homeScrollProxy.scrollTo(nextRowSlot.id, anchor: UnitPoint(x: 0.5, y: 0.08))
                                             } else {
-                                                homeScrollProxy.scrollTo("home-browse-row", anchor: UnitPoint(x: 0.5, y: 0.095))
+                                                homeScrollProxy.scrollTo("home-browse-row", anchor: UnitPoint(x: 0.5, y: 0.08))
                                             }
                                         } else {
                                             homeScrollProxy.scrollTo(slot.id, anchor: UnitPoint(x: 0.5, y: 0.095))
@@ -902,7 +905,7 @@ struct QuranHomeView: View {
                     // 2. Scope Segmented Pill
                     QuranSegmentedPillTrack {
                         ForEach(InlineSearchScope.allCases) { item in
-                            let selected = (searchScope == item)
+                            let selected = (pillVisualSearchScope == item)
                             let countLabel: String = {
                                 switch item {
                                 case .all: return "\(matchingSurahs.count + ayahHits.count)"
@@ -911,8 +914,16 @@ struct QuranHomeView: View {
                                 }
                             }()
                             Button {
+                                guard searchScope != item || pillVisualSearchScope != item else { return }
                                 QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) { searchScope = item }
+                                withAnimation(.spring(duration: 0.22, bounce: 0.06)) {
+                                    pillVisualSearchScope = item
+                                }
+                                var tx = Transaction()
+                                tx.disablesAnimations = true
+                                withTransaction(tx) {
+                                    searchScope = item
+                                }
                             } label: {
                                 HStack(spacing: 4.5) {
                                     Text(item.title(for: lang))
@@ -929,6 +940,10 @@ struct QuranHomeView: View {
                             }
                             .buttonStyle(.plain)
                         }
+                    }
+                    .onAppear { pillVisualSearchScope = searchScope }
+                    .onChange(of: searchScope) { _, next in
+                        if pillVisualSearchScope != next { pillVisualSearchScope = next }
                     }
 
                     // 3. Matched Surahs (Each with Inline Specific-Verse Picker!)
@@ -1926,61 +1941,52 @@ struct QuranHomeView: View {
 
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .allowsHitTesting(false)
             .overlay(alignment: .topLeading) {
-                Button {
-                    QuranHaptics.selection()
-                    openLastReadFromHeroAction()
-                } label: {
-                    ZStack {
-                        if cardOpacity > 0.005 {
-                            HomeMemoizedMorphSnapshot(
-                                cacheKey: heroCacheKey,
-                                width: heroW,
-                                height: heroH
-                            ) {
-                                lastReadHeroCardView(isStaticMorphSnapshot: true)
-                            }
-                            .equatable()
-                            .scaleEffect(
-                                x: max(0.10, liveW / heroW),
-                                y: max(0.10, liveH / heroH),
-                                anchor: .center
-                            )
-                            .frame(width: liveW, height: liveH)
-                            .clipShape(liveShape)
-                            .opacity(cardOpacity)
-                            .allowsHitTesting(false)
+                ZStack {
+                    if cardOpacity > 0.005 {
+                        HomeMemoizedMorphSnapshot(
+                            cacheKey: heroCacheKey,
+                            width: heroW,
+                            height: heroH
+                        ) {
+                            lastReadHeroCardView(isStaticMorphSnapshot: true)
                         }
-
-                        if orbIconOpacity > 0.005 {
-                            QuranRoundedIcon(
-                                glyph: .mushafBook,
-                                size: iconSz,
-                                strokeWidth: 1.8
-                            )
-                            .foregroundStyle(t.primaryInk)
-                            .scaleEffect(orbIconScale)
-                            .opacity(orbIconOpacity)
-                        }
+                        .equatable()
+                        .scaleEffect(
+                            x: max(0.10, liveW / heroW),
+                            y: max(0.10, liveH / heroH),
+                            anchor: .center
+                        )
+                        .frame(width: liveW, height: liveH)
+                        .clipShape(liveShape)
+                        .opacity(cardOpacity)
                     }
-                    .frame(width: liveW, height: liveH)
-                    .quranMorphingLiquidGlass(cornerRadius: liveCornerRadius, interactive: true)
-                    .shadow(
-                        color: Color.black.opacity(cardShadowOpacity),
-                        radius: 14.0 * (1.0 - u),
-                        x: 0,
-                        y: 6.0 * (1.0 - u)
-                    )
-                    .contentShape(liveShape)
+
+                    if orbIconOpacity > 0.005 {
+                        QuranRoundedIcon(
+                            glyph: .mushafBook,
+                            size: iconSz,
+                            strokeWidth: 1.8
+                        )
+                        .foregroundStyle(t.primaryInk)
+                        .scaleEffect(orbIconScale)
+                        .opacity(orbIconOpacity)
+                    }
                 }
-                .buttonStyle(.plain)
-                .allowsHitTesting(rawP < 0.90)
+                .frame(width: liveW, height: liveH)
+                .quranMorphingLiquidGlass(cornerRadius: liveCornerRadius, interactive: true)
+                .shadow(
+                    color: Color.black.opacity(cardShadowOpacity),
+                    radius: 14.0 * (1.0 - u),
+                    x: 0,
+                    y: 6.0 * (1.0 - u)
+                )
                 .offset(
                     x: liveMidX - liveW * 0.5,
                     y: liveMidY - liveH * 0.5
                 )
             }
+            .allowsHitTesting(false)
     }
 
     /// Pure, ultra-smooth 120Hz Native iOS 26 / 27 Liquid Glass morphing vessel that condenses each Home Widget into a
@@ -2055,71 +2061,62 @@ struct QuranHomeView: View {
 
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .allowsHitTesting(false)
             .overlay(alignment: .topLeading) {
-                Button {
-                    QuranHaptics.selection()
-                    handleWidgetPrimaryTap(slot.kind)
-                } label: {
-                    ZStack {
-                        if cardOpacity > 0.005 {
-                            HomeMemoizedMorphSnapshot(
-                                cacheKey: widgetCacheKey,
-                                width: startW,
-                                height: startH
-                            ) {
-                                widgetCardBody(kind: slot.kind, isSquare: isSquare, tokens: t, lang: lang, isPaused: true)
-                                    .padding(16)
-                                    .frame(width: startW, height: startH, alignment: .topLeading)
-                                    .clipped()
-                                    .background(
-                                        HomeWidgetAtmosphericBackdrop(
-                                            kind: slot.kind,
-                                            tokens: t,
-                                            isDark: isDark,
-                                            isSquare: isSquare,
-                                            presetID: store.prayerCityPresetID,
-                                            isPaused: true
-                                        )
+                ZStack {
+                    if cardOpacity > 0.005 {
+                        HomeMemoizedMorphSnapshot(
+                            cacheKey: widgetCacheKey,
+                            width: startW,
+                            height: startH
+                        ) {
+                            widgetCardBody(kind: slot.kind, isSquare: isSquare, tokens: t, lang: lang, isPaused: true)
+                                .padding(16)
+                                .frame(width: startW, height: startH, alignment: .topLeading)
+                                .clipped()
+                                .background(
+                                    HomeWidgetAtmosphericBackdrop(
+                                        kind: slot.kind,
+                                        tokens: t,
+                                        isDark: isDark,
+                                        isSquare: isSquare,
+                                        presetID: store.prayerCityPresetID,
+                                        isPaused: true
                                     )
-                            }
-                            .equatable()
-                            .scaleEffect(
-                                x: max(0.10, liveW / startW),
-                                y: max(0.10, liveH / startH),
-                                anchor: .center
-                            )
-                            .frame(width: liveW, height: liveH)
-                            .clipShape(liveShape)
-                            .opacity(cardOpacity)
-                            .allowsHitTesting(false)
+                                )
                         }
-
-                        if orbIconOpacity > 0.005 {
-                            QuranRoundedIcon(glyph: .widgetBento, size: iconSz, strokeWidth: 1.8)
-                                .foregroundStyle(t.primaryInk)
-                                .scaleEffect(orbIconScale)
-                                .opacity(orbIconOpacity)
-                        }
+                        .equatable()
+                        .scaleEffect(
+                            x: max(0.10, liveW / startW),
+                            y: max(0.10, liveH / startH),
+                            anchor: .center
+                        )
+                        .frame(width: liveW, height: liveH)
+                        .clipShape(liveShape)
+                        .opacity(cardOpacity)
                     }
-                    .frame(width: liveW, height: liveH)
-                    .quranMorphingLiquidGlass(cornerRadius: liveCornerRadius, interactive: true)
-                    .shadow(
-                        color: Color.black.opacity(cardShadowOpacity),
-                        radius: 14.0 * (1.0 - u),
-                        x: 0,
-                        y: 6.0 * (1.0 - u)
-                    )
-                    .opacity(vesselVisibility)
-                    .contentShape(liveShape)
+
+                    if orbIconOpacity > 0.005 {
+                        QuranRoundedIcon(glyph: .widgetBento, size: iconSz, strokeWidth: 1.8)
+                            .foregroundStyle(t.primaryInk)
+                            .scaleEffect(orbIconScale)
+                            .opacity(orbIconOpacity)
+                    }
                 }
-                .buttonStyle(.plain)
-                .allowsHitTesting(rawP < 0.85)
+                .frame(width: liveW, height: liveH)
+                .quranMorphingLiquidGlass(cornerRadius: liveCornerRadius, interactive: true)
+                .shadow(
+                    color: Color.black.opacity(cardShadowOpacity),
+                    radius: 14.0 * (1.0 - u),
+                    x: 0,
+                    y: 6.0 * (1.0 - u)
+                )
+                .opacity(vesselVisibility)
                 .offset(
                     x: liveMidX - liveW * 0.5,
                     y: liveMidY - liveH * 0.5
                 )
             }
+            .allowsHitTesting(false)
     }
 
     @ViewBuilder
@@ -3854,10 +3851,17 @@ struct QuranHomeView: View {
         return HStack(spacing: 10) {
             QuranSegmentedPillTrack {
                 ForEach(visibleModes) { mode in
-                    let isSelected = (browseMode == mode)
+                    let isSelected = (pillVisualBrowseMode == mode)
                     Button {
+                        guard browseMode != mode || pillVisualBrowseMode != mode else { return }
                         QuranHaptics.selection()
-                        withAnimation(QuranLiquidSpring.islandMorph) {
+                        // 120Hz silky pill morph ONLY on the pill track; 0.0ms instant list swap (zero 114-row spring layout hitch!)
+                        withAnimation(.spring(duration: 0.24, bounce: 0.08)) {
+                            pillVisualBrowseMode = mode
+                        }
+                        var tx = Transaction()
+                        tx.disablesAnimations = true
+                        withTransaction(tx) {
                             browseMode = mode
                         }
                     } label: {
@@ -3865,20 +3869,21 @@ struct QuranHomeView: View {
                             .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
                             .foregroundStyle(isSelected ? t.primaryInk : t.secondaryInk)
                             .lineLimit(1)
+                            .padding(.horizontal, 8)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 30)
+                            .frame(height: 32)
                             .modifier(ActiveGlassPillModifier(isActive: isSelected, id: "browseSeg", namespace: browseNamespace))
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .frame(maxWidth: browseMode == .surah ? 128 : .infinity)
+            .frame(maxWidth: pillVisualBrowseMode == .surah ? 138 : .infinity)
 
-            if browseMode == .surah {
+            if pillVisualBrowseMode == .surah {
                 QuranScrollablePillTrack(bleedLeading: 2, bleedTrailing: 18, featherWidth: 20) {
                     HStack(spacing: 6) {
                         ForEach(SurahFilter.allCases) { f in
-                            let isSelected = (surahFilter == f)
+                            let isSelected = (pillVisualSurahFilter == f)
                             let count: Int = {
                                 switch f {
                                 case .all: return totalCount
@@ -3889,8 +3894,16 @@ struct QuranHomeView: View {
                             }()
 
                             Button {
+                                guard surahFilter != f || pillVisualSurahFilter != f else { return }
                                 QuranHaptics.selection()
-                                withAnimation(QuranLiquidSpring.morph) { surahFilter = f }
+                                withAnimation(.spring(duration: 0.22, bounce: 0.06)) {
+                                    pillVisualSurahFilter = f
+                                }
+                                var tx = Transaction()
+                                tx.disablesAnimations = true
+                                withTransaction(tx) {
+                                    surahFilter = f
+                                }
                             } label: {
                                 HStack(spacing: 4) {
                                     Text(f.title(for: lang))
@@ -3900,8 +3913,8 @@ struct QuranHomeView: View {
                                         .opacity(isSelected ? 0.72 : 0.52)
                                 }
                                 .foregroundStyle(isSelected ? t.primaryInk : t.secondaryInk)
-                                .padding(.horizontal, 11.5)
-                                .frame(height: 32)
+                                .padding(.horizontal, 12.5)
+                                .frame(height: 34)
                                 .modifier(
                                     ActiveGlassPillModifier(
                                         isActive: isSelected,
@@ -3915,15 +3928,19 @@ struct QuranHomeView: View {
                         }
                     }
                 }
-                .transition(
-                    .asymmetric(
-                        insertion: .move(edge: .trailing).combined(with: .opacity),
-                        removal: .move(edge: .trailing).combined(with: .opacity)
-                    )
-                )
+                .transition(.opacity)
             }
         }
-        .animation(QuranLiquidSpring.islandMorph, value: browseMode)
+        .onAppear {
+            pillVisualBrowseMode = browseMode
+            pillVisualSurahFilter = surahFilter
+        }
+        .onChange(of: browseMode) { _, next in
+            if pillVisualBrowseMode != next { pillVisualBrowseMode = next }
+        }
+        .onChange(of: surahFilter) { _, next in
+            if pillVisualSurahFilter != next { pillVisualSurahFilter = next }
+        }
     }
 
     private var surahListSection: some View {
@@ -4824,7 +4841,6 @@ private struct HomeSurahListSection: View {
         }
         .padding(.vertical, 4)
         .quranEditorialSurface(cornerRadius: 22, clipsContent: false)
-        .animation(QuranLiquidSpring.morph, value: surahFilter)
     }
 }
 

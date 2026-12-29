@@ -156,43 +156,73 @@ struct WatchTasbihBeadsGlyph: View {
     }
 }
 
-/// Native watchOS 26/27 progressive top feathered blur veil so scrolling Quran verses remain visible edge-to-edge
-/// while softly blurring as they pass behind floating Liquid Glass top buttons!
+/// Native watchOS 26/27 scroll-reactive optical progressive top blur veil:
+/// Uses staggered multi-depth backdrop blur bands + a theme-matched quintic S-curve crown canopy
+/// (zero milky gray band on colored/OLED themes, zero double-vision ghosting, and 0% haze when resting at scroll top!).
 struct WatchTopProgressiveBlurVeil: View {
-    let isLightCanvas: Bool
-    var height: CGFloat = 46
+    let palette: WatchThemePalette
+    var scrollProgress: CGFloat = 1.0
+    var height: CGFloat = 52
 
     var body: some View {
-        ZStack {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .environment(\.colorScheme, isLightCanvas ? .light : .dark)
+        let reveal = Double(min(1.0, max(0.0, scrollProgress)))
+        if reveal > 0.005 {
+            ZStack(alignment: .top) {
+                // Band 1 (Deepest optical blur right behind top bezel & upper half of floating controls)
+                Rectangle()
+                    .fill(.thinMaterial)
+                    .environment(\.colorScheme, palette.isLightCanvas ? .light : .dark)
+                    .frame(height: height * 0.56)
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black.opacity(palette.isLightCanvas ? 0.82 : 0.72), location: 0.0),
+                                .init(color: .black.opacity(palette.isLightCanvas ? 0.52 : 0.44), location: 0.52),
+                                .init(color: .clear, location: 1.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
 
-            LinearGradient(
-                colors: [
-                    (isLightCanvas ? Color.white : Color.black).opacity(isLightCanvas ? 0.42 : 0.28),
-                    .clear
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+                // Band 2 (Mid progressive blur across floating pill undersides — simulates variable blur radius decay!)
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .environment(\.colorScheme, palette.isLightCanvas ? .light : .dark)
+                    .frame(height: height * 0.84)
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black.opacity(palette.isLightCanvas ? 0.68 : 0.56), location: 0.0),
+                                .init(color: .black.opacity(palette.isLightCanvas ? 0.44 : 0.34), location: 0.46),
+                                .init(color: .black.opacity(0.12), location: 0.78),
+                                .init(color: .clear, location: 1.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+
+                // Band 3 (Quintic S-curve theme-chromatic canopy — preserves true Watch theme color with zero milky gray fog!)
+                LinearGradient(
+                    stops: [
+                        .init(color: palette.canvasTop.opacity(palette.isLightCanvas ? 0.82 : 0.76), location: 0.0),
+                        .init(color: palette.canvasTop.opacity(palette.isLightCanvas ? 0.56 : 0.50), location: 0.34),
+                        .init(color: palette.canvasTop.opacity(palette.isLightCanvas ? 0.24 : 0.20), location: 0.66),
+                        .init(color: palette.canvasTop.opacity(0.05), location: 0.86),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: height)
+            }
+            .frame(maxWidth: .infinity, alignment: .top)
+            .frame(height: height, alignment: .top)
+            .opacity(reveal)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .mask(
-            LinearGradient(
-                stops: [
-                    .init(color: .black, location: 0.0),
-                    .init(color: .black.opacity(0.88), location: 0.48),
-                    .init(color: .black.opacity(0.32), location: 0.78),
-                    .init(color: .clear, location: 1.0)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
-        .ignoresSafeArea(edges: .top)
-        .allowsHitTesting(false)
     }
 }
 
@@ -438,7 +468,7 @@ struct WatchSelenographicMoonView: View {
     }
 }
 
-// MARK: - 16 Rich Watch Themes (Pure Crisp White · Soft Pink · Rose Pink · Fuchsia · Jewel Colors · OLED)
+// MARK: - 10 Distinct Zero-Duplicate Watch Themes (App Sync · Pure White · Pure OLED · Soft Pink · Fuchsia · Ruby · Gold · Emerald · Sapphire · Violet)
 
 struct WatchThemePalette: Equatable {
     let isLightCanvas: Bool
@@ -481,127 +511,82 @@ struct WatchThemePalette: Equatable {
                 canvasTop: Color(red: 1.00, green: 1.00, blue: 1.00),
                 canvasBottom: Color(red: 0.955, green: 0.960, blue: 0.972),
                 ambientGlow: Color(red: 0.90, green: 0.93, blue: 0.98).opacity(0.55),
-                accent: Color(red: 0.14, green: 0.46, blue: 0.39),
+                accent: Color(red: 0.12, green: 0.46, blue: 0.38),
                 medallionGold: Color(red: 0.66, green: 0.48, blue: 0.14),
                 customPrimaryInk: Color(red: 0.07, green: 0.08, blue: 0.11)
+            )
+        case .pureOLED:
+            return WatchThemePalette(
+                isLightCanvas: false,
+                canvasTop: Color.black,
+                canvasBottom: Color.black,
+                ambientGlow: Color.white.opacity(0.04),
+                accent: Color.white,
+                medallionGold: Color(red: 0.86, green: 0.69, blue: 0.36)
             )
         case .softPink:
             return WatchThemePalette(
                 isLightCanvas: true,
                 canvasTop: Color(red: 1.00, green: 0.945, blue: 0.968),
-                canvasBottom: Color(red: 0.985, green: 0.855, blue: 0.908),
-                ambientGlow: Color.white.opacity(0.60),
-                accent: Color(red: 0.84, green: 0.18, blue: 0.48),
+                canvasBottom: Color(red: 0.982, green: 0.842, blue: 0.900),
+                ambientGlow: Color.white.opacity(0.62),
+                accent: Color(red: 0.84, green: 0.16, blue: 0.48),
                 medallionGold: Color(red: 0.78, green: 0.22, blue: 0.48),
                 customPrimaryInk: Color(red: 0.24, green: 0.07, blue: 0.15)
             )
         case .rosePink:
             return WatchThemePalette(
                 isLightCanvas: false,
-                canvasTop: Color(red: 0.88, green: 0.22, blue: 0.52),
-                canvasBottom: Color(red: 0.48, green: 0.08, blue: 0.27),
-                ambientGlow: Color(red: 1.00, green: 0.62, blue: 0.80).opacity(0.36),
-                accent: Color(red: 1.00, green: 0.78, blue: 0.88),
-                medallionGold: Color(red: 1.00, green: 0.86, blue: 0.64)
+                canvasTop: Color(red: 0.86, green: 0.10, blue: 0.48),
+                canvasBottom: Color(red: 0.36, green: 0.04, blue: 0.20),
+                ambientGlow: Color(red: 1.00, green: 0.50, blue: 0.78).opacity(0.36),
+                accent: Color(red: 1.00, green: 0.74, blue: 0.88),
+                medallionGold: Color(red: 1.00, green: 0.85, blue: 0.60)
             )
-        case .berryFuchsia:
+        case .crimsonDawn:
             return WatchThemePalette(
                 isLightCanvas: false,
-                canvasTop: Color(red: 0.68, green: 0.08, blue: 0.44),
-                canvasBottom: Color(red: 0.24, green: 0.03, blue: 0.16),
-                ambientGlow: Color(red: 0.98, green: 0.36, blue: 0.72).opacity(0.34),
-                accent: Color(red: 1.0, green: 0.66, blue: 0.86),
-                medallionGold: Color(red: 0.98, green: 0.82, blue: 0.54)
+                canvasTop: Color(red: 0.68, green: 0.13, blue: 0.13),
+                canvasBottom: Color(red: 0.23, green: 0.04, blue: 0.04),
+                ambientGlow: Color(red: 0.98, green: 0.38, blue: 0.34).opacity(0.30),
+                accent: Color(red: 1.00, green: 0.68, blue: 0.64),
+                medallionGold: Color(red: 0.98, green: 0.82, blue: 0.50)
             )
-        case .pureOLED:
+        case .amberSahara:
             return WatchThemePalette(
                 isLightCanvas: false,
-                canvasTop: Color(red: 0.02, green: 0.02, blue: 0.03),
-                canvasBottom: Color.black,
-                ambientGlow: Color.white.opacity(0.05),
-                accent: Color.white,
-                medallionGold: Color(red: 0.86, green: 0.69, blue: 0.36)
-            )
-        case .lunarMidnight:
-            return WatchThemePalette(
-                isLightCanvas: false,
-                canvasTop: Color(red: 0.09, green: 0.14, blue: 0.27),
-                canvasBottom: Color(red: 0.02, green: 0.04, blue: 0.09),
-                ambientGlow: Color(red: 0.44, green: 0.64, blue: 0.96).opacity(0.28),
-                accent: Color(red: 0.64, green: 0.80, blue: 1.0),
-                medallionGold: Color(red: 0.90, green: 0.74, blue: 0.42)
+                canvasTop: Color(red: 0.62, green: 0.38, blue: 0.08),
+                canvasBottom: Color(red: 0.20, green: 0.11, blue: 0.02),
+                ambientGlow: Color(red: 0.98, green: 0.74, blue: 0.30).opacity(0.30),
+                accent: Color(red: 1.00, green: 0.82, blue: 0.46),
+                medallionGold: Color(red: 0.98, green: 0.85, blue: 0.52)
             )
         case .emeraldRawdah:
             return WatchThemePalette(
                 isLightCanvas: false,
-                canvasTop: Color(red: 0.08, green: 0.34, blue: 0.25),
-                canvasBottom: Color(red: 0.03, green: 0.13, blue: 0.10),
-                ambientGlow: Color(red: 0.26, green: 0.78, blue: 0.56).opacity(0.30),
-                accent: Color(red: 0.48, green: 0.92, blue: 0.72),
+                canvasTop: Color(red: 0.06, green: 0.44, blue: 0.29),
+                canvasBottom: Color(red: 0.02, green: 0.14, blue: 0.09),
+                ambientGlow: Color(red: 0.26, green: 0.84, blue: 0.58).opacity(0.30),
+                accent: Color(red: 0.50, green: 0.94, blue: 0.74),
                 medallionGold: Color(red: 0.92, green: 0.78, blue: 0.46)
             )
         case .sapphireFajr:
             return WatchThemePalette(
                 isLightCanvas: false,
-                canvasTop: Color(red: 0.10, green: 0.26, blue: 0.52),
-                canvasBottom: Color(red: 0.03, green: 0.09, blue: 0.22),
-                ambientGlow: Color(red: 0.36, green: 0.64, blue: 0.98).opacity(0.32),
-                accent: Color(red: 0.58, green: 0.80, blue: 1.0),
-                medallionGold: Color(red: 0.92, green: 0.76, blue: 0.44)
-            )
-        case .tealOcean:
-            return WatchThemePalette(
-                isLightCanvas: false,
-                canvasTop: Color(red: 0.07, green: 0.35, blue: 0.39),
-                canvasBottom: Color(red: 0.02, green: 0.13, blue: 0.16),
-                ambientGlow: Color(red: 0.24, green: 0.82, blue: 0.84).opacity(0.28),
-                accent: Color(red: 0.48, green: 0.92, blue: 0.92),
-                medallionGold: Color(red: 0.92, green: 0.78, blue: 0.48)
-            )
-        case .cobaltSky:
-            return WatchThemePalette(
-                isLightCanvas: false,
-                canvasTop: Color(red: 0.16, green: 0.34, blue: 0.68),
-                canvasBottom: Color(red: 0.05, green: 0.12, blue: 0.30),
-                ambientGlow: Color(red: 0.46, green: 0.70, blue: 1.0).opacity(0.32),
-                accent: Color(red: 0.66, green: 0.84, blue: 1.0),
-                medallionGold: Color(red: 0.94, green: 0.80, blue: 0.48)
+                canvasTop: Color(red: 0.10, green: 0.32, blue: 0.74),
+                canvasBottom: Color(red: 0.03, green: 0.10, blue: 0.26),
+                ambientGlow: Color(red: 0.38, green: 0.68, blue: 1.00).opacity(0.32),
+                accent: Color(red: 0.62, green: 0.84, blue: 1.00),
+                medallionGold: Color(red: 0.94, green: 0.78, blue: 0.46)
             )
         case .violetLayl:
             return WatchThemePalette(
                 isLightCanvas: false,
-                canvasTop: Color(red: 0.27, green: 0.17, blue: 0.49),
-                canvasBottom: Color(red: 0.09, green: 0.05, blue: 0.19),
-                ambientGlow: Color(red: 0.64, green: 0.48, blue: 0.98).opacity(0.30),
-                accent: Color(red: 0.78, green: 0.66, blue: 1.0),
-                medallionGold: Color(red: 0.92, green: 0.76, blue: 0.48)
-            )
-        case .crimsonDawn:
-            return WatchThemePalette(
-                isLightCanvas: false,
-                canvasTop: Color(red: 0.48, green: 0.14, blue: 0.20),
-                canvasBottom: Color(red: 0.17, green: 0.04, blue: 0.07),
-                ambientGlow: Color(red: 0.94, green: 0.42, blue: 0.46).opacity(0.28),
-                accent: Color(red: 0.98, green: 0.66, blue: 0.68),
-                medallionGold: Color(red: 0.96, green: 0.80, blue: 0.50)
-            )
-        case .amberSahara:
-            return WatchThemePalette(
-                isLightCanvas: false,
-                canvasTop: Color(red: 0.42, green: 0.27, blue: 0.11),
-                canvasBottom: Color(red: 0.15, green: 0.09, blue: 0.03),
-                ambientGlow: Color(red: 0.96, green: 0.72, blue: 0.32).opacity(0.28),
-                accent: Color(red: 0.98, green: 0.80, blue: 0.46),
-                medallionGold: Color(red: 0.98, green: 0.84, blue: 0.52)
-            )
-        case .oliveSage:
-            return WatchThemePalette(
-                isLightCanvas: false,
-                canvasTop: Color(red: 0.21, green: 0.32, blue: 0.22),
-                canvasBottom: Color(red: 0.07, green: 0.12, blue: 0.08),
-                ambientGlow: Color(red: 0.56, green: 0.78, blue: 0.56).opacity(0.26),
-                accent: Color(red: 0.72, green: 0.90, blue: 0.70),
-                medallionGold: Color(red: 0.90, green: 0.78, blue: 0.46)
+                canvasTop: Color(red: 0.39, green: 0.17, blue: 0.68),
+                canvasBottom: Color(red: 0.12, green: 0.04, blue: 0.24),
+                ambientGlow: Color(red: 0.70, green: 0.48, blue: 1.00).opacity(0.32),
+                accent: Color(red: 0.82, green: 0.68, blue: 1.00),
+                medallionGold: Color(red: 0.94, green: 0.78, blue: 0.48)
             )
         case .matchAppTheme:
             return resolveAppMatchedPalette(appThemeRaw)
@@ -610,19 +595,13 @@ struct WatchThemePalette: Equatable {
 
     private static func resolveAppMatchedPalette(_ raw: String) -> WatchThemePalette {
         switch raw {
-        case "madinah", "jumuah":
+        case "madinah", "jumuah", "sage", "mist":
             return resolve(style: .emeraldRawdah, appThemeRaw: raw)
-        case "sage":
-            return resolve(style: .oliveSage, appThemeRaw: raw)
-        case "mist":
-            return resolve(style: .tealOcean, appThemeRaw: raw)
         case "cobalt", "ramadan":
-            return resolve(style: .cobaltSky, appThemeRaw: raw)
+            return resolve(style: .sapphireFajr, appThemeRaw: raw)
         case "violet":
             return resolve(style: .violetLayl, appThemeRaw: raw)
-        case "fuchsia":
-            return resolve(style: .berryFuchsia, appThemeRaw: raw)
-        case "rose", "blossom":
+        case "fuchsia", "rose", "blossom":
             return resolve(style: .rosePink, appThemeRaw: raw)
         case "dusk":
             return resolve(style: .softPink, appThemeRaw: raw)

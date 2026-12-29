@@ -248,8 +248,9 @@ struct QuranSearchView: View {
                 }()
 
                 Button {
+                    guard scope != item else { return }
                     QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.morph) { scope = item }
+                    scope = item
                 } label: {
                     HStack(spacing: 4.5) {
                         Text(item.title(for: lang))
@@ -538,7 +539,6 @@ struct QuranSearchView: View {
                 .transition(QuranTransition.glassExpandTop)
             }
         }
-        .animation(QuranLiquidSpring.morph, value: scope)
     }
 
     private func highlightedSnippet(_ source: String, query: String, tokens t: QuranThemeTokens) -> AttributedString {

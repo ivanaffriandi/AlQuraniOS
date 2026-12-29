@@ -870,6 +870,7 @@ struct SettingsView: View {
             }
         }
         .onAppear {
+            QuranWatchSyncService.shared.activateIfNeeded()
             if let raw = store.pendingSettingsSubpageRaw {
                 store.pendingSettingsSubpageRaw = nil
                 if let target = SettingsSubpage(rawValue: raw), settingsPath.last != target {
@@ -1092,13 +1093,8 @@ struct SettingsView: View {
 
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .allowsHitTesting(false)
             .overlay(alignment: .topLeading) {
-                Button {
-                    QuranHaptics.selection()
-                    scrollToMeTopTick &+= 1
-                } label: {
-                    ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
                         if nocturnalBackdropAlpha > 0.005 {
                             ZStack {
                                 LinearGradient(
@@ -1298,15 +1294,12 @@ struct SettingsView: View {
                         x: 0,
                         y: 6.0 * (1.0 - u)
                     )
-                    .contentShape(liveShape)
-                }
-                .buttonStyle(.plain)
-                .allowsHitTesting(rawP > 0.72)
                 .offset(
                     x: liveMidX - liveW * 0.5,
                     y: liveMidY - liveH * 0.5
                 )
             }
+            .allowsHitTesting(false)
     }
 
     @ViewBuilder
@@ -1380,13 +1373,10 @@ struct SettingsView: View {
 // MARK: - Dedicated Full-Bleed Subpage Host (Own Namespace, True Edge-to-Edge Bottom Bezel Scrolling — Zero Cut-Off!)
 
 private struct SettingsSubpageHostView: View {
-    // MARK: - APP STORE SAFE DEVELOPER PREVIEW GATE (Hidden by default in Release builds; unlockable via 7 taps on Version in About)
-    #if DEBUG
+    // MARK: - DEVELOPER PREVIEW MENU (Enabled in Settings as requested)
     fileprivate static let defaultDeveloperPreviewVisible: Bool = true
-    #else
-    fileprivate static let defaultDeveloperPreviewVisible: Bool = false
-    #endif
     @AppStorage("alquran.devPreviewUnlocked") fileprivate var devPreviewUnlocked: Bool = false
+    @AppStorage("alquran.devSimulateWatchConnected") fileprivate var devSimulateWatchConnected: Bool = false
     @State fileprivate var versionTapCounter: Int = 0
 
     fileprivate var isDeveloperPreviewVisible: Bool {
@@ -1400,6 +1390,11 @@ private struct SettingsSubpageHostView: View {
     @ObservedObject private var cloudSync = QuranCloudSyncService.shared
     @ObservedObject private var notifier = QuranPrayerNotifier.shared
     @ObservedObject private var vaultSecurity = QuranJournalVaultSecurity.shared
+    @ObservedObject private var watchSync = QuranWatchSyncService.shared
+
+    fileprivate var isAppleWatchConnected: Bool {
+        watchSync.isPaired || watchSync.isReachable || devSimulateWatchConnected
+    }
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -4025,6 +4020,24 @@ private struct SettingsSubpageHostView: View {
 
                     Divider().overlay(t.hairline)
 
+                    QuranToggleRow(
+                        title: L.m(
+                            lang,
+                            en: "Simulate Apple Watch Connected",
+                            id: "Simulasi Apple Watch Terhubung",
+                            ms: "Simulasi Apple Watch Tersambung"
+                        ),
+                        subtitle: L.m(
+                            lang,
+                            en: "Unlocks Apple Watch customization settings for testing without a paired Watch",
+                            id: "Aktifkan pengaturan kustomisasi Apple Watch untuk uji coba tanpa jam terhubung",
+                            ms: "Aktifkan tetapan Apple Watch untuk ujian tanpa jam tersambung"
+                        ),
+                        isOn: $devSimulateWatchConnected
+                    )
+
+                    Divider().overlay(t.hairline)
+
                     Button {
                         QuranHaptics.selection()
                         notifier.sendTestNotification(language: lang, sound: store.prayerAlertSound)
@@ -5039,7 +5052,9 @@ extension SettingsSubpageHostView {
                 subpageDirectoryRow(
                     icon: "applewatch",
                     title: SettingsSubpage.appleWatch.title(for: lang),
-                    value: AppleWatchSettingsStudioView.directorySummary(config: store.watchConfig, lang: lang)
+                    value: isAppleWatchConnected
+                        ? AppleWatchSettingsStudioView.directorySummary(config: store.watchConfig, lang: lang)
+                        : L.m(lang, en: "Not Connected", id: "Belum Terhubung", ms: "Belum Tersambung")
                 ) {
                     onPushSubpage(.appleWatch)
                 }

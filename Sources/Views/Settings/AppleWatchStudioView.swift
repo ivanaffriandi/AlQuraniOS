@@ -10,6 +10,8 @@ import UIKit
 struct AppleWatchSettingsStudioView: View {
     @EnvironmentObject private var repository: QuranRepository
     @EnvironmentObject private var store: QuranStore
+    @ObservedObject private var watchSync = QuranWatchSyncService.shared
+    @AppStorage("alquran.devSimulateWatchConnected") private var devSimulateWatchConnected: Bool = false
     @Environment(\.quranTheme) private var theme
     @Environment(\.quranAppearance) private var appearance
     @Environment(\.colorScheme) private var systemScheme
@@ -23,6 +25,12 @@ struct AppleWatchSettingsStudioView: View {
     @State private var simIsDzikirMode: Bool = false
     @State private var simOpenedSurah: Int? = nil
     @State private var simWaveTick: Int = 0
+    @State private var simHomeTopBlurProgress: CGFloat = 0.0
+    @State private var simReaderTopBlurProgress: CGFloat = 0.0
+
+    private var isWatchConnected: Bool {
+        watchSync.isPaired || watchSync.isReachable || devSimulateWatchConnected
+    }
 
     private var isDarkResolved: Bool {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
@@ -68,19 +76,14 @@ struct AppleWatchSettingsStudioView: View {
         switch style {
         case .matchAppTheme: return L.m(lang, en: "App Theme", id: "Tema App", ms: "Tema Aplikasi")
         case .pureWhite: return L.m(lang, en: "Pure White", id: "Putih", ms: "Putih")
-        case .softPink: return L.m(lang, en: "Blossom Pink", id: "Pink Muda", ms: "Merah Jambu Muda")
-        case .rosePink: return L.m(lang, en: "Rose Pink", id: "Pink Mawar", ms: "Pink Mawar")
-        case .berryFuchsia: return "Fuchsia"
-        case .emeraldRawdah: return L.m(lang, en: "Emerald", id: "Zamrud", ms: "Zamrud")
-        case .sapphireFajr: return L.m(lang, en: "Sapphire", id: "Safir", ms: "Nilam")
-        case .tealOcean: return L.m(lang, en: "Turquoise", id: "Firuz", ms: "Firus")
-        case .cobaltSky: return L.m(lang, en: "Cobalt", id: "Biru", ms: "Biru")
-        case .violetLayl: return L.m(lang, en: "Violet", id: "Ungu", ms: "Ungu")
-        case .crimsonDawn: return L.m(lang, en: "Crimson", id: "Delima", ms: "Delima")
-        case .amberSahara: return L.m(lang, en: "Gold", id: "Emas", ms: "Emas")
-        case .oliveSage: return L.m(lang, en: "Sage", id: "Zaitun", ms: "Zaitun")
-        case .lunarMidnight: return L.m(lang, en: "Midnight", id: "Malam", ms: "Malam")
         case .pureOLED: return "OLED"
+        case .softPink: return L.m(lang, en: "Blossom Pink", id: "Pink Muda", ms: "Pink Muda")
+        case .rosePink: return "Fuchsia"
+        case .crimsonDawn: return L.m(lang, en: "Ruby Red", id: "Merah Delima", ms: "Merah Delima")
+        case .amberSahara: return L.m(lang, en: "Amber Gold", id: "Emas", ms: "Emas")
+        case .emeraldRawdah: return L.m(lang, en: "Emerald", id: "Zamrud", ms: "Zamrud")
+        case .sapphireFajr: return L.m(lang, en: "Sapphire", id: "Biru Safir", ms: "Biru Nilam")
+        case .violetLayl: return L.m(lang, en: "Violet", id: "Ungu", ms: "Ungu")
         }
     }
 
@@ -101,13 +104,66 @@ struct AppleWatchSettingsStudioView: View {
 
     var body: some View {
         let lang = store.language
+        let connected = isWatchConnected
+
         VStack(alignment: .leading, spacing: 18) {
-            watchFaceGalleryHeroCard(lang: lang)
-            watchQuranSettingsSection(lang: lang)
-            watchDzikirSettingsSection(lang: lang)
-            watchFacePrayerComplicationsSection(lang: lang)
-            watchLanguageAndSyncSection(lang: lang)
+            if !connected {
+                watchDisconnectedNoticeCard(lang: lang)
+            }
+
+            VStack(alignment: .leading, spacing: 18) {
+                watchFaceGalleryHeroCard(lang: lang)
+                watchQuranSettingsSection(lang: lang)
+                watchDzikirSettingsSection(lang: lang)
+                watchFacePrayerComplicationsSection(lang: lang)
+                watchLanguageAndSyncSection(lang: lang)
+            }
+            .disabled(!connected)
+            .allowsHitTesting(connected)
+            .opacity(connected ? 1.0 : 0.44)
         }
+        .onAppear {
+            watchSync.activateIfNeeded()
+        }
+    }
+
+    private func watchDisconnectedNoticeCard(lang: AppLanguage) -> some View {
+        let t = theme.tokens
+        return HStack(alignment: .top, spacing: 13) {
+            Image(systemName: "applewatch.radiowaves.left.and.right")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(t.accent)
+                .frame(width: 38, height: 38)
+                .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 3.5) {
+                Text(
+                    L.m(
+                        lang,
+                        en: "Apple Watch Not Connected",
+                        id: "Apple Watch Belum Terhubung",
+                        ms: "Apple Watch Belum Tersambung"
+                    )
+                )
+                .font(.system(size: 14.5, weight: .semibold))
+                .foregroundStyle(t.primaryInk)
+
+                Text(
+                    L.m(
+                        lang,
+                        en: "Pair and connect your Apple Watch to customize themes, reading view, typography, and Dhikr.",
+                        id: "Hubungkan Apple Watch ke iPhone terlebih dahulu agar pengaturan tema, tampilan bacaan, font, dan dzikir aktif.",
+                        ms: "Sambungkan Apple Watch ke iPhone terlebih dahulu supaya tetapan tema, paparan bacaan, fon, dan zikir aktif."
+                    )
+                )
+                .font(.system(size: 12.5))
+                .foregroundStyle(t.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .quranEditorialSurface(cornerRadius: 20)
     }
 
     private func sectionHeader(_ text: String) -> some View {
@@ -185,137 +241,89 @@ struct AppleWatchSettingsStudioView: View {
                 top: .white,
                 bottom: Color(red: 0.955, green: 0.960, blue: 0.972),
                 glow: Color(red: 0.90, green: 0.93, blue: 0.98).opacity(0.55),
-                accent: Color(red: 0.14, green: 0.46, blue: 0.39),
+                accent: Color(red: 0.12, green: 0.46, blue: 0.38),
                 gold: Color(red: 0.66, green: 0.48, blue: 0.14),
                 customInk: Color(red: 0.07, green: 0.08, blue: 0.11)
+            )
+        case .pureOLED:
+            return .init(
+                isLight: false,
+                top: .black,
+                bottom: .black,
+                glow: Color.white.opacity(0.04),
+                accent: .white,
+                gold: Color(red: 0.86, green: 0.69, blue: 0.36)
             )
         case .softPink:
             return .init(
                 isLight: true,
                 top: Color(red: 1.00, green: 0.945, blue: 0.968),
-                bottom: Color(red: 0.985, green: 0.855, blue: 0.908),
-                glow: Color.white.opacity(0.60),
-                accent: Color(red: 0.84, green: 0.18, blue: 0.48),
+                bottom: Color(red: 0.982, green: 0.842, blue: 0.900),
+                glow: Color.white.opacity(0.62),
+                accent: Color(red: 0.84, green: 0.16, blue: 0.48),
                 gold: Color(red: 0.78, green: 0.22, blue: 0.48),
                 customInk: Color(red: 0.24, green: 0.07, blue: 0.15)
             )
         case .rosePink:
             return .init(
                 isLight: false,
-                top: Color(red: 0.88, green: 0.22, blue: 0.52),
-                bottom: Color(red: 0.48, green: 0.08, blue: 0.27),
-                glow: Color(red: 1.00, green: 0.62, blue: 0.80).opacity(0.36),
-                accent: Color(red: 1.00, green: 0.78, blue: 0.88),
-                gold: Color(red: 1.00, green: 0.86, blue: 0.64)
+                top: Color(red: 0.86, green: 0.10, blue: 0.48),
+                bottom: Color(red: 0.36, green: 0.04, blue: 0.20),
+                glow: Color(red: 1.00, green: 0.50, blue: 0.78).opacity(0.36),
+                accent: Color(red: 1.00, green: 0.74, blue: 0.88),
+                gold: Color(red: 1.00, green: 0.85, blue: 0.60)
             )
-        case .berryFuchsia:
+        case .crimsonDawn:
             return .init(
                 isLight: false,
-                top: Color(red: 0.68, green: 0.08, blue: 0.44),
-                bottom: Color(red: 0.24, green: 0.03, blue: 0.16),
-                glow: Color(red: 0.98, green: 0.36, blue: 0.72).opacity(0.34),
-                accent: Color(red: 1.0, green: 0.66, blue: 0.86),
-                gold: Color(red: 0.98, green: 0.82, blue: 0.54)
+                top: Color(red: 0.68, green: 0.13, blue: 0.13),
+                bottom: Color(red: 0.23, green: 0.04, blue: 0.04),
+                glow: Color(red: 0.98, green: 0.38, blue: 0.34).opacity(0.30),
+                accent: Color(red: 1.00, green: 0.68, blue: 0.64),
+                gold: Color(red: 0.98, green: 0.82, blue: 0.50)
             )
-        case .pureOLED:
+        case .amberSahara:
             return .init(
                 isLight: false,
-                top: Color(red: 0.02, green: 0.02, blue: 0.03),
-                bottom: .black,
-                glow: Color.white.opacity(0.05),
-                accent: .white,
-                gold: Color(red: 0.86, green: 0.69, blue: 0.36)
-            )
-        case .lunarMidnight:
-            return .init(
-                isLight: false,
-                top: Color(red: 0.09, green: 0.14, blue: 0.27),
-                bottom: Color(red: 0.02, green: 0.04, blue: 0.09),
-                glow: Color(red: 0.44, green: 0.64, blue: 0.96).opacity(0.28),
-                accent: Color(red: 0.64, green: 0.80, blue: 1.0),
-                gold: Color(red: 0.90, green: 0.74, blue: 0.42)
+                top: Color(red: 0.62, green: 0.38, blue: 0.08),
+                bottom: Color(red: 0.20, green: 0.11, blue: 0.02),
+                glow: Color(red: 0.98, green: 0.74, blue: 0.30).opacity(0.30),
+                accent: Color(red: 1.00, green: 0.82, blue: 0.46),
+                gold: Color(red: 0.98, green: 0.85, blue: 0.52)
             )
         case .emeraldRawdah:
             return .init(
                 isLight: false,
-                top: Color(red: 0.08, green: 0.34, blue: 0.25),
-                bottom: Color(red: 0.03, green: 0.13, blue: 0.10),
-                glow: Color(red: 0.26, green: 0.78, blue: 0.56).opacity(0.30),
-                accent: Color(red: 0.48, green: 0.92, blue: 0.72),
+                top: Color(red: 0.06, green: 0.44, blue: 0.29),
+                bottom: Color(red: 0.02, green: 0.14, blue: 0.09),
+                glow: Color(red: 0.26, green: 0.84, blue: 0.58).opacity(0.30),
+                accent: Color(red: 0.50, green: 0.94, blue: 0.74),
                 gold: Color(red: 0.92, green: 0.78, blue: 0.46)
             )
         case .sapphireFajr:
             return .init(
                 isLight: false,
-                top: Color(red: 0.10, green: 0.26, blue: 0.52),
-                bottom: Color(red: 0.03, green: 0.09, blue: 0.22),
-                glow: Color(red: 0.36, green: 0.64, blue: 0.98).opacity(0.32),
-                accent: Color(red: 0.58, green: 0.80, blue: 1.0),
-                gold: Color(red: 0.92, green: 0.76, blue: 0.44)
-            )
-        case .tealOcean:
-            return .init(
-                isLight: false,
-                top: Color(red: 0.07, green: 0.35, blue: 0.39),
-                bottom: Color(red: 0.02, green: 0.13, blue: 0.16),
-                glow: Color(red: 0.24, green: 0.82, blue: 0.84).opacity(0.28),
-                accent: Color(red: 0.48, green: 0.92, blue: 0.92),
-                gold: Color(red: 0.92, green: 0.78, blue: 0.48)
-            )
-        case .cobaltSky:
-            return .init(
-                isLight: false,
-                top: Color(red: 0.16, green: 0.34, blue: 0.68),
-                bottom: Color(red: 0.05, green: 0.12, blue: 0.30),
-                glow: Color(red: 0.46, green: 0.70, blue: 1.0).opacity(0.32),
-                accent: Color(red: 0.66, green: 0.84, blue: 1.0),
-                gold: Color(red: 0.94, green: 0.80, blue: 0.48)
+                top: Color(red: 0.10, green: 0.32, blue: 0.74),
+                bottom: Color(red: 0.03, green: 0.10, blue: 0.26),
+                glow: Color(red: 0.38, green: 0.68, blue: 1.00).opacity(0.32),
+                accent: Color(red: 0.62, green: 0.84, blue: 1.00),
+                gold: Color(red: 0.94, green: 0.78, blue: 0.46)
             )
         case .violetLayl:
             return .init(
                 isLight: false,
-                top: Color(red: 0.27, green: 0.17, blue: 0.49),
-                bottom: Color(red: 0.09, green: 0.05, blue: 0.19),
-                glow: Color(red: 0.64, green: 0.48, blue: 0.98).opacity(0.30),
-                accent: Color(red: 0.78, green: 0.66, blue: 1.0),
-                gold: Color(red: 0.92, green: 0.76, blue: 0.48)
-            )
-        case .crimsonDawn:
-            return .init(
-                isLight: false,
-                top: Color(red: 0.48, green: 0.14, blue: 0.20),
-                bottom: Color(red: 0.17, green: 0.04, blue: 0.07),
-                glow: Color(red: 0.94, green: 0.42, blue: 0.46).opacity(0.28),
-                accent: Color(red: 0.98, green: 0.66, blue: 0.68),
-                gold: Color(red: 0.96, green: 0.80, blue: 0.50)
-            )
-        case .amberSahara:
-            return .init(
-                isLight: false,
-                top: Color(red: 0.42, green: 0.27, blue: 0.11),
-                bottom: Color(red: 0.15, green: 0.09, blue: 0.03),
-                glow: Color(red: 0.96, green: 0.72, blue: 0.32).opacity(0.28),
-                accent: Color(red: 0.98, green: 0.80, blue: 0.46),
-                gold: Color(red: 0.98, green: 0.84, blue: 0.52)
-            )
-        case .oliveSage:
-            return .init(
-                isLight: false,
-                top: Color(red: 0.21, green: 0.32, blue: 0.22),
-                bottom: Color(red: 0.07, green: 0.12, blue: 0.08),
-                glow: Color(red: 0.56, green: 0.78, blue: 0.56).opacity(0.26),
-                accent: Color(red: 0.72, green: 0.90, blue: 0.70),
-                gold: Color(red: 0.90, green: 0.78, blue: 0.46)
+                top: Color(red: 0.39, green: 0.17, blue: 0.68),
+                bottom: Color(red: 0.12, green: 0.04, blue: 0.24),
+                glow: Color(red: 0.70, green: 0.48, blue: 1.00).opacity(0.32),
+                accent: Color(red: 0.82, green: 0.68, blue: 1.00),
+                gold: Color(red: 0.94, green: 0.78, blue: 0.48)
             )
         case .matchAppTheme:
             switch store.effectiveTheme.rawValue {
-            case "madinah", "jumuah": return themeSpec(.emeraldRawdah)
-            case "sage": return themeSpec(.oliveSage)
-            case "mist": return themeSpec(.tealOcean)
-            case "cobalt", "ramadan": return themeSpec(.cobaltSky)
+            case "madinah", "jumuah", "sage", "mist": return themeSpec(.emeraldRawdah)
+            case "cobalt", "ramadan": return themeSpec(.sapphireFajr)
             case "violet": return themeSpec(.violetLayl)
-            case "fuchsia": return themeSpec(.berryFuchsia)
-            case "rose", "blossom": return themeSpec(.rosePink)
+            case "fuchsia", "rose", "blossom": return themeSpec(.rosePink)
             case "dusk": return themeSpec(.softPink)
             case "crimson", "eid": return themeSpec(.crimsonDawn)
             case "dune", "amber": return themeSpec(.amberSahara)
@@ -919,31 +927,29 @@ struct AppleWatchSettingsStudioView: View {
     }
 
     @ViewBuilder
-    private func simTopProgressiveBlur(isLight: Bool, height: CGFloat = 38) -> some View {
-        ZStack {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .environment(\.colorScheme, isLight ? .light : .dark)
-            LinearGradient(
-                colors: [(isLight ? Color.white : Color.black).opacity(isLight ? 0.38 : 0.24), .clear],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .mask(
+    private func simTopProgressiveBlur(spec: PreviewThemeSpec, progress: CGFloat, height: CGFloat = 44) -> some View {
+        let reveal = Double(min(1.0, max(0.0, progress)))
+        ZStack(alignment: .top) {
+            WatchStudioVariableTopBlurRepresentable(progress: progress, maxRadius: 8.5)
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+
             LinearGradient(
                 stops: [
-                    .init(color: .black, location: 0.0),
-                    .init(color: .black.opacity(0.86), location: 0.50),
-                    .init(color: .black.opacity(0.28), location: 0.80),
+                    .init(color: spec.top.opacity(spec.isLight ? 0.74 : 0.68), location: 0.0),
+                    .init(color: spec.top.opacity(spec.isLight ? 0.46 : 0.42), location: 0.36),
+                    .init(color: spec.top.opacity(0.16), location: 0.68),
+                    .init(color: spec.top.opacity(0.03), location: 0.88),
                     .init(color: .clear, location: 1.0)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
-        )
+            .frame(height: height)
+            .opacity(reveal)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
         .allowsHitTesting(false)
     }
 
@@ -961,6 +967,7 @@ struct AppleWatchSettingsStudioView: View {
         ZStack(alignment: .top) {
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 5.5) {
+                    SimWatchScrollTopProbe(spaceName: "simWatchHomeScrollSpace")
                     Color.clear.frame(height: 33)
 
                     // Clean Hero Last-Read Capsule with Official App Logo
@@ -1038,8 +1045,15 @@ struct AppleWatchSettingsStudioView: View {
                 .padding(.horizontal, 11)
                 .padding(.bottom, 14)
             }
+            .coordinateSpace(name: "simWatchHomeScrollSpace")
+            .onPreferenceChange(SimWatchTopBlurPreferenceKey.self) { step in
+                let next = CGFloat(step) / 24.0
+                if abs(simHomeTopBlurProgress - next) > 0.01 {
+                    simHomeTopBlurProgress = next
+                }
+            }
 
-            simTopProgressiveBlur(isLight: spec.isLight, height: 42)
+            simTopProgressiveBlur(spec: spec, progress: simHomeTopBlurProgress, height: 44)
 
             // Floating Header: 3D Streak Moon + Bespoke Tasbih Prayer-Beads Button!
             HStack(spacing: 5) {
@@ -1087,6 +1101,7 @@ struct AppleWatchSettingsStudioView: View {
         ZStack(alignment: .top) {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 7) {
+                    SimWatchScrollTopProbe(spaceName: "simWatchReaderScrollSpace")
                     Color.clear.frame(height: 33)
 
                     if surahNumber != 1 && surahNumber != 9 && cfg.contentMode != .translationOnly {
@@ -1149,8 +1164,16 @@ struct AppleWatchSettingsStudioView: View {
                 .padding(.horizontal, 11)
                 .padding(.bottom, 16)
             }
+            .coordinateSpace(name: "simWatchReaderScrollSpace")
+            .onPreferenceChange(SimWatchTopBlurPreferenceKey.self) { step in
+                let next = CGFloat(step) / 24.0
+                if abs(simReaderTopBlurProgress - next) > 0.01 {
+                    simReaderTopBlurProgress = next
+                }
+            }
+            .onAppear { simReaderTopBlurProgress = 0.0 }
 
-            simTopProgressiveBlur(isLight: spec.isLight, height: 43)
+            simTopProgressiveBlur(spec: spec, progress: simReaderTopBlurProgress, height: 46)
 
             // Floating Frosted Liquid Glass Controls: [ < ] · [ Icon-Free Surah Name ] · [ Mode ]
             HStack(spacing: 4) {
@@ -1452,5 +1475,159 @@ private struct SimWatchAutoMarqueeText: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// Hardware-accelerated untinted optical `CAFilter("variableBlur")` progressive top blur for the interactive Apple Watch Studio simulator.
+private final class WatchStudioVariableTopBlurUIView: UIVisualEffectView {
+    private static let maskImage: CGImage? = {
+        let w = 24
+        let h = 112
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: w * 4,
+            space: cs,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        for row in 0..<h {
+            let tTop = 1.0 - (Double(row) / Double(max(1, h - 1)))
+            let normalized: Double
+            if tTop <= 0.36 {
+                normalized = 1.0 - (tTop / 0.36) * 0.10
+            } else {
+                let u = min(1.0, max(0.0, (tTop - 0.36) / 0.64))
+                let inv = 1.0 - u
+                normalized = min(1.0, max(0.0, 0.90 * inv * inv * inv * (u * 1.60 + 1.0)))
+            }
+            ctx.setFillColor(red: 0, green: 0, blue: 0, alpha: CGFloat(normalized))
+            ctx.fill(CGRect(x: 0, y: row, width: w, height: 1))
+        }
+        return ctx.makeImage()
+    }()
+
+    private typealias FilterWithTypeIMP = @convention(c) (AnyClass, Selector, NSString) -> AnyObject?
+
+    private static func makeVariableBlurFilter() -> NSObject? {
+        guard let cls = NSClassFromString("CAFilter") as? NSObject.Type else { return nil }
+        let sel = NSSelectorFromString("filterWithType:")
+        guard let m = class_getClassMethod(cls, sel) else { return nil }
+        let fn = unsafeBitCast(method_getImplementation(m), to: FilterWithTypeIMP.self)
+        return fn(cls, sel, "variableBlur" as NSString) as? NSObject
+    }
+
+    private lazy var variableBlurFilter: NSObject? = Self.makeVariableBlurFilter()
+    private let maxBlurRadius: CGFloat
+    private var currentProgress: CGFloat = -1.0
+
+    init(maxRadius: CGFloat) {
+        self.maxBlurRadius = maxRadius
+        super.init(effect: UIBlurEffect(style: .regular))
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        isOpaque = false
+        alpha = 0.0
+        isHidden = true
+
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: Self, _) in
+            view.enforceProgressiveVariableBlur()
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        enforceProgressiveVariableBlur()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        enforceProgressiveVariableBlur()
+    }
+
+    func setScrollProgress(_ raw: CGFloat) {
+        let clamped = min(1.0, max(0.0, raw))
+        guard abs(clamped - currentProgress) > 0.008 else { return }
+        currentProgress = clamped
+        if clamped <= 0.005 {
+            alpha = 0.0
+            isHidden = true
+            return
+        }
+        if isHidden {
+            isHidden = false
+            enforceProgressiveVariableBlur()
+        }
+        alpha = clamped
+    }
+
+    private func hideTintSubviews() {
+        for sub in subviews.dropFirst() {
+            if sub.alpha != 0 { sub.alpha = 0 }
+            if !sub.isHidden { sub.isHidden = true }
+        }
+    }
+
+    private func enforceProgressiveVariableBlur() {
+        hideTintSubviews()
+        guard let backdropView = subviews.first else { return }
+        let backdropLayer = backdropView.layer
+        if let filter = variableBlurFilter ?? Self.makeVariableBlurFilter(),
+           let mask = Self.maskImage {
+            variableBlurFilter = filter
+            if (backdropLayer.filters?.count != 1) || ((backdropLayer.filters?.first as AnyObject?) !== filter) {
+                filter.setValue(Double(maxBlurRadius), forKey: "inputRadius")
+                filter.setValue(mask, forKey: "inputMaskImage")
+                filter.setValue(true, forKey: "inputNormalizeEdges")
+                backdropLayer.filters = [filter]
+                backdropLayer.mask = nil
+                layer.mask = nil
+            }
+        }
+        hideTintSubviews()
+    }
+}
+
+private struct WatchStudioVariableTopBlurRepresentable: UIViewRepresentable {
+    let progress: CGFloat
+    var maxRadius: CGFloat = 8.5
+
+    func makeUIView(context: Context) -> WatchStudioVariableTopBlurUIView {
+        let v = WatchStudioVariableTopBlurUIView(maxRadius: maxRadius)
+        v.setScrollProgress(progress)
+        return v
+    }
+
+    func updateUIView(_ uiView: WatchStudioVariableTopBlurUIView, context: Context) {
+        uiView.setScrollProgress(progress)
+    }
+}
+
+private struct SimWatchTopBlurPreferenceKey: PreferenceKey {
+    static var defaultValue: Int = 0
+    static func reduce(value: inout Int, nextValue: () -> Int) {
+        value = nextValue()
+    }
+}
+
+private struct SimWatchScrollTopProbe: View {
+    let spaceName: String
+
+    var body: some View {
+        GeometryReader { geo in
+            let minY = geo.frame(in: .named(spaceName)).minY
+            let raw = min(1.0, max(0.0, (-minY - 1.0) / 18.0))
+            Color.clear
+                .preference(key: SimWatchTopBlurPreferenceKey.self, value: Int((raw * 24.0).rounded()))
+        }
+        .frame(height: 0)
     }
 }

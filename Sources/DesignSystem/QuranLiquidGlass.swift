@@ -804,6 +804,7 @@ struct QuranScrollablePillTrack<Content: View>: View {
                 .padding(.leading, 3 + bleedLeading)
                 .padding(.trailing, 3 + bleedTrailing)
                 .padding(.vertical, 5)
+                .background(QuranInstantPillScrollConfigurator().frame(width: 0, height: 0))
         }
         .scrollClipDisabled(false)
         .onGeometryChange(for: CGFloat.self) { proxy in
@@ -843,6 +844,50 @@ struct QuranScrollablePillTrack<Content: View>: View {
     }
 }
 
+/// Immediately disables UIKit's default 150ms `delaysContentTouches` on horizontal pill `UIScrollView`s
+/// so filter chips (`All`, `Meccan`, `Medinan`, `Sajdah`, Search chips, etc.) fire on Frame 1 (`0.0ms`)!
+private struct QuranInstantPillScrollConfigurator: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let v = ProbeView()
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = .clear
+        return v
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        (uiView as? ProbeView)?.configureEnclosingScrollViews()
+    }
+
+    private final class ProbeView: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            configureEnclosingScrollViews()
+        }
+
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            configureEnclosingScrollViews()
+        }
+
+        func configureEnclosingScrollViews() {
+            var cur: UIView? = superview
+            var hops = 0
+            while let node = cur, hops < 10 {
+                if let sv = node as? UIScrollView {
+                    if sv.delaysContentTouches {
+                        sv.delaysContentTouches = false
+                    }
+                    if !sv.canCancelContentTouches {
+                        sv.canCancelContentTouches = true
+                    }
+                }
+                cur = node.superview
+                hops += 1
+            }
+        }
+    }
+}
+
 struct QuranSegmentedPillTrack<Content: View>: View {
     @Environment(\.quranTheme) private var theme
     @ViewBuilder var content: () -> Content
@@ -854,6 +899,7 @@ struct QuranSegmentedPillTrack<Content: View>: View {
         }
         .padding(3)
         .frame(maxWidth: .infinity)
+        .background(QuranInstantPillScrollConfigurator().frame(width: 0, height: 0))
         .background(t.insetSurface)
         .compositingGroup()
         .clipShape(Capsule(style: .continuous))
@@ -4224,17 +4270,24 @@ private struct QuranRootScrollMinimizeBinder: UIViewRepresentable {
             var bestArea: CGFloat = 0
 
             func scan(_ v: UIView, depth: Int) {
-                guard depth <= 9, !v.isHidden, v.alpha > 0.05, v.isUserInteractionEnabled else { return }
-                if let sv = v as? UIScrollView,
-                   sv.isScrollEnabled,
-                   sv.bounds.height > 220,
-                   sv.bounds.width > 200 {
-                    let area = sv.bounds.width * sv.bounds.height
-                    if area >= bestArea {
-                        bestArea = area
-                        bestSV = sv
+                guard depth <= 12, !v.isHidden, v.alpha > 0.05, v.isUserInteractionEnabled else { return }
+                if let sv = v as? UIScrollView {
+                    // Eliminate UIKit's 150ms button touch-down delay on EVERY UIScrollView (both root vertical AND nested horizontal pillbars!)
+                    if sv.delaysContentTouches {
+                        sv.delaysContentTouches = false
                     }
-                    return
+                    if !sv.canCancelContentTouches {
+                        sv.canCancelContentTouches = true
+                    }
+                    if sv.isScrollEnabled,
+                       sv.bounds.height > 220,
+                       sv.bounds.width > 200 {
+                        let area = sv.bounds.width * sv.bounds.height
+                        if area >= bestArea {
+                            bestArea = area
+                            bestSV = sv
+                        }
+                    }
                 }
                 for sub in v.subviews {
                     scan(sub, depth: depth + 1)
