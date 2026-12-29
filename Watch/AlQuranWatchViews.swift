@@ -731,7 +731,7 @@ struct WatchSurahReaderView: View {
     }
 }
 
-// MARK: - Mode 2: Center Hero 3D Rotating Moon Dzikir Sanctuary (Zero Water Wave · Native watchOS Wheel Picker Sheet!)
+// MARK: - Mode 2: Center Side-by-Side 3D Moon + Counter, Top-Left Circular Phrase Button & Bottom Sacred Arabic
 
 struct WatchDzikirSanctuaryPage: View {
     @EnvironmentObject private var store: WatchQuranStore
@@ -739,23 +739,11 @@ struct WatchDzikirSanctuaryPage: View {
 
     @State private var crownAccumulator: Double = 0
     @State private var lastCrownStep: Int = 0
-    @State private var moonPulse: Bool = false
-    @State private var moonShimmer: Double = 0.0
     @State private var showGlassPhraseOverlay: Bool = false
     @State private var phraseSlideDirection: Int = 1
 
     private func triggerDzikirStep() {
         store.incrementTasbih()
-        withAnimation(.spring(duration: 0.16, bounce: 0.24)) {
-            moonPulse = true
-            moonShimmer = 1.0
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) {
-            withAnimation(.spring(duration: 0.34, bounce: 0.10)) {
-                moonPulse = false
-                moonShimmer = 0.0
-            }
-        }
     }
 
     private func stepDhikrPhrase(delta: Int) {
@@ -780,8 +768,8 @@ struct WatchDzikirSanctuaryPage: View {
         let completedRounds = store.tasbihCount / cycle
         let centralLunarIllumination = 0.24 + 0.76 * progress
         let spaceInk = Color.white
-        let spaceSecondary = Color.white.opacity(0.68)
-        let spaceGold = Color(red: 0.96, green: 0.82, blue: 0.52)
+        let spaceSecondary = Color.white.opacity(0.56)
+        let spaceGold = Color(red: 0.96, green: 0.82, blue: 0.54)
 
         ZStack {
             // 1. Real Long-Exposure Deep-Space Starfield & Star-Resolved Milky Way Backdrop (310+ Pinpoint Blackbody Stars!)
@@ -789,65 +777,62 @@ struct WatchDzikirSanctuaryPage: View {
                 themeTint: p.isLightCanvas ? p.accent : p.canvasTop
             )
 
-            // 2. Main Meditative Dzikir Space (Full-Canvas Tap + Horizontal Swipe Phrase Switch!)
-            VStack(spacing: 2) {
-                // Top Minimal Row: 1-Tap Cycle Counter (`27 /33` -> toggles `33` <-> `99`) + Official App Logo Orb!
-                watchFloatingGlassBarContainer {
-                    HStack(alignment: .center, spacing: 4) {
-                        Button {
-                            store.toggleTasbihCycle()
-                        } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 2.5) {
+            // 2. Main Meditative Dzikir Space (Side-by-Side 3D Animated Moon + Counter & Pure Bottom Arabic Calligraphy!)
+            VStack(spacing: 0) {
+                // Top clearance for the floating symmetric circular buttons (Top-Left Phrase Orb & Top-Right Al-Qur'an Orb)
+                Color.clear
+                    .frame(height: 41)
+
+                // Center Hero Tap Zone: 3D Animated Crater-Terminator Moon & Counter Numbers Side-by-Side (`Sebelah-sebelahan`)!
+                GeometryReader { geo in
+                    let availW = max(136, geo.size.width)
+                    let availH = max(84, geo.size.height)
+                    let moonDiameter = min(82, min(availH * 0.80, max(64, availW * 0.42)))
+                    let countFontSize = round(moonDiameter * 0.44)
+                    let counterMinWidth = round(moonDiameter * 0.56)
+
+                    ZStack {
+                        Color.white.opacity(0.001)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        HStack(alignment: .center, spacing: round(moonDiameter * 0.17)) {
+                            WatchSelenographicMoonView(
+                                diameter: moonDiameter,
+                                isLightSurface: false,
+                                customIllumination: centralLunarIllumination,
+                                customRotationStep: store.tasbihCount,
+                                isFullMoonMilestone: completedJustNow,
+                                radiatesInDeepSpace: true
+                            )
+
+                            VStack(alignment: .leading, spacing: 1) {
                                 Text("\(displayWithin)")
-                                    .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
+                                    .font(.system(size: countFontSize, weight: .semibold, design: .rounded).monospacedDigit())
                                     .foregroundStyle(spaceInk)
-                                    .contentTransition(.numericText())
+                                    .contentTransition(.numericText(value: Double(displayWithin)))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.70)
 
-                                Text("/\(cycle)")
-                                    .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
-                                    .foregroundStyle(spaceSecondary)
-                                    .contentTransition(.numericText())
+                                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                    Text("/\(cycle)")
+                                        .font(.system(size: 12, weight: .medium, design: .rounded).monospacedDigit())
+                                        .foregroundStyle(spaceSecondary)
+                                        .contentTransition(.numericText(value: Double(cycle)))
 
-                                if completedRounds > 0 {
-                                    Text("· \(completedRounds)×")
-                                        .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
-                                        .foregroundStyle(spaceGold)
+                                    if completedRounds > 0 {
+                                        Text("· \(completedRounds)×")
+                                            .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                                            .foregroundStyle(spaceGold)
+                                            .contentTransition(.numericText(value: Double(completedRounds)))
+                                    }
                                 }
                             }
-                            .contentShape(Rectangle())
+                            .frame(minWidth: counterMinWidth, alignment: .leading)
                         }
-                        .buttonStyle(.plain)
-
-                        Spacer(minLength: 4)
-
-                        Button(action: onSwitchToQuran) {
-                            WatchAppLogoGlyph(size: 16.5, color: spaceInk)
-                                .frame(width: 30, height: 30)
-                                .watchGlassOrb(prominent: true, isLight: false)
-                        }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 12)
                     }
+                    .frame(width: geo.size.width, height: geo.size.height)
                 }
-                .padding(.horizontal, 15)
-                .padding(.top, 9)
-
-                // Full Middle Cosmos Tap Zone: Tap Anywhere Around or On the 3D Crater-Terminator Moon to Count Dzikir!
-                ZStack {
-                    Color.white.opacity(0.001)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    WatchSelenographicMoonView(
-                        diameter: 86,
-                        isLightSurface: false,
-                        customIllumination: centralLunarIllumination,
-                        customRotationStep: store.tasbihCount,
-                        isFullMoonMilestone: completedJustNow,
-                        radiatesInDeepSpace: true,
-                        tapShimmer: moonShimmer
-                    )
-                    .scaleEffect(moonPulse ? 0.948 : 1.0)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     guard !showGlassPhraseOverlay else { return }
@@ -858,65 +843,31 @@ struct WatchDzikirSanctuaryPage: View {
                     store.resetTasbih()
                 }
 
-                // Bottom Sacred Phrase Deck: Luminous Arabic Calligraphy + Sleek Swipeable/Tappable Liquid Glass Pill!
-                VStack(spacing: 3) {
-                    WatchOverflowMarqueeText(
-                        text: dhikr.arabic,
-                        font: WatchQuranRepository.arabicFont(choice: cfg.arabicFont, size: 15.5),
-                        color: Color(red: 0.98, green: 0.97, blue: 0.93),
-                        isRTL: true,
-                        speed: 19.0,
-                        gap: 26.0,
-                        height: 21
+                // Bottom Sacred Arabic Calligraphy (`ARAB TETEP DI BAWAH` — Pure Floating Calligraphy in Space!)
+                WatchOverflowMarqueeText(
+                    text: dhikr.arabic,
+                    font: WatchQuranRepository.arabicFont(choice: cfg.arabicFont, size: 17.5),
+                    color: Color(red: 0.985, green: 0.975, blue: 0.935),
+                    isRTL: true,
+                    speed: 19.0,
+                    gap: 28.0,
+                    height: 24
+                )
+                .shadow(color: Color.black.opacity(0.72), radius: 4, x: 0, y: 1)
+                .id("ar-\(dhikr.index)")
+                .transition(
+                    .asymmetric(
+                        insertion: .offset(x: CGFloat(phraseSlideDirection) * 20).combined(with: .opacity),
+                        removal: .offset(x: CGFloat(-phraseSlideDirection) * 20).combined(with: .opacity)
                     )
-                    .id("ar-\(dhikr.index)")
-                    .transition(
-                        .asymmetric(
-                            insertion: .offset(x: CGFloat(phraseSlideDirection) * 18).combined(with: .opacity),
-                            removal: .offset(x: CGFloat(-phraseSlideDirection) * 18).combined(with: .opacity)
-                        )
-                    )
-                    .padding(.horizontal, 16)
-                    .allowsHitTesting(false)
-
-                    Button {
-                        WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
-                        withAnimation(.spring(duration: 0.32, bounce: 0.10)) {
-                            showGlassPhraseOverlay = true
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .foregroundStyle(Color.white.opacity(0.36))
-
-                            WatchOverflowMarqueeText(
-                                text: dhikr.latin,
-                                font: .system(size: 11.2, weight: .semibold),
-                                color: spaceInk,
-                                speed: 20.0,
-                                gap: 24.0,
-                                height: 20
-                            )
-                            .id("lat-\(dhikr.index)")
-                            .frame(maxWidth: .infinity)
-
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .foregroundStyle(Color.white.opacity(0.36))
-                        }
-                        .padding(.horizontal, 11)
-                        .frame(height: 28)
-                        .watchGlassCapsule(prominent: true, isLight: false)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 14)
-                }
-                .padding(.bottom, 9)
+                )
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+                .allowsHitTesting(false)
             }
-            .blur(radius: showGlassPhraseOverlay ? 5.5 : 0)
+            .blur(radius: showGlassPhraseOverlay ? 6.0 : 0)
             .scaleEffect(showGlassPhraseOverlay ? 0.96 : 1.0)
-            .opacity(showGlassPhraseOverlay ? 0.35 : 1.0)
+            .opacity(showGlassPhraseOverlay ? 0.34 : 1.0)
             .allowsHitTesting(!showGlassPhraseOverlay)
             .gesture(
                 DragGesture(minimumDistance: 20)
@@ -932,7 +883,7 @@ struct WatchDzikirSanctuaryPage: View {
                     }
             )
 
-            // 3. Seamless 1-Tap Frosted Liquid Glass Phrase Overlay (Floats Directly Over the Softly Blurred Glowing Moon — ZERO Clunky Wheel Box, ZERO Extra Buttons!)
+            // 3. Seamless 1-Tap Frosted Liquid Glass Phrase Overlay (Triggered by Top-Left Small Circular Button!)
             if showGlassPhraseOverlay {
                 WatchInlineLiquidGlassPhraseOverlay(
                     arabicFont: cfg.arabicFont,
@@ -954,6 +905,76 @@ struct WatchDzikirSanctuaryPage: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 .zIndex(10)
             }
+
+            // 4. Symmetric Floating Top Liquid Glass Orbs:
+            //    Top-Left (`Pojok Kiri Atas`): Small Circular Phrase Picker Button (`Buletan Kecil`)
+            //    Top-Right (`Pojok Kanan Atas`): Official Al-Qur'an Mode Switcher (or 33/99 Cycle Target inside overlay!)
+            VStack {
+                watchFloatingGlassBarContainer {
+                    HStack(alignment: .center, spacing: 6) {
+                        Button {
+                            WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
+                            withAnimation(.spring(duration: 0.30, bounce: 0.10)) {
+                                showGlassPhraseOverlay.toggle()
+                            }
+                        } label: {
+                            Image(systemName: showGlassPhraseOverlay ? "xmark" : "list.bullet")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(spaceInk)
+                                .contentTransition(.symbolEffect(.replace))
+                                .frame(width: 30, height: 30)
+                                .watchGlassOrb(prominent: true, isLight: false)
+                        }
+                        .buttonStyle(.plain)
+
+                        Spacer(minLength: 4)
+
+                        if showGlassPhraseOverlay {
+                            HStack(spacing: 5) {
+                                if store.tasbihCount > 0 {
+                                    Button {
+                                        store.resetTasbih()
+                                    } label: {
+                                        Image(systemName: "arrow.counterclockwise")
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .foregroundStyle(spaceInk.opacity(0.86))
+                                            .frame(width: 28, height: 28)
+                                            .watchGlassOrb(prominent: false, isLight: false)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+
+                                Button {
+                                    store.toggleTasbihCycle()
+                                } label: {
+                                    Text("\(cycle)")
+                                        .font(.system(size: 11.5, weight: .bold, design: .rounded).monospacedDigit())
+                                        .foregroundStyle(spaceInk)
+                                        .contentTransition(.numericText(value: Double(cycle)))
+                                        .padding(.horizontal, 10)
+                                        .frame(height: 28)
+                                        .watchGlassCapsule(prominent: true, isLight: false)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .transition(.opacity.combined(with: .scale(scale: 0.90)))
+                        } else {
+                            Button(action: onSwitchToQuran) {
+                                WatchAppLogoGlyph(size: 16.5, color: spaceInk)
+                                    .frame(width: 30, height: 30)
+                                    .watchGlassOrb(prominent: true, isLight: false)
+                            }
+                            .buttonStyle(.plain)
+                            .transition(.opacity.combined(with: .scale(scale: 0.90)))
+                        }
+                    }
+                }
+                .padding(.horizontal, 15)
+                .padding(.top, 9)
+
+                Spacer(minLength: 0)
+            }
+            .zIndex(20)
         }
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea()
@@ -987,14 +1008,15 @@ private struct WatchInlineLiquidGlassPhraseOverlay: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color.black.opacity(0.32)
+            Color.black.opacity(0.36)
                 .ignoresSafeArea()
                 .onTapGesture(perform: onDismiss)
 
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 6) {
-                        Color.clear.frame(height: 8)
+                        // Top clearance so phrase cards glide cleanly below the floating top-left close orb & 33/99 pill!
+                        Color.clear.frame(height: 41)
 
                         ForEach(WatchDhikrPhrase.catalog) { item in
                             let isSelected = (item.index == selectedIndex)

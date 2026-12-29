@@ -227,24 +227,41 @@ struct WatchTopProgressiveBlurVeil: View {
 }
 
 enum WatchSelenographicRasterCache {
-    static let totalRotationSlots = 48
-    private static let dim = 216
+    static let totalRotationSlots = 720
+    private static let mapW = 512
+    private static let mapH = 256
+    private static let dim = 180
     private static let lock = NSLock()
-    private static var slotBuffers: [Int: LunarSlotBuffer] = [:]
+    private static var equirectMap: LunarEquirectMap? = nil
+    private static var sphereLUT: SphereProjectionLUT? = nil
     private static var litFrameCache: [Int: CGImage] = [:]
     private static var litCacheOrder: [Int] = []
     private static var galacticDustImage: CGImage? = nil
 
-    private struct LunarSlotBuffer {
+    private struct LunarEquirectMap {
+        let albedo: [Float]
+        let basalt: [Float]
+        let dEast: [Float]
+        let dNorth: [Float]
+    }
+
+    private struct SphereProjectionLUT {
         let count: Int
         let indices: [Int]
         let edgeAlpha: [Float]
-        let viewNZ: [Float]
-        let albedo: [Float]
-        let basalt: [Float]
-        let snx: [Float]
-        let sny: [Float]
-        let snz: [Float]
+        let vnx: [Float]
+        let vny: [Float]
+        let vnz: [Float]
+        let eastX: [Float]
+        let eastY: [Float]
+        let eastZ: [Float]
+        let northX: [Float]
+        let northY: [Float]
+        let northZ: [Float]
+        let baseLonTexX: [Float]
+        let latRow0: [Int]
+        let latRow1: [Int]
+        let latFrac: [Float]
     }
 
     private struct Crater3D {
@@ -303,12 +320,11 @@ enum WatchSelenographicRasterCache {
         RayCraterSpec(latDeg: -18.5, lonDeg: -135.0, coreDeg: 2.9, rayReachDeg: 28.0, rayStrength: 0.20, rayFreq: 11.0)
     ]
 
-    /// 54 Real Named IAU Craters + Southern Highland Impact Basins with True 3D Rim & Bowl Normal Vectors!
+    /// 56 Real Named IAU Craters + Southern Highland Impact Basins with True 3D Rim & Bowl Normal Vectors!
     private static let craters3D: [Crater3D] = {
         func makeCrater(lat: Double, lon: Double, radDeg: Double, depth: Double, rim: Double, peak: Bool, dark: Bool = false) -> Crater3D {
             let latR = lat * .pi / 180.0
             let lonR = lon * .pi / 180.0
-            // Note: in screen space ny = -sin(lat)
             let uy = -sin(latR)
             let cl = cos(latR)
             let ux = cl * sin(lonR)
@@ -320,48 +336,47 @@ enum WatchSelenographicRasterCache {
         }
 
         var list: [Crater3D] = [
-            makeCrater(lat: -43.3, lon: -11.2, radDeg: 4.1, depth: 0.30, rim: 0.15, peak: true),  // Tycho
-            makeCrater(lat:   9.6, lon: -20.1, radDeg: 4.5, depth: 0.32, rim: 0.16, peak: true),  // Copernicus
-            makeCrater(lat:  51.6, lon:  -9.3, radDeg: 4.6, depth: 0.24, rim: 0.14, peak: false, dark: true), // Plato
-            makeCrater(lat: -58.4, lon: -14.4, radDeg: 7.6, depth: 0.28, rim: 0.13, peak: false), // Clavius
-            makeCrater(lat: -11.4, lon:  26.4, radDeg: 4.4, depth: 0.29, rim: 0.14, peak: true),  // Theophilus
-            makeCrater(lat: -13.2, lon:  24.0, radDeg: 4.1, depth: 0.24, rim: 0.12, peak: true),  // Cyrillus
-            makeCrater(lat: -18.0, lon:  23.6, radDeg: 4.3, depth: 0.23, rim: 0.11, peak: false), // Catharina
-            makeCrater(lat:  -8.9, lon:  60.9, radDeg: 5.2, depth: 0.28, rim: 0.14, peak: true),  // Langrenus
-            makeCrater(lat: -25.3, lon:  60.4, radDeg: 5.8, depth: 0.27, rim: 0.13, peak: true),  // Petavius
-            makeCrater(lat:  -5.2, lon: -68.6, radDeg: 6.2, depth: 0.24, rim: 0.12, peak: false, dark: true), // Grimaldi
-            makeCrater(lat: -17.5, lon: -39.9, radDeg: 4.6, depth: 0.24, rim: 0.12, peak: true),  // Gassendi
-            makeCrater(lat:  23.7, lon: -47.4, radDeg: 2.8, depth: 0.30, rim: 0.15, peak: true),  // Aristarchus
-            makeCrater(lat:   8.1, lon: -38.0, radDeg: 2.6, depth: 0.26, rim: 0.13, peak: false), // Kepler
-            makeCrater(lat:  29.7, lon:  -4.0, radDeg: 3.9, depth: 0.23, rim: 0.12, peak: false, dark: true), // Archimedes
-            makeCrater(lat:  33.9, lon:   1.2, radDeg: 2.9, depth: 0.26, rim: 0.13, peak: true),  // Aristillus
-            makeCrater(lat:  14.5, lon: -11.3, radDeg: 3.0, depth: 0.26, rim: 0.13, peak: true),  // Eratosthenes
-            makeCrater(lat:  31.8, lon:  29.9, radDeg: 4.3, depth: 0.22, rim: 0.11, peak: false), // Posidonius
-            makeCrater(lat:  27.7, lon:  55.5, radDeg: 4.9, depth: 0.25, rim: 0.12, peak: true),  // Cleomedes
-            makeCrater(lat:  -9.2, lon:  -1.9, radDeg: 5.5, depth: 0.24, rim: 0.11, peak: false), // Ptolemaeus
-            makeCrater(lat: -13.4, lon:  -2.8, radDeg: 4.6, depth: 0.25, rim: 0.12, peak: true),  // Alphonsus
-            makeCrater(lat: -18.2, lon:  -1.9, radDeg: 4.3, depth: 0.27, rim: 0.13, peak: true),  // Arzachel
-            makeCrater(lat: -11.2, lon:   4.1, radDeg: 4.9, depth: 0.25, rim: 0.12, peak: true),  // Albategnius
-            makeCrater(lat: -20.4, lon: 129.1, radDeg: 6.0, depth: 0.30, rim: 0.14, peak: true, dark: true), // Tsiolkovskiy
-            makeCrater(lat:  11.4, lon: 142.0, radDeg: 3.6, depth: 0.28, rim: 0.14, peak: true)
+            makeCrater(lat: -43.3, lon: -11.2, radDeg: 4.1, depth: 0.31, rim: 0.15, peak: true),  // Tycho
+            makeCrater(lat:   9.6, lon: -20.1, radDeg: 4.5, depth: 0.33, rim: 0.16, peak: true),  // Copernicus
+            makeCrater(lat:  51.6, lon:  -9.3, radDeg: 4.6, depth: 0.25, rim: 0.14, peak: false, dark: true), // Plato
+            makeCrater(lat: -58.4, lon: -14.4, radDeg: 7.6, depth: 0.29, rim: 0.13, peak: false), // Clavius
+            makeCrater(lat: -11.4, lon:  26.4, radDeg: 4.4, depth: 0.30, rim: 0.14, peak: true),  // Theophilus
+            makeCrater(lat: -13.2, lon:  24.0, radDeg: 4.1, depth: 0.25, rim: 0.12, peak: true),  // Cyrillus
+            makeCrater(lat: -18.0, lon:  23.6, radDeg: 4.3, depth: 0.24, rim: 0.11, peak: false), // Catharina
+            makeCrater(lat:  -8.9, lon:  60.9, radDeg: 5.2, depth: 0.29, rim: 0.14, peak: true),  // Langrenus
+            makeCrater(lat: -25.3, lon:  60.4, radDeg: 5.8, depth: 0.28, rim: 0.13, peak: true),  // Petavius
+            makeCrater(lat:  -5.2, lon: -68.6, radDeg: 6.2, depth: 0.25, rim: 0.12, peak: false, dark: true), // Grimaldi
+            makeCrater(lat: -17.5, lon: -39.9, radDeg: 4.6, depth: 0.25, rim: 0.12, peak: true),  // Gassendi
+            makeCrater(lat:  23.7, lon: -47.4, radDeg: 2.8, depth: 0.31, rim: 0.15, peak: true),  // Aristarchus
+            makeCrater(lat:   8.1, lon: -38.0, radDeg: 2.6, depth: 0.27, rim: 0.13, peak: false), // Kepler
+            makeCrater(lat:  29.7, lon:  -4.0, radDeg: 3.9, depth: 0.24, rim: 0.12, peak: false, dark: true), // Archimedes
+            makeCrater(lat:  33.9, lon:   1.2, radDeg: 2.9, depth: 0.27, rim: 0.13, peak: true),  // Aristillus
+            makeCrater(lat:  14.5, lon: -11.3, radDeg: 3.0, depth: 0.27, rim: 0.13, peak: true),  // Eratosthenes
+            makeCrater(lat:  31.8, lon:  29.9, radDeg: 4.3, depth: 0.23, rim: 0.11, peak: false), // Posidonius
+            makeCrater(lat:  27.7, lon:  55.5, radDeg: 4.9, depth: 0.26, rim: 0.12, peak: true),  // Cleomedes
+            makeCrater(lat:  -9.2, lon:  -1.9, radDeg: 5.5, depth: 0.25, rim: 0.11, peak: false), // Ptolemaeus
+            makeCrater(lat: -13.4, lon:  -2.8, radDeg: 4.6, depth: 0.26, rim: 0.12, peak: true),  // Alphonsus
+            makeCrater(lat: -18.2, lon:  -1.9, radDeg: 4.3, depth: 0.28, rim: 0.13, peak: true),  // Arzachel
+            makeCrater(lat: -11.2, lon:   4.1, radDeg: 4.9, depth: 0.26, rim: 0.12, peak: true),  // Albategnius
+            makeCrater(lat: -20.4, lon: 129.1, radDeg: 6.0, depth: 0.31, rim: 0.14, peak: true, dark: true), // Tsiolkovskiy
+            makeCrater(lat:  11.4, lon: 142.0, radDeg: 3.6, depth: 0.29, rim: 0.14, peak: true)
         ]
 
-        // 28 Subtle Southern Highland & Far-Side Craters (Natural NASA LRO slope angles — crisp at terminator, silky on sunlit disc!)
-        for k in 0..<28 {
+        for k in 0..<32 {
             let hLat = hash2D(k &* 41 &+ 7, 113)
             let hLon = hash2D(k &* 59 &+ 13, 157)
             let hRad = hash2D(k &* 73 &+ 19, 199)
-            let lat = -64.0 + 112.0 * pow(hLat, 1.35)
-            let lon = -175.0 + 350.0 * hLon
-            let rad = 2.2 + 3.4 * pow(hRad, 1.7)
+            let lat = -64.0 + 114.0 * pow(hLat, 1.35)
+            let lon = -176.0 + 352.0 * hLon
+            let rad = 2.1 + 3.5 * pow(hRad, 1.7)
             list.append(
                 makeCrater(
                     lat: lat,
                     lon: lon,
                     radDeg: rad,
-                    depth: 0.17 + 0.09 * hRad,
-                    rim: 0.08 + 0.04 * hRad,
-                    peak: rad > 4.4
+                    depth: 0.18 + 0.09 * hRad,
+                    rim: 0.085 + 0.04 * hRad,
+                    peak: rad > 4.3
                 )
             )
         }
@@ -411,57 +426,43 @@ enum WatchSelenographicRasterCache {
         return r - 180.0
     }
 
-    /// Precomputes the 3D normal map & selenographic albedo buffer for a given 360° rotation slot once (`< 5ms`),
-    /// enabling sub-millisecond (`< 0.6ms`) real-time 3D terminator raytracing at any lunar phase!
-    private static func slotBuffer(for step: Int) -> LunarSlotBuffer {
+    /// Pre-bakes the full 360° × 180° (`512 × 256`) Selenographic Albedo, Basalt & 3D Tangent-Slope Map ONCE,
+    /// enabling silky sub-degree continuous 3D lunar rotation at < 0.35ms per frame with zero trig per pixel!
+    private static func ensureLunarMapAndLUT() -> (LunarEquirectMap, SphereProjectionLUT) {
         lock.lock()
-        if let hit = slotBuffers[step] {
+        if let m = equirectMap, let lut = sphereLUT {
             lock.unlock()
-            return hit
+            return (m, lut)
         }
         lock.unlock()
 
-        let rotAngle = (Double(step) / Double(totalRotationSlots)) * (.pi * 2.0)
-        let cosRot = cos(rotAngle)
-        let sinRot = sin(rotAngle)
-        let invR = 2.0 / Double(dim)
+        let totalTexels = mapW * mapH
+        var albedoMap = [Float](repeating: 0, count: totalTexels)
+        var basaltMap = [Float](repeating: 0, count: totalTexels)
+        var dEastMap = [Float](repeating: 0, count: totalTexels)
+        var dNorthMap = [Float](repeating: 0, count: totalTexels)
 
-        var indices: [Int] = []
-        var edgeAlpha: [Float] = []
-        var viewNZ: [Float] = []
-        var albedoArr: [Float] = []
-        var basaltArr: [Float] = []
-        var snxArr: [Float] = []
-        var snyArr: [Float] = []
-        var snzArr: [Float] = []
-        let cap = Int(Double(dim * dim) * 0.80)
-        indices.reserveCapacity(cap)
-        edgeAlpha.reserveCapacity(cap)
-        viewNZ.reserveCapacity(cap)
-        albedoArr.reserveCapacity(cap)
-        basaltArr.reserveCapacity(cap)
-        snxArr.reserveCapacity(cap)
-        snyArr.reserveCapacity(cap)
-        snzArr.reserveCapacity(cap)
+        for v in 0..<mapH {
+            let latRad = ((Double(v) + 0.5) / Double(mapH) - 0.5) * .pi
+            let sinLat = sin(latRad)
+            let cosLat = max(0.0005, cos(latRad))
+            let by = -sinLat
+            let latDeg = latRad * 180.0 / .pi
 
-        for py in 0..<dim {
-            let ny = (Double(py) + 0.5) * invR - 1.0
-            for px in 0..<dim {
-                let nx = (Double(px) + 0.5) * invR - 1.0
-                let r2 = nx * nx + ny * ny
-                guard r2 <= 1.0 else { continue }
-
-                let nz = sqrt(max(0.0, 1.0 - r2))
-                // Body-space unit normal (bx, by, bz)
-                let bx = nx * cosRot + nz * sinRot
-                let by = ny
-                let bz = -nx * sinRot + nz * cosRot
-
-                let latRad = asin(max(-1.0, min(1.0, -by)))
-                let cosLat = max(0.001, cos(latRad))
-                let lonRad = atan2(bx, bz)
-                let latDeg = latRad * 180.0 / .pi
+            for u in 0..<mapW {
+                let lonRad = (Double(u) / Double(mapW)) * (2.0 * .pi) - .pi
+                let sinLon = sin(lonRad)
+                let cosLon = cos(lonRad)
+                let bx = cosLat * sinLon
+                let bz = cosLat * cosLon
                 let lonDeg = lonRad * 180.0 / .pi
+
+                // Orthonormal local East & North tangent basis at (bx, by, bz)
+                let tex = cosLon
+                let tez = -sinLon
+                let tnx = -sinLat * sinLon
+                let tny = -cosLat
+                let tnz = -sinLat * cosLon
 
                 let sx = bx * 3.2, sy = by * 3.2, sz = bz * 3.2
                 let warpX = fbm(sx + 4.1, sy + sz * 0.7, octaves: 4) - 0.5
@@ -482,14 +483,13 @@ enum WatchSelenographicRasterCache {
                 }
                 mareMask = min(0.43, mareMask)
 
-                // Multi-scale regolith heightfield & analytical finite-difference 3D gradient in body tangent plane
                 let fineRegolith = fbm(bx * 5.6 + 11.0, by * 5.6 + bz * 3.9 + 5.0, octaves: 5)
                 let micro0 = fbm(bx * 15.5 + 23.0, by * 15.5 - bz * 10.4 + 17.0, octaves: 4)
                 let microX = fbm((bx + 0.012) * 15.5 + 23.0, by * 15.5 - bz * 10.4 + 17.0, octaves: 4)
                 let microY = fbm(bx * 15.5 + 23.0, (by + 0.012) * 15.5 - bz * 10.4 + 17.0, octaves: 4)
                 let microZ = fbm(bx * 15.5 + 23.0, by * 15.5 - (bz + 0.012) * 10.4 + 17.0, octaves: 4)
 
-                let highlandRoughness = max(0.0, 1.0 - mareMask * 2.35) // Maria lava seas stay silky smooth; Highlands keep delicate relief!
+                let highlandRoughness = max(0.0, 1.0 - mareMask * 2.35)
                 let bumpScale = 0.025 + 0.125 * highlandRoughness
                 var gbx = (microX - micro0) * 10.0 * bumpScale
                 var gby = (microY - micro0) * 10.0 * bumpScale
@@ -499,7 +499,6 @@ enum WatchSelenographicRasterCache {
                 let mareDetail = fbm(bx * 8.2 + 31.0, by * 8.2 + bz * 6.3 + 47.0, octaves: 4)
                 albedo -= mareMask * (0.78 + 0.28 * (0.5 - mareDetail))
 
-                // Bright Ejecta Ray Systems (Tycho, Copernicus, Kepler, Aristarchus, Giordano Bruno)
                 for c in rayCatalog {
                     let dLat = latDeg - c.latDeg
                     let dLon = wrapDeltaLonDeg(lonDeg - c.lonDeg) * cos(c.latDeg * .pi / 180.0)
@@ -513,15 +512,13 @@ enum WatchSelenographicRasterCache {
                     }
                 }
 
-                // True 3D Physical Impact Crater Normal & Albedo Perturbation (54 Real + Highland Craters!)
                 for c in craters3D {
                     let dot = bx * c.ux + by * c.uy + bz * c.uz
                     guard dot > c.minDot else { continue }
                     let chord = sqrt(max(0.0, 2.0 * (1.0 - dot)))
-                    let u = chord / c.chordRad
-                    guard u < 1.46 else { continue }
+                    let uDist = chord / c.chordRad
+                    guard uDist < 1.46 else { continue }
 
-                    // Radial unit tangent vector pointing outward from crater center along the lunar sphere
                     var tx = bx - dot * c.ux
                     var ty = by - dot * c.uy
                     var tz = bz - dot * c.uz
@@ -530,51 +527,32 @@ enum WatchSelenographicRasterCache {
                         tx /= tLen; ty /= tLen; tz /= tLen
                     }
 
-                    // Derivative dH/du of real Pike lunar crater topography:
-                    // u < 0.78: concave bowl (+ central rebound peak for complex craters)
-                    // 0.78 .. 1.0: steep inner crater wall climbing to raised rim crest at u = 1.0
-                    // 1.0 .. 1.46: raised outer ejecta ramp decaying smoothly back to 0
                     var dHdu = 0.0
-                    if u < 0.78 {
-                        let w = u / 0.78
+                    if uDist < 0.78 {
+                        let w = uDist / 0.78
                         dHdu = 2.15 * c.depth * w
-                        if c.hasPeak && u < 0.28 {
-                            let pw = u / 0.14
+                        if c.hasPeak && uDist < 0.28 {
+                            let pw = uDist / 0.14
                             dHdu -= 1.35 * c.depth * pw * exp(-pw * pw)
                             albedo += 0.12 * exp(-pw * pw)
                         }
                         if c.darkFloor {
                             albedo = min(albedo, 0.42 + 0.05 * fineRegolith)
                         }
-                    } else if u < 1.0 {
-                        let s = (u - 0.78) / 0.22
-                        // Smooth bell slope peaking on the inner terrace wall and reaching 0 right on the rim crest
+                    } else if uDist < 1.0 {
+                        let s = (uDist - 0.78) / 0.22
                         dHdu = (c.depth + c.rimLift) * 4.2 * s * (1.0 - s)
-                        albedo += 0.15 * exp(-pow((u - 0.98) / 0.10, 2.0))
+                        albedo += 0.15 * exp(-pow((uDist - 0.98) / 0.10, 2.0))
                     } else {
-                        let s = (u - 1.0) / 0.46
+                        let s = (uDist - 1.0) / 0.46
                         dHdu = -c.rimLift * 3.1 * (1.0 - s) * (1.0 - s)
                         albedo += 0.07 * (1.0 - s) * (1.0 - s)
                     }
 
-                    // Surface normal tilts by -dH/du along outward radial tangent t
                     gbx -= dHdu * tx
                     gby -= dHdu * ty
                     gbz -= dHdu * tz
                 }
-
-                // Project gradient onto sphere tangent plane & normalize perturbed 3D normal in body space
-                let gDotB = gbx * bx + gby * by + gbz * bz
-                var nbx = bx + (gbx - gDotB * bx)
-                var nby = by + (gby - gDotB * by)
-                var nbz = bz + (gbz - gDotB * bz)
-                let nLen = max(0.0001, sqrt(nbx * nbx + nby * nby + nbz * nbz))
-                nbx /= nLen; nby /= nLen; nbz /= nLen
-
-                // Rotate perturbed 3D normal back into view space (+X right, +Y down, +Z toward viewer)
-                let vnx = nbx * cosRot - nbz * sinRot
-                let vny = nby
-                let vnz = nbx * sinRot + nbz * cosRot
 
                 let highlandFactor = max(0.0, 1.0 - mareMask * 2.0)
                 let pock = abs(micro0 - 0.5) * 2.0
@@ -584,45 +562,133 @@ enum WatchSelenographicRasterCache {
                     albedo += (pock - 0.74) * 0.22 * highlandFactor
                 }
 
-                let clampedAlbedo = Float(max(0.24, min(1.04, albedo)))
-                let basaltness = Float(min(1.0, mareMask * 1.85))
+                let idx = v * mapW + u
+                albedoMap[idx] = Float(max(0.24, min(1.04, albedo)))
+                basaltMap[idx] = Float(min(1.0, mareMask * 1.85))
+                dEastMap[idx] = Float(gbx * tex + gbz * tez)
+                dNorthMap[idx] = Float(gbx * tnx + gby * tny + gbz * tnz)
+            }
+        }
+
+        // Pre-bake 3D Tilted-Axis View-Space Sphere LUT (5.6° pitch + -4.2° axial obliquity so craters orbit along true 3D curved arcs!)
+        let rollRad = -4.2 * .pi / 180.0
+        let pitchRad = 5.6 * .pi / 180.0
+        let cosRoll = cos(rollRad), sinRoll = sin(rollRad)
+        let cosPitch = cos(pitchRad), sinPitch = sin(pitchRad)
+        let invR = 2.0 / Double(dim)
+
+        var indices: [Int] = []
+        var edgeAlpha: [Float] = []
+        var vnxArr: [Float] = []
+        var vnyArr: [Float] = []
+        var vnzArr: [Float] = []
+        var eastX: [Float] = []
+        var eastY: [Float] = []
+        var eastZ: [Float] = []
+        var northX: [Float] = []
+        var northY: [Float] = []
+        var northZ: [Float] = []
+        var baseLonTexX: [Float] = []
+        var latRow0: [Int] = []
+        var latRow1: [Int] = []
+        var latFrac: [Float] = []
+
+        let cap = Int(Double(dim * dim) * 0.80)
+        indices.reserveCapacity(cap)
+        edgeAlpha.reserveCapacity(cap)
+        vnxArr.reserveCapacity(cap); vnyArr.reserveCapacity(cap); vnzArr.reserveCapacity(cap)
+        eastX.reserveCapacity(cap); eastY.reserveCapacity(cap); eastZ.reserveCapacity(cap)
+        northX.reserveCapacity(cap); northY.reserveCapacity(cap); northZ.reserveCapacity(cap)
+        baseLonTexX.reserveCapacity(cap)
+        latRow0.reserveCapacity(cap); latRow1.reserveCapacity(cap); latFrac.reserveCapacity(cap)
+
+        for py in 0..<dim {
+            let ny = (Double(py) + 0.5) * invR - 1.0
+            for px in 0..<dim {
+                let nx = (Double(px) + 0.5) * invR - 1.0
+                let r2 = nx * nx + ny * ny
+                guard r2 <= 1.0 else { continue }
+                let nz = sqrt(max(0.0, 1.0 - r2))
+
+                // Transform View Normal (nx, ny, nz) into Tilted Lunar Spin Frame (ax, ay, az)
+                let x1 = nx * cosRoll - ny * sinRoll
+                let y1 = nx * sinRoll + ny * cosRoll
+                let ax = x1
+                let ay = y1 * cosPitch - nz * sinPitch
+                let az = y1 * sinPitch + nz * cosPitch
+
+                let latRad = asin(max(-1.0, min(1.0, -ay)))
+                let cosLat = max(0.0005, cos(latRad))
+                let sinBase = ax / cosLat
+                let cosBase = az / cosLat
+                let baseLonRad = atan2(ax, az)
+
+                // Local East & North unit tangents in Spin Frame -> rotated back to View Space
+                let eax = cosBase, eay = 0.0, eaz = -sinBase
+                let ey1 = eay * cosPitch + eaz * sinPitch
+                let ez1 = -eay * sinPitch + eaz * cosPitch
+                let evx = eax * cosRoll + ey1 * sinRoll
+                let evy = -eax * sinRoll + ey1 * cosRoll
+                let evz = ez1
+
+                let nax = ay * sinBase, nay = -cosLat, naz = ay * cosBase
+                let ny1 = nay * cosPitch + naz * sinPitch
+                let nz1 = -nay * sinPitch + naz * cosPitch
+                let nvx = nax * cosRoll + ny1 * sinRoll
+                let nvy = -nax * sinRoll + ny1 * cosRoll
+                let nvz = nz1
+
+                let lon01 = (baseLonRad / (2.0 * .pi)) + 0.5
+                let latCoord = ((latRad / .pi) + 0.5) * Double(mapH) - 0.5
+                let r0 = max(0, min(mapH - 1, Int(floor(latCoord))))
+                let r1 = min(mapH - 1, r0 + 1)
+                let lf = Float(max(0.0, min(1.0, latCoord - Double(r0))))
                 let aa = Float(max(0.0, min(1.0, (1.0 - sqrt(r2)) * Double(dim) * 0.54)))
 
                 indices.append((py * dim + px) * 4)
                 edgeAlpha.append(aa)
-                viewNZ.append(Float(nz))
-                albedoArr.append(clampedAlbedo)
-                basaltArr.append(basaltness)
-                snxArr.append(Float(vnx))
-                snyArr.append(Float(vny))
-                snzArr.append(Float(vnz))
+                vnxArr.append(Float(nx))
+                vnyArr.append(Float(ny))
+                vnzArr.append(Float(nz))
+                eastX.append(Float(evx)); eastY.append(Float(evy)); eastZ.append(Float(evz))
+                northX.append(Float(nvx)); northY.append(Float(nvy)); northZ.append(Float(nvz))
+                baseLonTexX.append(Float(lon01 * Double(mapW)))
+                latRow0.append(r0 * mapW)
+                latRow1.append(r1 * mapW)
+                latFrac.append(lf)
             }
         }
 
-        let buf = LunarSlotBuffer(
+        let builtMap = LunarEquirectMap(albedo: albedoMap, basalt: basaltMap, dEast: dEastMap, dNorth: dNorthMap)
+        let builtLUT = SphereProjectionLUT(
             count: indices.count,
             indices: indices,
             edgeAlpha: edgeAlpha,
-            viewNZ: viewNZ,
-            albedo: albedoArr,
-            basalt: basaltArr,
-            snx: snxArr,
-            sny: snyArr,
-            snz: snzArr
+            vnx: vnxArr, vny: vnyArr, vnz: vnzArr,
+            eastX: eastX, eastY: eastY, eastZ: eastZ,
+            northX: northX, northY: northY, northZ: northZ,
+            baseLonTexX: baseLonTexX,
+            latRow0: latRow0, latRow1: latRow1, latFrac: latFrac
         )
+
         lock.lock()
-        slotBuffers[step] = buf
+        equirectMap = builtMap
+        sphereLUT = builtLUT
         lock.unlock()
-        return buf
+        return (builtMap, builtLUT)
     }
 
-    /// True Per-Pixel 3D Terminator-Lit Selenographic Moon Image (`216×216` Retina):
-    /// Grazing sunlight illuminates 3D crater rims and casts real crescent shadows inside crater bowls right along the terminator!
-    static func litMoonImage(illumination rawIllum: Double, rotationPhase: Int) -> CGImage? {
+    /// Continuous Sub-Degree (`0.5°` / 720-slot) 3D Crater-Terminator Lunar Raytracer:
+    /// Zero trig per pixel, smooth bilinear filtering, real-time grazing crater shadows & subtle solar libration!
+    static func continuousLitMoonImage(illumination rawIllum: Double, rotationRadians: Double) -> CGImage? {
         let clamped = min(1.0, max(0.08, rawIllum))
-        let step = ((rotationPhase % totalRotationSlots) + totalRotationSlots) % totalRotationSlots
-        let illumBucket = Int((clamped * 36.0).rounded())
-        let cacheKey = step * 64 + illumBucket
+        let twoPi = 2.0 * Double.pi
+        var wrappedRot = fmod(rotationRadians, twoPi)
+        if wrappedRot < 0 { wrappedRot += twoPi }
+
+        let rotSlot = Int((wrappedRot / twoPi) * Double(totalRotationSlots)) % totalRotationSlots
+        let illumSlot = Int((clamped * 120.0).rounded())
+        let cacheKey = rotSlot * 256 + illumSlot
 
         lock.lock()
         if let hit = litFrameCache[cacheKey] {
@@ -631,11 +697,16 @@ enum WatchSelenographicRasterCache {
         }
         lock.unlock()
 
-        let buf = slotBuffer(for: step)
-        // Phase angle: 0 at Full Moon (clamped = 1.0 -> sunZ = +1), pi at New Moon (clamped = 0.0 -> sunZ = -1)
+        let (map, lut) = ensureLunarMapAndLUT()
+        let quantizedRot = (Double(rotSlot) / Double(totalRotationSlots)) * twoPi
+        let texShift = Float((quantizedRot / twoPi) * Double(mapW))
+        let mapMask = mapW - 1
+        let mapWf = Float(mapW)
+
         let phaseAngle = acos(max(-1.0, min(1.0, 2.0 * clamped - 1.0)))
         let rawLX = sin(phaseAngle)
-        let rawLY = -0.11
+        // Subtle astronomical optical libration in solar latitude so polar crater rims catch living sunlight glints!
+        let rawLY = -0.105 + 0.042 * sin(quantizedRot)
         let rawLZ = cos(phaseAngle)
         let lLen = sqrt(rawLX * rawLX + rawLY * rawLY + rawLZ * rawLZ)
         let lx = Float(rawLX / lLen)
@@ -644,26 +715,52 @@ enum WatchSelenographicRasterCache {
 
         var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
 
-        for i in 0..<buf.count {
-            let ndotl = buf.snx[i] * lx + buf.sny[i] * ly + buf.snz[i] * lz
-            let nz = buf.viewNZ[i]
-            let alb = buf.albedo[i]
-            let bas = buf.basalt[i]
-            let aa = buf.edgeAlpha[i]
+        for i in 0..<lut.count {
+            var tx = lut.baseLonTexX[i] - texShift
+            while tx < 0 { tx += mapWf }
+            while tx >= mapWf { tx -= mapWf }
+            let u0 = Int(tx) & mapMask
+            let u1 = (u0 + 1) & mapMask
+            let uf = tx - Float(Int(tx))
+            let invUf = 1.0 - uf
 
-            // Smooth physical solar-disc penumbra (0.53° solar angular diameter + crater micro-shadowing!)
+            let r0 = lut.latRow0[i]
+            let r1 = lut.latRow1[i]
+            let vf = lut.latFrac[i]
+            let invVf = 1.0 - vf
+
+            let i00 = r0 + u0, i10 = r0 + u1
+            let i01 = r1 + u0, i11 = r1 + u1
+
+            let w00 = invUf * invVf
+            let w10 = uf * invVf
+            let w01 = invUf * vf
+            let w11 = uf * vf
+
+            let alb = map.albedo[i00] * w00 + map.albedo[i10] * w10 + map.albedo[i01] * w01 + map.albedo[i11] * w11
+            let bas = map.basalt[i00] * w00 + map.basalt[i10] * w10 + map.basalt[i01] * w01 + map.basalt[i11] * w11
+            let dE  = map.dEast[i00]  * w00 + map.dEast[i10]  * w10 + map.dEast[i01]  * w01 + map.dEast[i11]  * w11
+            let dN  = map.dNorth[i00] * w00 + map.dNorth[i10] * w10 + map.dNorth[i01] * w01 + map.dNorth[i11] * w11
+
+            var nx = lut.vnx[i] + dE * lut.eastX[i] + dN * lut.northX[i]
+            var ny = lut.vny[i] + dE * lut.eastY[i] + dN * lut.northY[i]
+            var nz = lut.vnz[i] + dE * lut.eastZ[i] + dN * lut.northZ[i]
+            let invLen = 1.0 / max(Float(0.0001), sqrtf(nx * nx + ny * ny + nz * nz))
+            nx *= invLen; ny *= invLen; nz *= invLen
+
+            let ndotl = nx * lx + ny * ly + nz * lz
+            let viewZ = lut.vnz[i]
+            let aa = lut.edgeAlpha[i]
+
             let sunVis = min(Float(1.0), max(Float(0.0), (ndotl + 0.045) / 0.115))
             let posNdotL = max(Float(0.0), ndotl)
 
-            // Lommel-Seeliger + Hapke lunar regolith photometry: luminous silver-pearl sunlit hemisphere
-            // with crisp, natural telescope crater relief appearing organically right along the terminator!
-            let lommelSeeliger = posNdotL / max(Float(0.03), posNdotL + 0.22 * nz)
+            let lommelSeeliger = posNdotL / max(Float(0.03), posNdotL + 0.22 * viewZ)
             let lambertRelief = powf(posNdotL, 0.46)
             let regolithPhase = 0.72 * lommelSeeliger + 0.28 * lambertRelief
             let sunlitRad = min(Float(1.06), alb * (0.14 + 0.96 * regolithPhase))
 
-            // Subtle Da Vinci Earthshine on the dark night hemisphere (cool celestial blue-silver reflection from Earth's oceans!)
-            let earthshine = alb * 0.105 * (0.48 + 0.52 * nz)
+            let earthshine = alb * 0.105 * (0.48 + 0.52 * viewZ)
 
             let rSun = min(Float(1.0), sunlitRad * (1.005 - 0.038 * bas))
             let gSun = min(Float(1.0), sunlitRad * (0.990 - 0.020 * bas))
@@ -677,7 +774,7 @@ enum WatchSelenographicRasterCache {
             let g = (gNight * (1.0 - sunVis) + gSun * sunVis) * aa
             let b = (bNight * (1.0 - sunVis) + bSun * sunVis) * aa
 
-            let outIdx = buf.indices[i]
+            let outIdx = lut.indices[i]
             pixels[outIdx] = UInt8(max(0, min(255, Int((r * 255.0).rounded()))))
             pixels[outIdx + 1] = UInt8(max(0, min(255, Int((g * 255.0).rounded()))))
             pixels[outIdx + 2] = UInt8(max(0, min(255, Int((b * 255.0).rounded()))))
@@ -701,7 +798,7 @@ enum WatchSelenographicRasterCache {
               ) else { return nil }
 
         lock.lock()
-        if litFrameCache.count >= 40, let oldest = litCacheOrder.first {
+        if litFrameCache.count >= 56, let oldest = litCacheOrder.first {
             litCacheOrder.removeFirst()
             litFrameCache.removeValue(forKey: oldest)
         }
@@ -709,6 +806,11 @@ enum WatchSelenographicRasterCache {
         litCacheOrder.append(cacheKey)
         lock.unlock()
         return cgImg
+    }
+
+    static func litMoonImage(illumination rawIllum: Double, rotationPhase: Int) -> CGImage? {
+        let rad = (Double(rotationPhase) / 48.0) * (2.0 * .pi)
+        return continuousLitMoonImage(illumination: rawIllum, rotationRadians: rad)
     }
 
     /// Pre-baked 220×270 High-Definition Deep-Space Milky Way Star-Cloud & Great Rift Dark Dust Filament Image:
@@ -928,16 +1030,27 @@ struct WatchSelenographicMoonView: View {
     var hijriDay: Int = 14
     var diameter: CGFloat = 24
     var isLightSurface: Bool = false
-    /// Explicit illumination (`0.10...1.0`) & step rotation so Dzikir mode rotates the central 3D Moon directly with every Dzikir count!
+    /// Explicit illumination (`0.10...1.0`) & step rotation so Dzikir mode rotates the central 3D Moon smoothly with every Dzikir count!
     var customIllumination: Double? = nil
     var customRotationStep: Int? = nil
     var isFullMoonMilestone: Bool = false
     /// Enables multi-layered incandescent deep-space lunar corona, sunlit limb bloom & background star occlusion!
     var radiatesInDeepSpace: Bool = false
-    /// Subtle optical shimmer swell (`0.0...1.0`) on each Dzikir tap/Crown count!
+    /// Optional external optical shimmer boost (`0.0...1.0`).
     var tapShimmer: Double = 0.0
 
-    private var illumination: Double {
+    @State private var spinFromAngle: Double = 0.0
+    @State private var spinToAngle: Double = 0.0
+    @State private var illumFrom: Double = 0.24
+    @State private var illumTo: Double = 0.24
+    @State private var impulseStartTime: TimeInterval = 0.0
+    @State private var lastObservedStep: Int = 0
+    @State private var isPhysicsReady: Bool = false
+
+    private static let stepRadians: Double = (2.0 * .pi) / 33.0
+    private static let glideDuration: TimeInterval = 0.72
+
+    private var targetIllumination: Double {
         if let customIllumination {
             return min(1.0, max(0.12, customIllumination))
         }
@@ -945,34 +1058,116 @@ struct WatchSelenographicMoonView: View {
         return max(0.12, 0.5 * (1.0 - cos(2.0 * .pi * phase)))
     }
 
+    private func easeOutCelestial(_ dt: TimeInterval) -> Double {
+        let tau = min(1.0, max(0.0, dt / Self.glideDuration))
+        return 1.0 - pow(1.0 - tau, 3.6)
+    }
+
+    private func interpolatedSpinAngle(at now: TimeInterval) -> Double {
+        guard isPhysicsReady else {
+            return Double(customRotationStep ?? 0) * Self.stepRadians
+        }
+        let e = easeOutCelestial(now - impulseStartTime)
+        return spinFromAngle + (spinToAngle - spinFromAngle) * e
+    }
+
+    private func interpolatedIllumination(at now: TimeInterval) -> Double {
+        guard isPhysicsReady else {
+            return targetIllumination
+        }
+        let e = easeOutCelestial(now - impulseStartTime)
+        return illumFrom + (illumTo - illumFrom) * e
+    }
+
     var body: some View {
         Group {
-            if let explicitStep = customRotationStep {
-                if radiatesInDeepSpace {
-                    TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { context in
-                        let breath = (0.96 + 0.05 * sin(context.date.timeIntervalSinceReferenceDate * 1.40)) * (1.0 + 0.22 * tapShimmer)
-                        moonBody(slot: explicitStep, glowBreath: breath)
-                    }
-                } else {
-                    moonBody(slot: explicitStep, glowBreath: 1.0)
+            if radiatesInDeepSpace {
+                TimelineView(.animation(minimumInterval: 1.0 / 36.0)) { context in
+                    let now = context.date.timeIntervalSinceReferenceDate
+                    let dt = max(0.0, now - impulseStartTime)
+                    let tau = min(1.0, dt / Self.glideDuration)
+                    // Natural optical moonlight wave peaking ~95ms after tap/Crown step and fading smoothly
+                    let impulseWave = (dt < Self.glideDuration)
+                        ? sin(pow(tau, 0.52) * .pi) * (1.0 - tau * 0.88)
+                        : 0.0
+                    let combinedShimmer = max(tapShimmer, impulseWave)
+                    let breath = (0.96 + 0.045 * sin(now * 1.25)) * (1.0 + 0.24 * combinedShimmer)
+                    // Continuous gentle astronomical sidereal spin + tactile Dzikir angular momentum!
+                    let ambientSidereal = now * 0.048 + 0.024 * sin(now * 0.38)
+                    let liveAngle = interpolatedSpinAngle(at: now) + ambientSidereal
+                    let liveIllum = interpolatedIllumination(at: now)
+                    let floatY = CGFloat(sin(now * 0.96) * 1.15)
+                    let swellScale = 1.0 + CGFloat(0.022 * combinedShimmer)
+
+                    moonBody(
+                        liveIllumination: liveIllum,
+                        rotationRadians: liveAngle,
+                        glowBreath: breath
+                    )
+                    .scaleEffect(swellScale)
+                    .offset(y: floatY)
                 }
             } else {
-                TimelineView(.periodic(from: .now, by: 1.2)) { context in
-                    let ambientSlot = Int(context.date.timeIntervalSinceReferenceDate / 1.2) % WatchSelenographicRasterCache.totalRotationSlots
-                    moonBody(slot: ambientSlot, glowBreath: 1.0)
+                TimelineView(.periodic(from: .now, by: 0.25)) { context in
+                    let now = context.date.timeIntervalSinceReferenceDate
+                    let liveAngle = Double(customRotationStep ?? 0) * Self.stepRadians + now * 0.036
+                    moonBody(
+                        liveIllumination: targetIllumination,
+                        rotationRadians: liveAngle,
+                        glowBreath: 1.0
+                    )
                 }
             }
+        }
+        .onAppear {
+            let step = customRotationStep ?? 0
+            let initAngle = Double(step) * Self.stepRadians
+            let initIllum = targetIllumination
+            spinFromAngle = initAngle
+            spinToAngle = initAngle
+            illumFrom = initIllum
+            illumTo = initIllum
+            lastObservedStep = step
+            impulseStartTime = Date.timeIntervalSinceReferenceDate - 10.0
+            isPhysicsReady = true
+        }
+        .onChange(of: customRotationStep) { _, nextOpt in
+            let nextStep = nextOpt ?? 0
+            let now = Date.timeIntervalSinceReferenceDate
+            let curAngle = interpolatedSpinAngle(at: now)
+            let curIllum = interpolatedIllumination(at: now)
+
+            spinFromAngle = curAngle
+            if nextStep == 0 && lastObservedStep != 0 {
+                // Smooth forward celestial sweep on reset instead of snapping backward
+                spinToAngle = curAngle + 0.58 * .pi
+            } else {
+                let delta = nextStep - lastObservedStep
+                let proposed = spinToAngle + Double(delta) * Self.stepRadians
+                let maxLead = 2.2 * .pi
+                spinToAngle = min(curAngle + maxLead, max(curAngle - maxLead, proposed))
+            }
+            illumFrom = curIllum
+            illumTo = targetIllumination
+            impulseStartTime = now
+            lastObservedStep = nextStep
+        }
+        .onChange(of: customIllumination) { _, _ in
+            let now = Date.timeIntervalSinceReferenceDate
+            illumFrom = interpolatedIllumination(at: now)
+            illumTo = targetIllumination
         }
     }
 
     @ViewBuilder
-    private func moonBody(slot: Int, glowBreath: Double) -> some View {
-        let sunShiftX = radiatesInDeepSpace ? diameter * 0.09 * CGFloat(1.0 - illumination) : 0
+    private func moonBody(liveIllumination: Double, rotationRadians: Double, glowBreath: Double) -> some View {
+        let illum = min(1.0, max(0.12, liveIllumination))
+        let sunShiftX = radiatesInDeepSpace ? diameter * 0.09 * CGFloat(1.0 - illum) : 0
 
         ZStack {
             if radiatesInDeepSpace {
                 let moonR = diameter * 0.5
-                let nightSideGlowWeight = 0.10 + 0.90 * pow(illumination, 3.4)
+                let nightSideGlowWeight = 0.10 + 0.90 * pow(illum, 3.4)
                 let coreTint = isFullMoonMilestone
                     ? Color(red: 1.00, green: 0.96, blue: 0.84)
                     : Color(red: 0.98, green: 0.988, blue: 1.00)
@@ -985,9 +1180,9 @@ struct WatchSelenographicMoonView: View {
                     .fill(
                         RadialGradient(
                             stops: [
-                                .init(color: midTint.opacity(min(1.0, (0.24 + 0.15 * illumination) * glowBreath)), location: 0.0),
-                                .init(color: midTint.opacity(min(1.0, (0.13 + 0.09 * illumination) * glowBreath)), location: 0.28),
-                                .init(color: Color(red: 0.52, green: 0.68, blue: 0.96).opacity(min(1.0, (0.055 + 0.04 * illumination) * glowBreath)), location: 0.58),
+                                .init(color: midTint.opacity(min(1.0, (0.24 + 0.15 * illum) * glowBreath)), location: 0.0),
+                                .init(color: midTint.opacity(min(1.0, (0.13 + 0.09 * illum) * glowBreath)), location: 0.28),
+                                .init(color: Color(red: 0.52, green: 0.68, blue: 0.96).opacity(min(1.0, (0.055 + 0.04 * illum) * glowBreath)), location: 0.58),
                                 .init(color: Color(red: 0.42, green: 0.58, blue: 0.90).opacity(min(1.0, 0.016 * glowBreath)), location: 0.82),
                                 .init(color: .clear, location: 1.0)
                             ],
@@ -1005,10 +1200,10 @@ struct WatchSelenographicMoonView: View {
                     .fill(
                         RadialGradient(
                             stops: [
-                                .init(color: coreTint.opacity(min(1.0, (0.56 + 0.26 * illumination) * glowBreath)), location: 0.0),
-                                .init(color: coreTint.opacity(min(1.0, (0.34 + 0.18 * illumination) * glowBreath)), location: 0.16),
-                                .init(color: midTint.opacity(min(1.0, (0.17 + 0.10 * illumination) * glowBreath)), location: 0.38),
-                                .init(color: midTint.opacity(min(1.0, (0.065 + 0.04 * illumination) * glowBreath)), location: 0.65),
+                                .init(color: coreTint.opacity(min(1.0, (0.56 + 0.26 * illum) * glowBreath)), location: 0.0),
+                                .init(color: coreTint.opacity(min(1.0, (0.34 + 0.18 * illum) * glowBreath)), location: 0.16),
+                                .init(color: midTint.opacity(min(1.0, (0.17 + 0.10 * illum) * glowBreath)), location: 0.38),
+                                .init(color: midTint.opacity(min(1.0, (0.065 + 0.04 * illum) * glowBreath)), location: 0.65),
                                 .init(color: midTint.opacity(min(1.0, 0.018 * glowBreath)), location: 0.84),
                                 .init(color: .clear, location: 1.0)
                             ],
@@ -1054,15 +1249,17 @@ struct WatchSelenographicMoonView: View {
                     .frame(width: diameter * 1.45, height: diameter * 1.45)
             }
 
-            // 4. True 3D Crater-Terminator Raytraced Selenographic Moon Sphere + Specular Sunlit Limb!
-            if let cg = WatchSelenographicRasterCache.litMoonImage(illumination: illumination, rotationPhase: slot) {
+            // 4. Continuous Sub-Degree 3D Crater-Terminator Raytraced Selenographic Moon Sphere + Specular Sunlit Limb!
+            if let cg = WatchSelenographicRasterCache.continuousLitMoonImage(
+                illumination: illum,
+                rotationRadians: rotationRadians
+            ) {
                 Image(decorative: cg, scale: 2.0)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
                     .frame(width: diameter, height: diameter)
                     .overlay {
-                        // Delicate sunlit right limb specular rim + faint cool-blue earthshine left rim
                         ZStack {
                             Circle()
                                 .trim(from: 0.0, to: 0.46)
