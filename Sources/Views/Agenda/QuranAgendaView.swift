@@ -166,8 +166,8 @@ struct QuranAgendaView: View {
                                     .buttonStyle(.plain)
                                 }
 
-                                // Native iPadOS 26 Dual-Pane Calendar + Selected-Day Agenda when spacious (>= 720pt), clean vertical stack on iPhone & narrow Split View!
-                                if agendaCanvasWidth >= 720 {
+                                // Native iPadOS 26 Dual-Pane Calendar + Selected-Day Agenda when spacious (>= 640pt), clean vertical stack on iPhone & narrow Split View!
+                                if agendaCanvasWidth >= 640 {
                                     HStack(alignment: .top, spacing: 16) {
                                         expandableCalendarCard(tokens: t, lang: lang)
                                             .frame(maxWidth: .infinity)
@@ -194,7 +194,7 @@ struct QuranAgendaView: View {
                             } action: { nextW in
                                 if nextW > 200 && abs(nextW - agendaCanvasWidth) > 1.0 {
                                     agendaCanvasWidth = nextW
-                                    if nextW >= 720 && !didApplyInitialPadExpand {
+                                    if nextW >= 640 && !didApplyInitialPadExpand {
                                         didApplyInitialPadExpand = true
                                         isMonthExpanded = true
                                     }

@@ -110,7 +110,7 @@ enum QuranDeviceMetrics {
     }
 
     nonisolated static func isSplitStudyCapable(for width: CGFloat) -> Bool {
-        width >= 820
+        width >= 660
     }
 
     /// Maximum comfortable editorial width on iPad & unfolded iPhone Duo (full width on all standard/compact iPhones).

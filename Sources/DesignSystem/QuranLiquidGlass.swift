@@ -3289,8 +3289,86 @@ final class QuranChromeOrchestrator: ObservableObject {
     func attachTabBarController(_ tbc: UITabBarController) {
         if tabBarController !== tbc {
             tabBarController = tbc
+            #if compiler(>=6.0)
+            if #available(iOS 18.0, *), UIDevice.current.userInterfaceIdiom == .pad {
+                tbc.sidebar.preferredLayout = .tile
+            }
+            #endif
             applyEffectiveTabBarTint()
         }
+    }
+
+    private func resolvedActiveTabBarController() -> UITabBarController? {
+        if let tabBarController { return tabBarController }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            for win in scene.windows where win.isKeyWindow || !win.isHidden {
+                if let found = QuranTabBarAnimator.locateTabBarController(from: win.rootViewController) {
+                    tabBarController = found
+                    return found
+                }
+            }
+        }
+        return nil
+    }
+
+    func setPadSidebarExpanded(_ expanded: Bool, animated: Bool = true) {
+        guard UIDevice.current.userInterfaceIdiom == .pad,
+              let tbc = resolvedActiveTabBarController() else { return }
+        #if compiler(>=6.0)
+        if #available(iOS 18.0, *) {
+            tbc.sidebar.preferredLayout = .tile
+            if tbc.mode != .tabSidebar {
+                tbc.mode = .tabSidebar
+            }
+            if expanded && tbc.isTabBarHidden {
+                tbc.setTabBarHidden(false, animated: false)
+                isTabBarHidden = false
+            }
+            let targetHidden = !expanded
+            if tbc.sidebar.isHidden != targetHidden {
+                if animated {
+                    UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0.15) {
+                        tbc.sidebar.isHidden = targetHidden
+                        tbc.view.layoutIfNeeded()
+                    }
+                } else {
+                    tbc.sidebar.isHidden = targetHidden
+                    tbc.view.layoutIfNeeded()
+                }
+            }
+        }
+        #endif
+    }
+
+    func smoothScrollPrimaryScrollView(toY targetY: CGFloat, animated: Bool = true) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        var candidates: [UIScrollView] = []
+        func collectScrollViews(in view: UIView) {
+            if !view.isHidden, view.alpha > 0.05 {
+                if let sv = view as? UIScrollView,
+                   sv.isScrollEnabled,
+                   sv.bounds.width >= 260,
+                   sv.bounds.height >= 260,
+                   sv.contentSize.height > sv.bounds.height + 60 {
+                    candidates.append(sv)
+                }
+                for sub in view.subviews {
+                    collectScrollViews(in: sub)
+                }
+            }
+        }
+        for scene in scenes {
+            for win in scene.windows where win.isKeyWindow || !win.isHidden {
+                collectScrollViews(in: win)
+            }
+        }
+        guard let primary = candidates.max(by: { ($0.bounds.width * $0.bounds.height) < ($1.bounds.width * $1.bounds.height) }) else {
+            return
+        }
+        let maxY = max(0, primary.contentSize.height - primary.bounds.height + primary.adjustedContentInset.bottom)
+        let clampedY = min(maxY, max(-primary.adjustedContentInset.top, targetY))
+        primary.setContentOffset(CGPoint(x: primary.contentOffset.x, y: clampedY), animated: animated)
     }
 
     func updateTabBarTintPalette(expanded: UIColor, minimized: UIColor) {
@@ -3544,6 +3622,11 @@ enum QuranTabBarAnimator {
     }
 
     @MainActor
+    fileprivate static func locateTabBarController(from root: UIViewController?) -> UITabBarController? {
+        findTabBarController(from: root)
+    }
+
+    @MainActor
     private static func findTabBarController(from root: UIViewController?) -> UITabBarController? {
         guard let root else { return nil }
         if let tbc = root as? UITabBarController { return tbc }
@@ -3552,11 +3635,27 @@ enum QuranTabBarAnimator {
                 return found
             }
         }
+        if let presented = root.presentedViewController,
+           let found = findTabBarController(from: presented) {
+            return found
+        }
         return nil
     }
 
     @MainActor
     private static func applyHidden(_ hidden: Bool, on tbc: UITabBarController, animated: Bool) {
+        #if compiler(>=6.0)
+        if #available(iOS 18.0, *), UIDevice.current.userInterfaceIdiom == .pad {
+            tbc.sidebar.preferredLayout = .tile
+            if hidden && !tbc.sidebar.isHidden {
+                if tbc.isTabBarHidden {
+                    tbc.setTabBarHidden(false, animated: animated)
+                }
+                QuranChromeOrchestrator.shared.setTabBarHidden(false, animated: false)
+                return
+            }
+        }
+        #endif
         if #available(iOS 18.0, *) {
             guard tbc.isTabBarHidden != hidden else {
                 QuranChromeOrchestrator.shared.setTabBarHidden(hidden, animated: false)

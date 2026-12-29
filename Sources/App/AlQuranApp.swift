@@ -112,16 +112,161 @@ struct AlQuranApp: App {
                     let nextScene = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !nextScene.isEmpty && nextScene != lastProcessedScene {
                         lastProcessedScene = nextScene
-                        _ = await applyMockupCaptureSceneIfNeeded(sceneOverride: nextScene)
-                        NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: nextScene)
-                        let settleNs: UInt64 = nextScene.contains("_start_") ? 2_200_000_000 : 1_550_000_000
-                        try? await Task.sleep(nanoseconds: settleNs)
-                        try? nextScene.write(to: ackURL, atomically: true, encoding: .utf8)
+                        if nextScene == "__RUN_IPAD_USAGE_TOUR__" {
+                            await runInteractivePadUsageSimulationTour()
+                            try? nextScene.write(to: ackURL, atomically: true, encoding: .utf8)
+                        } else {
+                            _ = await applyMockupCaptureSceneIfNeeded(sceneOverride: nextScene)
+                            NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: nextScene)
+                            let settleNs: UInt64 = nextScene.contains("_start_") ? 2_200_000_000 : 1_650_000_000
+                            try? await Task.sleep(nanoseconds: settleNs)
+                            try? nextScene.write(to: ackURL, atomically: true, encoding: .utf8)
+                        }
                     }
                 }
                 try? await Task.sleep(nanoseconds: 120_000_000)
             }
         }
+    }
+
+    @MainActor
+    private func runInteractivePadUsageSimulationTour() async {
+        // 1. Serene Bismillah Start Page -> Theme Wheel Preview -> Unlock into Home
+        _ = await applyMockupCaptureSceneIfNeeded(sceneOverride: "ipad_01_start_bismillah_light")
+        try? await Task.sleep(nanoseconds: 1_800_000_000)
+        withAnimation(QuranLiquidSpring.morph) {
+            store.selectedTheme = .madinah
+        }
+        try? await Task.sleep(nanoseconds: 900_000_000)
+        withAnimation(QuranLiquidSpring.morph) {
+            store.selectedTheme = .mist
+        }
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        withAnimation(QuranLiquidSpring.viscous) {
+            store.hasCompletedOnboarding = true
+        }
+        try? await Task.sleep(nanoseconds: 1_100_000_000)
+
+        // 2. Show Floating Top Pill -> Smoothly Activate `[ ◧ ]` iPadOS 26 Tiled Liquid Glass Sidebar -> Reveal 4-Col Bento Widgets
+        QuranChromeOrchestrator.shared.setPadSidebarExpanded(false, animated: false)
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        QuranChromeOrchestrator.shared.setPadSidebarExpanded(true, animated: true)
+        try? await Task.sleep(nanoseconds: 1_300_000_000)
+
+        withAnimation(QuranLiquidSpring.morph) {
+            store.homeWidgetSlots = [
+                HomeWidgetSlot(size: .medium, kind: .prayerSky),
+                HomeWidgetSlot(size: .small, kind: .lunarStreak),
+                HomeWidgetSlot(size: .small, kind: .qibla),
+                HomeWidgetSlot(size: .medium, kind: .fasting),
+                HomeWidgetSlot(size: .medium, kind: .dailyVerse)
+            ]
+        }
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+
+        // 3. Smooth Scroll Down Home (Hero + Bento Widgets Morph into Docked Glass Orb & Unified 2-Col Surahs 1..114 Glide!) -> Back Up
+        QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 540, animated: true)
+        try? await Task.sleep(nanoseconds: 1_650_000_000)
+        QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: true)
+        try? await Task.sleep(nanoseconds: 1_450_000_000)
+
+        // 4. Switch to 30-Juz 2-Column Sheet -> Inline Smart Search ("2:255" Ayat Kursi) -> Back to Surah List
+        NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: "ipad_06_home_juz_table_light")
+        try? await Task.sleep(nanoseconds: 1_350_000_000)
+        NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: "ipad_07_home_smart_search_light")
+        try? await Task.sleep(nanoseconds: 1_750_000_000)
+        NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: "ipad_04_home_bento_widgets_light")
+        try? await Task.sleep(nanoseconds: 850_000_000)
+
+        // 5. Surah Ar-Rahman Reader -> Word-by-Word Audio Sync -> Tajwid Droplet -> Side-by-Side Split-Sanctuary Tafsir -> Display & Font Drawer -> Mushaf -> Hifz
+        store.openSurah(55, ayah: 1, page: 531, mode: .ayahList)
+        store.audioLyricBarMode = .wordByWord
+        await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 55, ayah: 2, wordPosition: 1, wordFill: 0.45, language: store.language)
+        store.isAudioCurrentlyPlaying = true
+        try? await Task.sleep(nanoseconds: 900_000_000)
+        await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 55, ayah: 2, wordPosition: 2, wordFill: 0.72, language: store.language)
+        NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: "ipad_10_reader_ayah_tajwid_light")
+        try? await Task.sleep(nanoseconds: 1_450_000_000)
+
+        NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: "ipad_14_reader_split_tafsir_light")
+        try? await Task.sleep(nanoseconds: 1_900_000_000)
+
+        NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: "ipad_17_reader_display_font_drawer_light")
+        try? await Task.sleep(nanoseconds: 1_650_000_000)
+        NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: "ipad_12_reader_mushaf_light")
+        audio.stop()
+        store.isAudioCurrentlyPlaying = false
+        withAnimation(QuranLiquidSpring.viscous) {
+            store.readerDisplayMode = .mushafPage
+        }
+        try? await Task.sleep(nanoseconds: 1_650_000_000)
+
+        withAnimation(QuranLiquidSpring.viscous) {
+            store.readerDisplayMode = .ayahList
+            store.hifzBlurMode = .arabicOnly
+        }
+        try? await Task.sleep(nanoseconds: 1_550_000_000)
+        store.hifzBlurMode = .off
+
+        // 6. Today Dual-Pane Hijri Calendar & Daily Routine Habits -> Prayer Times -> Fasting -> Qibla Compass
+        store.navigationPath = []
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        store.selectedTab = .search
+        try? await Task.sleep(nanoseconds: 1_450_000_000)
+        let todayKey = QuranStore.dateKey(for: Date())
+        if var items = store.agendaTasksByDate[todayKey], items.count > 1 {
+            withAnimation(QuranLiquidSpring.morph) {
+                items[1].isCompleted = true
+                store.agendaTasksByDate[todayKey] = items
+            }
+        }
+        try? await Task.sleep(nanoseconds: 1_100_000_000)
+
+        store.selectedTab = .read
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        store.openPrayerTimesPage()
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        store.navigationPath = []
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        store.openFastingPage()
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        store.navigationPath = []
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        store.showQiblaSheet = true
+        try? await Task.sleep(nanoseconds: 1_550_000_000)
+        store.showQiblaSheet = false
+        try? await Task.sleep(nanoseconds: 450_000_000)
+
+        // 7. Journal Timeline -> Mood Scrub -> Full Stationery Note Editor -> Highlights
+        store.selectedTab = .bookmarks
+        NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: "ipad_24_journal_timeline_light")
+        try? await Task.sleep(nanoseconds: 1_450_000_000)
+        withAnimation(QuranLiquidSpring.morph) {
+            store.dailyMoodValenceByDate[todayKey] = 0.90
+            store.dailyMoodByDate[todayKey] = DailyJournalMood.from(valence: 0.90)
+        }
+        try? await Task.sleep(nanoseconds: 950_000_000)
+        if let firstID = store.journalNotes.first?.id {
+            store.pendingOpenNoteID = firstID
+        }
+        try? await Task.sleep(nanoseconds: 1_750_000_000)
+        NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: "ipad_27_journal_highlights_light")
+        try? await Task.sleep(nanoseconds: 1_450_000_000)
+
+        // 8. Me Dashboard -> Apple Watch Studio -> Dusk Dark Mode Finale on Home Bento + Open Sidebar
+        store.selectedTab = .settings
+        store.pendingSettingsSubpageRaw = "__root__"
+        try? await Task.sleep(nanoseconds: 1_700_000_000)
+        store.pendingSettingsSubpageRaw = "appleWatch"
+        try? await Task.sleep(nanoseconds: 1_650_000_000)
+
+        store.pendingSettingsSubpageRaw = "__root__"
+        store.selectedTheme = .dusk
+        store.appearanceMode = .dark
+        AppearanceMode.applyWindowInterfaceStyle(.dark)
+        store.selectedTab = .read
+        QuranChromeOrchestrator.shared.setPadSidebarExpanded(true, animated: true)
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
     }
 
     @MainActor
@@ -343,11 +488,15 @@ struct AlQuranApp: App {
         store.selectedTheme = resolvedTheme
         store.appearanceMode = resolvedDark ? .dark : .light
         store.hasCompletedOnboarding = true
-        if !store.navigationPath.isEmpty {
-            store.navigationPath = []
-            try? await Task.sleep(nanoseconds: 110_000_000)
+        if !store.navigationPath.isEmpty || !store.agendaNavigationPath.isEmpty {
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                store.navigationPath = []
+                store.agendaNavigationPath = []
+            }
+            try? await Task.sleep(nanoseconds: 420_000_000)
         }
-        store.agendaNavigationPath = []
         store.pendingOpenNoteID = nil
         store.pendingSettingsSubpageRaw = nil
 
@@ -699,6 +848,12 @@ struct AlQuranApp: App {
             break
         }
         AppearanceMode.applyWindowInterfaceStyle(store.appearanceMode)
+        if store.hasCompletedOnboarding && store.activeSpecialOccasionOverlay == nil {
+            QuranChromeOrchestrator.shared.setPadSidebarExpanded(true, animated: false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                QuranChromeOrchestrator.shared.setPadSidebarExpanded(true, animated: false)
+            }
+        }
         return true
     }
     #endif

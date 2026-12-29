@@ -3990,7 +3990,7 @@ struct QuranHomeView: View {
             lastReadPos: store.lastRead,
             isDark: isDarkResolved,
             surahFilter: surahFilter,
-            isTwoColumnGrid: widgetGridWidth >= 620
+            isTwoColumnGrid: widgetGridWidth >= 590
         )
     }
 
@@ -3999,7 +3999,7 @@ struct QuranHomeView: View {
         let t = theme.tokens
         let lang = store.language
         let summaries = repository.juzSummaries
-        let useTwoColumns = widgetGridWidth >= 620
+        let useTwoColumns = widgetGridWidth >= 590
 
         if useTwoColumns {
             let rowCount = (summaries.count + 1) / 2
@@ -4283,7 +4283,7 @@ private struct HomeBentoWidgetFlowLayout: Layout {
     }
 
     static func hasUnpairedTrailingSmallSlot(_ slots: [HomeWidgetSlot], containerWidth: CGFloat = 354) -> Bool {
-        let cols = containerWidth >= 620 ? 4 : 2
+        let cols = containerWidth >= 590 ? 4 : 2
         var colCursor = 0
         for s in slots {
             let span = (s.size == .medium) ? 2 : 1
@@ -4305,7 +4305,7 @@ private struct HomeBentoWidgetFlowLayout: Layout {
         spacing: CGFloat = 12
     ) -> BentoPlan {
         let safeW = max(220, containerWidth)
-        let cols = safeW >= 620 ? 4 : 2
+        let cols = safeW >= 590 ? 4 : 2
         let sq: CGFloat = (cols == 4)
             ? floor((safeW - spacing * 3.0) / 4.0)
             : floor((safeW - spacing) / 2.0)
@@ -4368,7 +4368,7 @@ private struct HomeBentoWidgetFlowLayout: Layout {
 
     private func computeSubviewFrames(subviews: Subviews, containerWidth: CGFloat) -> (frames: [CGRect], totalHeight: CGFloat) {
         let safeW = max(220, containerWidth)
-        let cols = safeW >= 620 ? 4 : 2
+        let cols = safeW >= 590 ? 4 : 2
         let sq: CGFloat = (cols == 4)
             ? floor((safeW - spacing * 3.0) / 4.0)
             : floor((safeW - spacing) / 2.0)

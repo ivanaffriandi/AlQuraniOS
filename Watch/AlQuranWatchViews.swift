@@ -3,6 +3,8 @@ import SwiftUI
 #if targetEnvironment(simulator)
 extension Notification.Name {
     static let watchSimulatorSceneChanged = Notification.Name("watchSimulatorSceneChanged")
+    static let watchSimulatorScrollHome = Notification.Name("watchSimulatorScrollHome")
+    static let watchSimulatorScrollReader = Notification.Name("watchSimulatorScrollReader")
 }
 #endif
 
@@ -59,15 +61,109 @@ struct WatchRootShellView: View {
                     let nextScene = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !nextScene.isEmpty && nextScene != lastProcessedScene {
                         lastProcessedScene = nextScene
-                        applyWatchSimulatorCaptureScene(nextScene)
-                        NotificationCenter.default.post(name: .watchSimulatorSceneChanged, object: nextScene)
-                        try? await Task.sleep(nanoseconds: 1_150_000_000)
-                        try? nextScene.write(to: ackURL, atomically: true, encoding: .utf8)
+                        if nextScene == "__RUN_WATCH_USAGE_TOUR__" {
+                            await runInteractiveWatchUsageSimulationTour()
+                            try? nextScene.write(to: ackURL, atomically: true, encoding: .utf8)
+                        } else {
+                            applyWatchSimulatorCaptureScene(nextScene)
+                            NotificationCenter.default.post(name: .watchSimulatorSceneChanged, object: nextScene)
+                            try? await Task.sleep(nanoseconds: 1_150_000_000)
+                            try? nextScene.write(to: ackURL, atomically: true, encoding: .utf8)
+                        }
                     }
                 }
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
         }
+    }
+
+    @MainActor
+    private func runInteractiveWatchUsageSimulationTour() async {
+        // 1. Watch Al-Qur'an Home (Emerald Rawdah) -> Smooth Surah Scroll Under Progressive Top Blur -> Theme Tour
+        applyWatchSimulatorCaptureScene("watch_01_home_emerald_rawdah")
+        try? await Task.sleep(nanoseconds: 1_400_000_000)
+        NotificationCenter.default.post(name: .watchSimulatorScrollHome, object: Int(7))
+        try? await Task.sleep(nanoseconds: 1_450_000_000)
+        NotificationCenter.default.post(name: .watchSimulatorScrollHome, object: Int(0))
+        try? await Task.sleep(nanoseconds: 1_150_000_000)
+
+        for style in [QuranWatchBackdropStyle.pureWhite, .softPink, .rosePink, .emeraldRawdah] {
+            withAnimation(.spring(duration: 0.34, bounce: 0.08)) {
+                store.watchConfig.backdropStyle = style
+            }
+            try? await Task.sleep(nanoseconds: 1_050_000_000)
+        }
+
+        // 2. Open Surah Ar-Rahman Reader -> Smooth Edge-to-Edge Scroll Under Top Blur -> Mode Cycle (Full -> Mushaf -> Meaning) -> Quick-Jump Sheet
+        withAnimation(.spring(duration: 0.34, bounce: 0.10)) {
+            store.watchConfig.contentMode = .arabicAndTranslation
+            store.openSurah(55, ayah: 1)
+        }
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        for targetAyah in [4, 8, 1] {
+            NotificationCenter.default.post(name: .watchSimulatorScrollReader, object: targetAyah)
+            try? await Task.sleep(nanoseconds: 1_100_000_000)
+        }
+
+        _ = withAnimation(.spring(duration: 0.32, bounce: 0.10)) {
+            store.cycleContentMode() // -> Continuous Mushaf
+        }
+        try? await Task.sleep(nanoseconds: 1_400_000_000)
+        withAnimation(.spring(duration: 0.30)) {
+            store.watchConfig.backdropStyle = .pureWhite
+        }
+        try? await Task.sleep(nanoseconds: 1_300_000_000)
+        withAnimation(.spring(duration: 0.30)) {
+            store.watchConfig.backdropStyle = .amberSahara
+            _ = store.cycleContentMode() // -> Meaning
+        }
+        try? await Task.sleep(nanoseconds: 1_300_000_000)
+
+        withAnimation(.spring(duration: 0.30)) {
+            store.watchConfig.backdropStyle = .emeraldRawdah
+            store.watchConfig.contentMode = .arabicAndTranslation
+        }
+        NotificationCenter.default.post(name: .watchSimulatorSceneChanged, object: "watch_11_reader_surah_picker_sheet")
+        try? await Task.sleep(nanoseconds: 1_450_000_000)
+        NotificationCenter.default.post(name: .watchSimulatorSceneChanged, object: "watch_06_reader_full_mode_emerald")
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        withAnimation(.spring(duration: 0.34, bounce: 0.10)) {
+            store.activeReaderTarget = nil
+        }
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+
+        // 3. Switch to Dzikir Deep-Space Cosmos -> Live 3D Lunar Rotation Steps 28 -> 33/33 Full Moon Milestone -> 1-Tap Phrase Picker -> Back to Home
+        store.watchConfig.backdropStyle = .sapphireFajr
+        store.tasbihCycle = 33
+        store.tasbihCount = 28
+        store.tasbihPhraseIdx = 0
+        withAnimation(.spring(duration: 0.34, bounce: 0.10)) {
+            isDzikirMode = true
+        }
+        try? await Task.sleep(nanoseconds: 1_350_000_000)
+
+        for _ in 0..<5 {
+            store.incrementTasbih()
+            try? await Task.sleep(nanoseconds: 620_000_000)
+        }
+        try? await Task.sleep(nanoseconds: 1_250_000_000)
+
+        NotificationCenter.default.post(name: .watchSimulatorSceneChanged, object: "watch_14_dzikir_phrase_picker_overlay")
+        try? await Task.sleep(nanoseconds: 1_550_000_000)
+        withAnimation(.spring(duration: 0.32, bounce: 0.10)) {
+            store.selectDhikrPhrase(1)
+        }
+        NotificationCenter.default.post(name: .watchSimulatorSceneChanged, object: "watch_12_dzikir_cosmos_moon_counter")
+        try? await Task.sleep(nanoseconds: 1_100_000_000)
+        store.incrementTasbih()
+        try? await Task.sleep(nanoseconds: 650_000_000)
+        store.incrementTasbih()
+        try? await Task.sleep(nanoseconds: 1_100_000_000)
+
+        withAnimation(.spring(duration: 0.34, bounce: 0.10)) {
+            isDzikirMode = false
+        }
+        try? await Task.sleep(nanoseconds: 1_250_000_000)
     }
 
     private func applyWatchSimulatorCaptureSceneIfNeeded() {
@@ -278,12 +374,14 @@ struct WatchQuranHomePage: View {
         let streakIllum = min(1.0, max(0.18, Double(max(1, store.streakDays % 30 == 0 && store.streakDays > 0 ? 30 : store.streakDays % 30)) / 30.0))
 
         ZStack(alignment: .top) {
+            ScrollViewReader { homeProxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 7) {
                     WatchScrollTopBlurProbe(spaceName: "watchHomeScrollSpace")
 
                     // Top clearance so initial cards sit neatly below the watchOS top-right clock & floating blurred header!
                     Color.clear.frame(height: 64)
+                        .id("watch-home-top")
 
                     // Clean Hero Resume Last-Read Surah Capsule
                     Button {
@@ -330,6 +428,7 @@ struct WatchQuranHomePage: View {
                     } else {
                         ForEach(repository.surahs) { surah in
                             minimalSurahRow(surah, fontChoice: cfg.arabicFont, palette: p)
+                                .id("home-surah-\(surah.number)")
                         }
                     }
                 }
@@ -341,6 +440,22 @@ struct WatchQuranHomePage: View {
                 if topBlurStep != next { topBlurStep = next }
             }
             .ignoresSafeArea()
+            #if targetEnvironment(simulator)
+            .onReceive(NotificationCenter.default.publisher(for: .watchSimulatorScrollHome)) { note in
+                if let targetNum = note.object as? Int {
+                    withAnimation(.easeInOut(duration: 0.85)) {
+                        if targetNum <= 0 {
+                            homeProxy.scrollTo("watch-home-top", anchor: .top)
+                            topBlurStep = 0
+                        } else {
+                            homeProxy.scrollTo("home-surah-\(targetNum)", anchor: .top)
+                            topBlurStep = 24
+                        }
+                    }
+                }
+            }
+            #endif
+            }
 
             // Scroll-Reactive Progressive Native Optical Blur Behind Floating Top Bar
             WatchTopProgressiveBlurVeil(
@@ -748,6 +863,19 @@ struct WatchSurahReaderView: View {
                     .onReceive(NotificationCenter.default.publisher(for: .watchSimulatorSceneChanged)) { note in
                         if let scene = note.object as? String {
                             applyReaderWatchSceneFlags(scene, proxy: proxy)
+                        }
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: .watchSimulatorScrollReader)) { note in
+                        if let targetAyah = note.object as? Int {
+                            withAnimation(.easeInOut(duration: 0.85)) {
+                                if targetAyah <= 1 {
+                                    proxy.scrollTo("watch-surah-top", anchor: .top)
+                                    topBlurStep = 0
+                                } else {
+                                    proxy.scrollTo(targetAyah, anchor: .top)
+                                    topBlurStep = 24
+                                }
+                            }
                         }
                     }
                     #endif

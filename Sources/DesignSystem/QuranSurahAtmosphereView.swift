@@ -1519,8 +1519,22 @@ private struct SurahSceneBlueprint: Sendable {
         switch archetype {
         case .twinSeasConfluence:
             return (
-                light: .init(skyZenith: Color(red: 0.83, green: 0.92, blue: 0.93), skyMid: Color(red: 0.93, green: 0.91, blue: 0.89), horizonGlow: Color(red: 0.96, green: 0.82, blue: 0.74), farRidge: Color(red: 0.28, green: 0.58, blue: 0.62), nearRidge: Color(red: 0.72, green: 0.46, blue: 0.44), waterOrMist: Color(red: 0.86, green: 0.93, blue: 0.92)),
-                dark: .init(skyZenith: Color(red: 0.06, green: 0.14, blue: 0.20), skyMid: Color(red: 0.12, green: 0.22, blue: 0.27), horizonGlow: Color(red: 0.76, green: 0.50, blue: 0.44), farRidge: Color(red: 0.12, green: 0.38, blue: 0.42), nearRidge: Color(red: 0.46, green: 0.26, blue: 0.28), waterOrMist: Color(red: 0.34, green: 0.58, blue: 0.60))
+                light: .init(
+                    skyZenith: Color(red: 0.79, green: 0.89, blue: 0.95),
+                    skyMid: Color(red: 0.92, green: 0.92, blue: 0.90),
+                    horizonGlow: Color(red: 0.98, green: 0.85, blue: 0.74),
+                    farRidge: Color(red: 0.34, green: 0.56, blue: 0.64),
+                    nearRidge: Color(red: 0.11, green: 0.34, blue: 0.52),
+                    waterOrMist: Color(red: 0.22, green: 0.64, blue: 0.66)
+                ),
+                dark: .init(
+                    skyZenith: Color(red: 0.05, green: 0.11, blue: 0.20),
+                    skyMid: Color(red: 0.10, green: 0.20, blue: 0.29),
+                    horizonGlow: Color(red: 0.78, green: 0.58, blue: 0.48),
+                    farRidge: Color(red: 0.14, green: 0.31, blue: 0.42),
+                    nearRidge: Color(red: 0.05, green: 0.18, blue: 0.33),
+                    waterOrMist: Color(red: 0.14, green: 0.48, blue: 0.52)
+                )
             )
         case .aerialTurquoiseShoals, .windingRiverEstuary:
             return (
@@ -2785,47 +2799,6 @@ struct QuranSurahAtmosphereBackground: View {
             }
         }()
 
-        // Overhead aerial seascapes (Ar-Rahman Twin-Seas Barzakh & Al-Kawthar Turquoise Shoals): per-pixel micro-textured bathymetry + live C-infinity caustics!
-        if bp.archetype == .twinSeasConfluence || bp.archetype == .aerialTurquoiseShoals {
-            if let oceanCG = SurahDetailedNatureRasterCache.foregroundNatureImage(
-                bp: bp,
-                palette: p,
-                isDark: isDark,
-                anchorLightU: anchorLightU
-            ) {
-                let resolvedOcean = ctx.resolve(Image(decorative: oceanCG, scale: 2.0))
-                ctx.draw(resolvedOcean, in: CGRect(x: 0, y: 0, width: w, height: h))
-            }
-            // Live C-infinity harmonic water caustic shimmer (pure sin/cos — zero loop break!)
-            let glintColor = isEffectiveDark ? p.horizonGlow : Color.white
-            for i in 0..<22 {
-                let fi = Double(i)
-                let baseU = 0.08 + 0.84 * SurahCelestialRasterCache.hash2D(i &* 19 &+ bp.surahNumber, 53)
-                let baseV = 0.10 + 0.80 * SurahCelestialRasterCache.hash2D(i &* 31 &+ bp.surahNumber, 97)
-                let osc = sin(phase * (0.95 + (fi.truncatingRemainder(dividingBy: 4.0)) * 0.22) + fi * 1.73)
-                let pulse = 0.5 + 0.5 * cos(phase * 1.35 + fi * 2.11)
-                let gx = w * CGFloat(baseU) + CGFloat(osc) * 7.0
-                let gy = h * CGFloat(baseV) + CGFloat(sin(phase * 0.7 + fi)) * 2.5
-                let gw = w * CGFloat(0.035 + 0.035 * pulse)
-                let gh: CGFloat = 1.15
-                let alpha = (isEffectiveDark ? 0.20 : 0.30) * pow(pulse, 1.8)
-                let rect = CGRect(x: gx - gw, y: gy - gh * 0.5, width: gw * 2, height: gh)
-                ctx.fill(
-                    Path(roundedRect: rect, cornerRadius: gh * 0.5),
-                    with: .linearGradient(
-                        Gradient(stops: [
-                            .init(color: .clear, location: 0.0),
-                            .init(color: glintColor.opacity(alpha), location: 0.5),
-                            .init(color: .clear, location: 1.0)
-                        ]),
-                        startPoint: CGPoint(x: rect.minX, y: gy),
-                        endPoint: CGPoint(x: rect.maxX, y: gy)
-                    )
-                )
-            }
-            return
-        }
-
         // 1. Multi-Stop Atmospheric Rayleigh/Mie Sky Canvas
         let horizonY = h * bp.horizonYFrac
         ctx.fill(
@@ -2921,7 +2894,8 @@ struct QuranSurahAtmosphereBackground: View {
             bp: bp,
             palette: p,
             isDark: isDark,
-            anchorLightU: anchorLightU
+            anchorLightU: anchorLightU,
+            isWideCanvas: w > (h * 3.1)
         ) {
             let resolvedNature = ctx.resolve(Image(decorative: natureCG, scale: 2.0))
             ctx.draw(resolvedNature, in: CGRect(x: 0, y: 0, width: w, height: h))
@@ -3180,8 +3154,8 @@ private enum SurahDetailedNatureRasterCache {
         let iy = Int(floor(y))
         let fx = x - floor(x)
         let fy = y - floor(y)
-        let sx = fx * fx * (3.0 - 2.0 * fx)
-        let sy = fy * fy * (3.0 - 2.0 * fy)
+        let sx = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0)
+        let sy = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0)
         let a = periodicHash(ix, iy, freq, salt)
         let b = periodicHash(ix + 1, iy, freq, salt)
         let c = periodicHash(ix, iy + 1, freq, salt)
@@ -3390,12 +3364,13 @@ private enum SurahDetailedNatureRasterCache {
         }
     }
 
-    /// Synthesizes a 360x156 per-pixel 3D normal-shaded, micro-textured foreground nature `CGImage` (cached per Surah & active theme!).
+    /// Synthesizes an aspect-adaptive Retina per-pixel 3D normal-shaded, micro-textured foreground nature `CGImage` (cached per Surah, width tier & active theme!).
     static func foregroundNatureImage(
         bp: SurahSceneBlueprint,
         palette p: SurahHorizonPalette,
         isDark: Bool,
-        anchorLightU: Double
+        anchorLightU: Double,
+        isWideCanvas: Bool = false
     ) -> CGImage? {
         let isEffDark = isDark || bp.celestial.isNocturnal
         let farC = RGBF.from(p.farRidge, isDark: isDark)
@@ -3405,8 +3380,8 @@ private enum SurahDetailedNatureRasterCache {
         let skyMidC = RGBF.from(p.skyMid, isDark: isDark)
 
         let sigKey = String(
-            format: "s%d-d%d-r%.2f%.2f%.2f-g%.2f%.2f%.2f",
-            bp.surahNumber, isDark ? 1 : 0,
+            format: "s%d-d%d-w%d-r%.2f%.2f%.2f-g%.2f%.2f%.2f",
+            bp.surahNumber, isDark ? 1 : 0, isWideCanvas ? 1 : 0,
             nearC.r, nearC.g, nearC.b,
             glowC.r, glowC.g, glowC.b
         )
@@ -3417,8 +3392,8 @@ private enum SurahDetailedNatureRasterCache {
         }
         lock.unlock()
 
-        let w = 360
-        let h = 156
+        let w = isWideCanvas ? 960 : 520
+        let h = 208
         var pixels = [UInt8](repeating: 0, count: w * h * 4)
         let at = atlas
         let seed = Double(bp.surahNumber) * 1.6180339887 + Double(bp.surahNumber % 7) * 0.37
@@ -3426,58 +3401,11 @@ private enum SurahDetailedNatureRasterCache {
         let seedV = Float(fmod(seed * 0.29, 1.0))
         let sunX = Float(anchorLightU)
 
-        // Special Overhead Aerial Bathymetry Renderer (Ar-Rahman Twin-Seas Barzakh & Al-Kawthar Turquoise Shoals)
-        if bp.archetype == .twinSeasConfluence || bp.archetype == .aerialTurquoiseShoals {
-            let isTwin = (bp.archetype == .twinSeasConfluence)
-            let turquoiseCurrent = mistC.mixed(with: RGBF(r: isEffDark ? 0.12 : 0.24, g: isEffDark ? 0.48 : 0.72, b: isEffDark ? 0.52 : 0.74), t: 0.45)
-            let deepSapphireCurrent = nearC.mixed(with: farC, t: 0.35)
-            let sandbarGold = glowC.mixed(with: RGBF(r: 0.98, g: 0.92, b: 0.78), t: isEffDark ? 0.20 : 0.45)
-
-            for py in 0..<h {
-                let v = Float(py) / Float(h)
-                for px in 0..<w {
-                    let u = Float(px) / Float(w)
-                    let reef = sampleChannel(at.foliageAndCumulus, u: u * 1.45 + seedU, v: v * 1.25 + seedV)
-                    let fineSand = sampleChannel(at.sandAndStrata, u: u * 2.8 + seedV, v: v * 2.4 + seedU)
-                    let w0 = sampleChannel(at.waterWave, u: u * 2.6 + seedU, v: v * 3.4)
-                    let w1 = sampleChannel(at.waterWave, u: u * 2.6 + seedU + 0.006, v: v * 3.4)
-                    let dWave = (w1 - w0) * 14.0
-
-                    var col: RGBF
-                    if isTwin {
-                        // Organic sinuous Barzakh confluence boundary where two distinct seas meet without transgressing!
-                        let barzakhCurve = 0.50 + 0.16 * sin((v * 1.35 + seedU) * .pi * 2.0) + (reef - 0.5) * 0.14
-                        let side = max(0.0, min(1.0, (u - barzakhCurve + 0.07) / 0.14))
-                        let smoothSide = side * side * (3.0 - 2.0 * side)
-                        let foamLine = exp(-pow((u - barzakhCurve) / 0.022, 2.0)) * (0.45 + 0.55 * fineSand)
-                        let leftSea = deepSapphireCurrent.mixed(with: farC, t: reef * 0.45)
-                        let rightSea = turquoiseCurrent.mixed(with: glowC, t: 0.35 + fineSand * 0.25)
-                        col = leftSea.mixed(with: rightSea, t: smoothSide)
-                        col = col.mixed(with: RGBF(r: 0.98, g: 0.98, b: 0.99), t: min(0.65, foamLine * (isEffDark ? 0.34 : 0.54)))
-                    } else {
-                        let shoalDepth = min(1.0, max(0.0, reef * 0.72 + fineSand * 0.28))
-                        col = deepSapphireCurrent.mixed(with: turquoiseCurrent, t: shoalDepth)
-                        if shoalDepth > 0.58 {
-                            col = col.mixed(with: sandbarGold, t: (shoalDepth - 0.58) * 1.15)
-                        }
-                    }
-
-                    // Capillary wave Fresnel sky sheen
-                    let spec = max(0.0, min(1.0, 0.24 + dWave * (u < sunX ? 1.0 : -1.0))) * (1.0 - abs(u - sunX) * 0.75)
-                    col = col.mixed(with: glowC.mixed(with: RGBF(r: 1, g: 1, b: 1), t: 0.4), t: max(0.0, spec * (isEffDark ? 0.26 : 0.34)))
-
-                    let idx = (py * w + px) * 4
-                    pixels[idx + 0] = UInt8(max(0, min(255, Int((col.r * 255.0).rounded()))))
-                    pixels[idx + 1] = UInt8(max(0, min(255, Int((col.g * 255.0).rounded()))))
-                    pixels[idx + 2] = UInt8(max(0, min(255, Int((col.b * 255.0).rounded()))))
-                    pixels[idx + 3] = 255
-                }
-            }
-        } else {
-            // Standard Horizon Landscape / Seascape / Cloud-Sea Per-Pixel 3D Normal-Mapped Synthesis
+        do {
+            // Unified 3D Horizon Landscape / Seascape / Twin-Seas Barzakh / Cloud-Sea Per-Pixel Normal-Mapped Synthesis
             let hasWaterPlane: Bool = {
                 switch bp.archetype {
-                case .openPelagicHorizon, .stormyOceanSwells, .coastalCapeAndFjord, .archipelagoMistySea, .silverRainNimbusLake, .windingRiverEstuary:
+                case .openPelagicHorizon, .stormyOceanSwells, .coastalCapeAndFjord, .archipelagoMistySea, .silverRainNimbusLake, .windingRiverEstuary, .twinSeasConfluence, .aerialTurquoiseShoals:
                     return true
                 default:
                     return false
@@ -3488,7 +3416,7 @@ private enum SurahDetailedNatureRasterCache {
                 switch bp.archetype {
                 case .openPelagicHorizon, .stormyOceanSwells:
                     return 0
-                case .coastalCapeAndFjord, .archipelagoMistySea, .silverRainNimbusLake:
+                case .coastalCapeAndFjord, .archipelagoMistySea, .silverRainNimbusLake, .twinSeasConfluence, .aerialTurquoiseShoals:
                     return 2
                 case .windingRiverEstuary:
                     return 3
@@ -3523,8 +3451,8 @@ private enum SurahDetailedNatureRasterCache {
                     case .foldedAlpineMassif:   return 0.150 * (1.06 - tf * 0.28) * Double(bp.amplitudeScale)
                     case .sculptedDesertErgs:   return 0.105 * (0.95 + 0.15 * sin(tf * .pi)) * Double(bp.amplitudeScale)
                     case .troposphereCloudSea:  return 0.072 * (1.0 + tf * 0.25) * Double(bp.amplitudeScale)
-                    case .coastalCapeAndFjord, .archipelagoMistySea:
-                        return (t == 0 ? 0.125 : 0.095) * Double(bp.amplitudeScale)
+                    case .coastalCapeAndFjord, .archipelagoMistySea, .twinSeasConfluence, .aerialTurquoiseShoals:
+                        return (t == 0 ? 0.115 : 0.088) * Double(bp.amplitudeScale)
                     default:
                         return 0.105 * (1.04 - tf * 0.26) * Double(bp.amplitudeScale)
                     }
@@ -3533,7 +3461,9 @@ private enum SurahDetailedNatureRasterCache {
                 let prof: SurahMacroSlopeProfile = {
                     if bp.archetype == .windingRiverEstuary {
                         return t == 0 ? .openBalanced : (t == 1 ? .leftCoastalEscarpment : .rightCommandingMassif)
-                    } else if bp.archetype == .archipelagoMistySea {
+                    } else if bp.archetype == .twinSeasConfluence {
+                        return .twinFlankingHeights
+                    } else if bp.archetype == .archipelagoMistySea || bp.archetype == .aerialTurquoiseShoals {
                         return .staggeredIslands
                     } else if bp.archetype == .coastalCapeAndFjord {
                         return (bp.surahNumber + t) % 2 == 0 ? .leftCoastalEscarpment : .rightCommandingMassif
@@ -3753,9 +3683,45 @@ private enum SurahDetailedNatureRasterCache {
                         let mtnRefl = farC.scaled(isEffDark ? 0.58 : 0.72).mixed(with: mistC, t: 0.22)
                         let reflectedCol = reflectsMountain ? mtnRefl.mixed(with: skyRefl, t: 0.28) : skyRefl
 
-                        let deepWater = nearC.mixed(with: mistC, t: (1.0 - waterDepth) * 0.42)
+                        let deepWater: RGBF = {
+                            if bp.archetype == .twinSeasConfluence {
+                                // Perspective-foreshortened 3D Barzakh confluence: deep sapphire pelagic sea on the left meeting luminous emerald-turquoise sea on the right!
+                                let barzakhU = 0.56 - 0.12 * pow(waterDepth, 0.86)
+                                    + 0.028 * sin(perspZ * 0.92 + seedU * 6.283)
+                                    + (wC - 0.5) * (0.012 + 0.028 * waterDepth)
+                                let transitionHalfW: Float = 0.014 + 0.036 * waterDepth
+                                let tSide = max(0.0, min(1.0, (u - barzakhU + transitionHalfW) / (transitionHalfW * 2.0)))
+                                let smoothSide = tSide * tSide * (3.0 - 2.0 * tSide)
+                                let leftPelagic = nearC.mixed(
+                                    with: RGBF(r: isEffDark ? 0.05 : 0.11, g: isEffDark ? 0.20 : 0.36, b: isEffDark ? 0.36 : 0.58),
+                                    t: 0.48
+                                )
+                                let rightTurquoise = mistC.mixed(
+                                    with: RGBF(r: isEffDark ? 0.11 : 0.22, g: isEffDark ? 0.48 : 0.70, b: isEffDark ? 0.52 : 0.72),
+                                    t: 0.54
+                                )
+                                var merged = leftPelagic.mixed(with: rightTurquoise, t: smoothSide)
+                                let foamSigma: Float = 0.0045 + 0.011 * waterDepth
+                                let foam = exp(-pow((u - barzakhU) / foamSigma, 2.0)) * (0.38 + 0.62 * wR) * (0.35 + 0.65 * waterDepth)
+                                merged = merged.mixed(
+                                    with: RGBF(r: 0.97, g: 0.98, b: 0.99),
+                                    t: min(0.56, foam * (isEffDark ? 0.36 : 0.52))
+                                )
+                                return merged
+                            } else if bp.archetype == .aerialTurquoiseShoals {
+                                let shoal = sampleChannel(at.foliageAndCumulus, u: wU * 0.7, v: wV * 0.7)
+                                let turquoiseLagoon = mistC.mixed(
+                                    with: RGBF(r: isEffDark ? 0.10 : 0.22, g: isEffDark ? 0.48 : 0.72, b: isEffDark ? 0.52 : 0.74),
+                                    t: 0.55
+                                )
+                                return nearC.mixed(with: turquoiseLagoon, t: min(1.0, max(0.0, shoal * 0.85 + waterDepth * 0.25)))
+                            } else {
+                                return nearC.mixed(with: mistC, t: (1.0 - waterDepth) * 0.42)
+                            }
+                        }()
                         // Grazing Schlick Fresnel: high mirror reflection near horizon, deeper water body color in foreground
-                        let fresnel = min(0.92, max(0.18, 0.22 + 0.68 * pow(1.0 - waterDepth * 0.72, 2.2) + dWy * 0.14))
+                        let fresnelCap: Float = (bp.archetype == .twinSeasConfluence || bp.archetype == .aerialTurquoiseShoals) ? 0.74 : 0.92
+                        let fresnel = min(fresnelCap, max(0.16, 0.18 + 0.62 * pow(1.0 - waterDepth * 0.76, 2.2) + dWy * 0.14))
                         var col = deepWater.mixed(with: reflectedCol, t: fresnel)
 
                         // Subsurface sun/moon light column glow in water

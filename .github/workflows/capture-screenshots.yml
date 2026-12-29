@@ -8,6 +8,8 @@ on:
       - 'scripts/capture-sim-screenshots.sh'
       - '.github/workflows/capture-screenshots.yml'
       - 'Sources/App/AlQuranApp.swift'
+      - 'Sources/DesignSystem/QuranSurahAtmosphereView.swift'
+      - 'Sources/DesignSystem/QuranLiquidGlass.swift'
       - 'Sources/Views/Home/QuranHomeView.swift'
       - 'Watch/AlQuranWatchViews.swift'
 
@@ -20,7 +22,7 @@ concurrency:
 
 jobs:
   capture:
-    name: Capture Raw iPad Pro & Apple Watch Screenshots (Xcode 26)
+    name: Capture Raw iPad Pro & Apple Watch Screenshots & Videos (Xcode 26)
     runs-on: macos-26
     timeout-minutes: 45
 
@@ -28,14 +30,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Capture Raw iPadOS 26 & watchOS 26 Screens
+      - name: Capture Raw iPadOS 26 & watchOS 26 Screens and Videos
         timeout-minutes: 40
         run: |
           set -euo pipefail
           chmod +x scripts/capture-sim-screenshots.sh
           bash scripts/capture-sim-screenshots.sh 2>&1 | tee capture-run.log
 
-      - name: Upload Raw iPad & Apple Watch Screenshots Artifact
+      - name: Upload Raw iPad & Apple Watch Screenshots and Videos Artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -43,6 +45,7 @@ jobs:
           path: |
             mockups/raw-screens/ipad/*.png
             mockups/raw-screens/apple-watch/*.png
+            mockups/raw-screens/videos/*.mp4
             capture-run.log
           if-no-files-found: warn
 
@@ -53,6 +56,6 @@ jobs:
           git checkout -- . || true
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f mockups/raw-screens/ipad/*.png mockups/raw-screens/apple-watch/*.png capture-run.log 2>/dev/null || git add -f capture-run.log
-          git commit -m "chore(mockups): publish raw iPadOS 26 & watchOS 26 simulator screenshots [skip ci]" || true
+          git add -f mockups/raw-screens/ipad/*.png mockups/raw-screens/apple-watch/*.png mockups/raw-screens/videos/*.mp4 capture-run.log 2>/dev/null || git add -f capture-run.log
+          git commit -m "chore(mockups): publish raw iPadOS 26 & watchOS 26 screenshots and usage videos [skip ci]" || true
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/wwdc-screens

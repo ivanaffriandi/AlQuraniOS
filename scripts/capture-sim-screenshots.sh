@@ -20,8 +20,9 @@ xcodegen generate
 ROOT_DIR="$(pwd)"
 IPAD_OUT_DIR="$ROOT_DIR/mockups/raw-screens/ipad"
 WATCH_OUT_DIR="$ROOT_DIR/mockups/raw-screens/apple-watch"
-rm -rf "$IPAD_OUT_DIR" "$WATCH_OUT_DIR"
-mkdir -p "$IPAD_OUT_DIR" "$WATCH_OUT_DIR"
+VIDEO_OUT_DIR="$ROOT_DIR/mockups/raw-screens/videos"
+rm -rf "$IPAD_OUT_DIR" "$WATCH_OUT_DIR" "$VIDEO_OUT_DIR"
+mkdir -p "$IPAD_OUT_DIR" "$WATCH_OUT_DIR" "$VIDEO_OUT_DIR"
 
 echo "=== 3. Finding or Creating Latest iPad Pro 13-inch Simulator ==="
 IPAD_LINE=$(xcrun simctl list devices available | grep -E "iPad Pro 13-inch.*\([0-9A-Fa-f]{8}-" | tail -n 1 || true)
@@ -91,7 +92,7 @@ IPAD_DATA_DIR=$(xcrun simctl get_app_container "$IPAD_UDID" com.ivanaffriandi.al
 mkdir -p "$IPAD_DATA_DIR/Documents"
 rm -f "$IPAD_DATA_DIR/Documents/sim_ready.txt" "$IPAD_DATA_DIR/Documents/sim_scene.txt" "$IPAD_DATA_DIR/Documents/sim_ack.txt"
 
-echo "=== Launching Persistent In-Process iPad Capture Daemon (Zero Launch Splash!) ==="
+echo "=== Launching Persistent In-Process iPad Capture Daemon (Zero Launch Splash + Sidebar Active!) ==="
 xcrun simctl ui "$IPAD_UDID" appearance "light" || true
 SIMCTL_CHILD_QURAN_CAPTURE_DAEMON="1" xcrun simctl launch "$IPAD_UDID" com.ivanaffriandi.alquran >/dev/null
 
@@ -114,10 +115,10 @@ capture_ipad_batch() {
 
   for scene in "$@"; do
     local out_file="$IPAD_OUT_DIR/${scene}.png"
-    echo "--- Capturing iPad Raw Screen: ${scene}.png ($appearance) ---"
+    echo "--- Capturing iPad Raw Screen (Sidebar Active): ${scene}.png ($appearance) ---"
     rm -f "$IPAD_DATA_DIR/Documents/sim_ack.txt"
     printf "%s" "$scene" > "$IPAD_DATA_DIR/Documents/sim_scene.txt"
-    for _ in $(seq 1 100); do
+    for _ in $(seq 1 120); do
       if [ "$(cat "$IPAD_DATA_DIR/Documents/sim_ack.txt" 2>/dev/null || true)" = "$scene" ]; then
         break
       fi
@@ -129,7 +130,7 @@ capture_ipad_batch() {
   done
 }
 
-# All 25 Light Mode iPadOS 26 Raw Sections
+# All 25 Light Mode iPadOS 26 Raw Sections (With Tiled Sidebar Active!)
 capture_ipad_batch "light" \
   "ipad_01_start_bismillah_light" \
   "ipad_03_home_clean_surah_light" \
@@ -157,7 +158,7 @@ capture_ipad_batch "light" \
   "ipad_34_settings_tajwid_guide_light" \
   "ipad_35_settings_audio_qari_light"
 
-# All 11 Dark Mode iPadOS 26 Raw Sections
+# All 11 Dark Mode iPadOS 26 Raw Sections (With Tiled Sidebar Active!)
 capture_ipad_batch "dark" \
   "ipad_02_start_bismillah_dark" \
   "ipad_05_home_bento_widgets_dark" \
@@ -170,6 +171,27 @@ capture_ipad_batch "dark" \
   "ipad_25_journal_timeline_dark" \
   "ipad_30_me_dashboard_dark" \
   "ipad_36_special_ramadan_overlay_dark"
+
+echo "=== Recording Full Interactive iPadOS 26 Usage Simulation Video ==="
+xcrun simctl ui "$IPAD_UDID" appearance "light" || true
+sleep 0.5
+IPAD_VIDEO_OUT="$VIDEO_OUT_DIR/ipad_usage_simulation.mp4"
+xcrun simctl io "$IPAD_UDID" recordVideo --codec=h264 --force "$IPAD_VIDEO_OUT" >/tmp/ipad_rec.log 2>&1 &
+IPAD_REC_PID=$!
+sleep 1.2
+
+rm -f "$IPAD_DATA_DIR/Documents/sim_ack.txt"
+printf "%s" "__RUN_IPAD_USAGE_TOUR__" > "$IPAD_DATA_DIR/Documents/sim_scene.txt"
+for _ in $(seq 1 360); do
+  if [ "$(cat "$IPAD_DATA_DIR/Documents/sim_ack.txt" 2>/dev/null || true)" = "__RUN_IPAD_USAGE_TOUR__" ]; then
+    break
+  fi
+  sleep 0.25
+done
+sleep 0.6
+kill -INT "$IPAD_REC_PID" 2>/dev/null || true
+wait "$IPAD_REC_PID" 2>/dev/null || true
+ls -lh "$IPAD_VIDEO_OUT"
 
 xcrun simctl terminate "$IPAD_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
 xcrun simctl shutdown "$IPAD_UDID" 2>/dev/null || true
@@ -286,7 +308,53 @@ for wscene in "${WATCH_SCENES[@]}"; do
   ls -lh "$wout"
 done
 
+echo "=== Recording Full Interactive watchOS 26 Usage Simulation Video ==="
+WATCH_VIDEO_OUT="$VIDEO_OUT_DIR/apple_watch_usage_simulation.mp4"
+xcrun simctl io "$WATCH_UDID" recordVideo --codec=h264 --force "$WATCH_VIDEO_OUT" >/tmp/watch_rec.log 2>&1 &
+WATCH_REC_PID=$!
+sleep 1.2
+
+WATCH_SAMPLER_PID=""
+if ! kill -0 "$WATCH_REC_PID" 2>/dev/null; then
+  echo "simctl recordVideo exited early on watchOS; activating live framebuffer sampler -> H.264 MP4..."
+  cat /tmp/watch_rec.log 2>/dev/null || true
+  rm -rf /tmp/watch_tour_frames
+  mkdir -p /tmp/watch_tour_frames
+  (
+    fidx=0
+    while [ ! -f /tmp/watch_tour_done ]; do
+      fname=$(printf "/tmp/watch_tour_frames/frame_%04d.png" "$fidx")
+      xcrun simctl io "$WATCH_UDID" screenshot --type=png "$fname" >/dev/null 2>&1 || true
+      fidx=$((fidx + 1))
+      sleep 0.08
+    done
+  ) &
+  WATCH_SAMPLER_PID=$!
+fi
+
+rm -f "$WATCH_DATA_DIR/Documents/sim_ack.txt" /tmp/watch_tour_done
+printf "%s" "__RUN_WATCH_USAGE_TOUR__" > "$WATCH_DATA_DIR/Documents/sim_scene.txt"
+for _ in $(seq 1 300); do
+  if [ "$(cat "$WATCH_DATA_DIR/Documents/sim_ack.txt" 2>/dev/null || true)" = "__RUN_WATCH_USAGE_TOUR__" ]; then
+    break
+  fi
+  sleep 0.25
+done
+sleep 0.6
+
+if [ -n "$WATCH_SAMPLER_PID" ]; then
+  touch /tmp/watch_tour_done
+  wait "$WATCH_SAMPLER_PID" 2>/dev/null || true
+  command -v ffmpeg >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg
+  ffmpeg -y -framerate 8 -i /tmp/watch_tour_frames/frame_%04d.png -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$WATCH_VIDEO_OUT"
+else
+  kill -INT "$WATCH_REC_PID" 2>/dev/null || true
+  wait "$WATCH_REC_PID" 2>/dev/null || true
+  cat /tmp/watch_rec.log 2>/dev/null || true
+fi
+ls -lh "$WATCH_VIDEO_OUT"
+
 xcrun simctl terminate "$WATCH_UDID" com.ivanaffriandi.alquran.watchkitapp 2>/dev/null || true
 xcrun simctl shutdown "$WATCH_UDID" 2>/dev/null || true
 
-echo "=== All 36 Raw iPadOS 26 Screens & 14 Raw watchOS 26 Screens Captured Successfully! ==="
+echo "=== All 36 Raw iPadOS 26 Screens, 14 Raw watchOS 26 Screens & Both Usage Simulation Videos Captured Successfully! ==="
