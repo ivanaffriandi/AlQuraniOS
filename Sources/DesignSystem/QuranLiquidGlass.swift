@@ -3295,7 +3295,50 @@ final class QuranChromeOrchestrator: ObservableObject {
             }
             #endif
             applyEffectiveTabBarTint()
+            syncPadSidebarSafeAreaInsets()
         }
+    }
+
+    func syncPadSidebarSafeAreaInsets() {
+        guard UIDevice.current.userInterfaceIdiom == .pad,
+              let tbc = resolvedActiveTabBarController() else { return }
+        #if compiler(>=6.0)
+        if #available(iOS 18.0, *) {
+            tbc.sidebar.preferredLayout = .tile
+            let isSidebarVisible = !tbc.sidebar.isHidden && !tbc.isTabBarHidden
+            let vcs = tbc.viewControllers ?? []
+            if !isSidebarVisible {
+                for vc in vcs where vc.additionalSafeAreaInsets.left != 0 {
+                    vc.additionalSafeAreaInsets.left = 0
+                }
+                return
+            }
+
+            let contentRoots: [UIView] = vcs.compactMap { $0.isViewLoaded ? $0.view : nil }
+            var detectedSidebarRight: CGFloat = 274.0
+            if let tbcView = tbc.viewIfLoaded {
+                for sub in tbcView.subviews where !sub.isHidden && sub.alpha > 0.05 {
+                    if contentRoots.contains(where: { sub === $0 || sub.isDescendant(of: $0) || $0.isDescendant(of: sub) }) {
+                        continue
+                    }
+                    let frameInTBC = sub.frame
+                    if frameInTBC.minX < 48 && frameInTBC.width >= 180 && frameInTBC.width <= 380 && frameInTBC.height >= 240 {
+                        detectedSidebarRight = max(detectedSidebarRight, ceil(frameInTBC.maxX))
+                    }
+                }
+            }
+            let targetLeadingInset = detectedSidebarRight + 6.0
+
+            for vc in vcs {
+                let viewMinX = vc.viewIfLoaded?.frame.minX ?? 0
+                let baseSystemSafeLeft = (vc.viewIfLoaded?.safeAreaInsets.left ?? 0) - vc.additionalSafeAreaInsets.left
+                let desired: CGFloat = (viewMinX >= 60 || baseSystemSafeLeft >= 60) ? 0 : targetLeadingInset
+                if abs(vc.additionalSafeAreaInsets.left - desired) > 0.5 {
+                    vc.additionalSafeAreaInsets.left = desired
+                }
+            }
+        }
+        #endif
     }
 
     private func resolvedActiveTabBarController() -> UITabBarController? {
@@ -3331,11 +3374,17 @@ final class QuranChromeOrchestrator: ObservableObject {
                     UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0.15) {
                         tbc.sidebar.isHidden = targetHidden
                         tbc.view.layoutIfNeeded()
+                        self.syncPadSidebarSafeAreaInsets()
+                    } completion: { _ in
+                        self.syncPadSidebarSafeAreaInsets()
                     }
                 } else {
                     tbc.sidebar.isHidden = targetHidden
                     tbc.view.layoutIfNeeded()
+                    syncPadSidebarSafeAreaInsets()
                 }
+            } else {
+                syncPadSidebarSafeAreaInsets()
             }
         }
         #endif
@@ -3459,6 +3508,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         if hasMountedAccessory {
             setMinimizedState(isAccessoryInline)
         }
+        syncPadSidebarSafeAreaInsets()
     }
 
     func handleTabSwitched() {
@@ -3474,6 +3524,7 @@ final class QuranChromeOrchestrator: ObservableObject {
         if !hasMountedAccessory {
             setMinimizedState(false)
         }
+        syncPadSidebarSafeAreaInsets()
     }
 
     func handleSubpageVerticalScrollBand(oldBand: Int, newBand: Int) {

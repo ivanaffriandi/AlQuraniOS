@@ -174,11 +174,21 @@ capture_ipad_batch "dark" \
 
 echo "=== Recording Full Interactive iPadOS 26 Usage Simulation Video ==="
 xcrun simctl ui "$IPAD_UDID" appearance "light" || true
-sleep 0.5
+sleep 0.4
+rm -f "$IPAD_DATA_DIR/Documents/sim_ack.txt"
+printf "%s" "ipad_01_start_bismillah_light" > "$IPAD_DATA_DIR/Documents/sim_scene.txt"
+for _ in $(seq 1 120); do
+  if [ "$(cat "$IPAD_DATA_DIR/Documents/sim_ack.txt" 2>/dev/null || true)" = "ipad_01_start_bismillah_light" ]; then
+    break
+  fi
+  sleep 0.15
+done
+sleep 0.3
+
 IPAD_VIDEO_OUT="$VIDEO_OUT_DIR/ipad_usage_simulation.mp4"
 xcrun simctl io "$IPAD_UDID" recordVideo --codec=h264 --force "$IPAD_VIDEO_OUT" >/tmp/ipad_rec.log 2>&1 &
 IPAD_REC_PID=$!
-sleep 1.2
+sleep 1.1
 
 rm -f "$IPAD_DATA_DIR/Documents/sim_ack.txt"
 printf "%s" "__RUN_IPAD_USAGE_TOUR__" > "$IPAD_DATA_DIR/Documents/sim_scene.txt"

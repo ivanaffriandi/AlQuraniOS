@@ -131,9 +131,8 @@ struct AlQuranApp: App {
 
     @MainActor
     private func runInteractivePadUsageSimulationTour() async {
-        // 1. Serene Bismillah Start Page -> Theme Wheel Preview -> Unlock into Home
-        _ = await applyMockupCaptureSceneIfNeeded(sceneOverride: "ipad_01_start_bismillah_light")
-        try? await Task.sleep(nanoseconds: 1_800_000_000)
+        // 1. Already pre-staged on Bismillah Start Page -> Theme Wheel Preview -> Unlock straight into Home!
+        try? await Task.sleep(nanoseconds: 1_100_000_000)
         withAnimation(QuranLiquidSpring.morph) {
             store.selectedTheme = .madinah
         }
@@ -142,6 +141,7 @@ struct AlQuranApp: App {
             store.selectedTheme = .mist
         }
         try? await Task.sleep(nanoseconds: 800_000_000)
+        store.selectedTab = .read
         withAnimation(QuranLiquidSpring.viscous) {
             store.hasCompletedOnboarding = true
         }
@@ -640,11 +640,15 @@ struct AlQuranApp: App {
         case "ipad_01_start_bismillah_light":
             store.selectedTheme = .mist
             store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .read
             store.hasCompletedStartNamePrompt = true
             store.hasCompletedOnboarding = false
         case "ipad_02_start_bismillah_dark":
             store.selectedTheme = .dusk
             store.appearanceMode = .dark
+            store.lastRead = alMulkPos
+            store.selectedTab = .read
             store.hasCompletedStartNamePrompt = true
             store.hasCompletedOnboarding = false
         case "ipad_03_home_clean_surah_light":
@@ -850,8 +854,11 @@ struct AlQuranApp: App {
         AppearanceMode.applyWindowInterfaceStyle(store.appearanceMode)
         if store.hasCompletedOnboarding && store.activeSpecialOccasionOverlay == nil {
             QuranChromeOrchestrator.shared.setPadSidebarExpanded(true, animated: false)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
                 QuranChromeOrchestrator.shared.setPadSidebarExpanded(true, animated: false)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+                QuranChromeOrchestrator.shared.syncPadSidebarSafeAreaInsets()
             }
         }
         return true
