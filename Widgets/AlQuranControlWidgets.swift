@@ -152,7 +152,7 @@ struct AlQuranQuickTasbihControl: ControlWidget {
                     Text(state.titleText)
                     Text(state.countSubtitle)
                 } icon: {
-                    Image(systemName: "circle.dotted")
+                    Image(systemName: "plus.circle")
                 }
             }
             .tint(Color(red: 0.84, green: 0.62, blue: 0.22))

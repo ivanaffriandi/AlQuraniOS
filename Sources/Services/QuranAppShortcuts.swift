@@ -565,7 +565,7 @@ struct QuranAppShortcutsProvider: AppShortcutsProvider {
                 "Next Tasbih bead in \(.applicationName)"
             ],
             shortTitle: "Tasbih +1",
-            systemImageName: "circle.dotted"
+            systemImageName: "plus.circle"
         )
         AppShortcut(
             intent: ActionButtonLogPrayerAppIntent(),

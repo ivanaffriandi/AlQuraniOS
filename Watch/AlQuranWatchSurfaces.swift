@@ -208,40 +208,21 @@ struct WatchSelenographicMoonView: View {
     }
 }
 
-// MARK: - True OLED Bezel-Melting Astronomical Sky Horizon Backdrop
+// MARK: - True OLED Bezel-Melting Minimalist Atmospheric Backdrop
 
 struct WatchAtmosphericBackdrop: View {
     let activePrayer: PrayerKind
 
-    private var zenithTint: Color {
-        switch activePrayer {
-        case .fajr:
-            return Color(red: 0.16, green: 0.24, blue: 0.48)
-        case .sunrise:
-            return Color(red: 0.42, green: 0.26, blue: 0.24)
-        case .dhuhr:
-            return Color(red: 0.10, green: 0.28, blue: 0.46)
-        case .asr:
-            return Color(red: 0.18, green: 0.30, blue: 0.42)
-        case .maghrib:
-            return Color(red: 0.42, green: 0.20, blue: 0.28)
-        case .isha:
-            return Color(red: 0.08, green: 0.12, blue: 0.26)
-        }
-    }
-
-    private var horizonAccent: Color {
+    private var subtleZenith: Color {
         switch activePrayer {
         case .fajr, .sunrise:
-            return Color(red: 0.88, green: 0.64, blue: 0.34)
-        case .dhuhr:
-            return Color(red: 0.32, green: 0.68, blue: 0.88)
-        case .asr:
-            return Color(red: 0.86, green: 0.68, blue: 0.38)
+            return Color(red: 0.16, green: 0.21, blue: 0.34)
+        case .dhuhr, .asr:
+            return Color(red: 0.14, green: 0.22, blue: 0.32)
         case .maghrib:
-            return Color(red: 0.90, green: 0.48, blue: 0.34)
+            return Color(red: 0.24, green: 0.18, blue: 0.26)
         case .isha:
-            return Color(red: 0.34, green: 0.48, blue: 0.84)
+            return Color(red: 0.10, green: 0.14, blue: 0.24)
         }
     }
 
@@ -255,23 +236,13 @@ struct WatchAtmosphericBackdrop: View {
 
                 RadialGradient(
                     colors: [
-                        zenithTint.opacity(0.68),
-                        zenithTint.opacity(0.22),
+                        subtleZenith.opacity(0.56),
+                        subtleZenith.opacity(0.16),
                         Color.black
                     ],
-                    center: UnitPoint(x: 0.50, y: 0.08),
+                    center: UnitPoint(x: 0.50, y: 0.06),
                     startRadius: 4,
-                    endRadius: max(w, h) * 0.78
-                )
-
-                RadialGradient(
-                    colors: [
-                        horizonAccent.opacity(0.18),
-                        .clear
-                    ],
-                    center: UnitPoint(x: 0.80, y: 0.18),
-                    startRadius: 2,
-                    endRadius: w * 0.62
+                    endRadius: max(w, h) * 0.74
                 )
             }
         }
@@ -280,104 +251,90 @@ struct WatchAtmosphericBackdrop: View {
     }
 }
 
-// MARK: - watchOS 26 Native Liquid Glass & Translucent Obsidian Primitives
+// MARK: - watchOS 26 Native Liquid Glass Capsules, Orbs & Cards
 
 extension View {
     @ViewBuilder
-    func watchGlassCard(cornerRadius: CGFloat = 16) -> some View {
+    func watchGlassCard(cornerRadius: CGFloat = 16, prominent: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         #if compiler(>=6.2)
         if #available(watchOS 26.0, *) {
-            self.glassEffect(.regular, in: shape)
+            self.glassEffect(prominent ? .regular.interactive() : .regular, in: shape)
         } else {
-            self
-                .background(Color.white.opacity(0.085), in: shape)
-                .overlay(
-                    shape.strokeBorder(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.22), Color.white.opacity(0.06)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 0.75
-                    )
-                )
+            watchFallbackGlassShape(shape, prominent: prominent)
         }
         #else
+        watchFallbackGlassShape(shape, prominent: prominent)
+        #endif
+    }
+
+    @ViewBuilder
+    func watchGlassCapsule(prominent: Bool = false, interactive: Bool = true) -> some View {
+        let shape = Capsule(style: .continuous)
+        #if compiler(>=6.2)
+        if #available(watchOS 26.0, *) {
+            if prominent {
+                self.glassEffect(
+                    interactive
+                        ? .regular.tint(Color.white.opacity(0.22)).interactive()
+                        : .regular.tint(Color.white.opacity(0.22)),
+                    in: .capsule
+                )
+            } else {
+                self.glassEffect(interactive ? .regular.interactive() : .regular, in: .capsule)
+            }
+        } else {
+            watchFallbackGlassShape(shape, prominent: prominent)
+        }
+        #else
+        watchFallbackGlassShape(shape, prominent: prominent)
+        #endif
+    }
+
+    @ViewBuilder
+    func watchGlassOrb(prominent: Bool = false, interactive: Bool = true) -> some View {
+        let shape = Circle()
+        #if compiler(>=6.2)
+        if #available(watchOS 26.0, *) {
+            self.glassEffect(interactive ? .regular.interactive() : .regular, in: .circle)
+        } else {
+            watchFallbackGlassShape(shape, prominent: prominent)
+        }
+        #else
+        watchFallbackGlassShape(shape, prominent: prominent)
+        #endif
+    }
+
+    @ViewBuilder
+    private func watchFallbackGlassShape<S: InsettableShape>(_ shape: S, prominent: Bool) -> some View {
         self
-            .background(Color.white.opacity(0.085), in: shape)
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(prominent ? 0.24 : 0.12),
+                                Color.white.opacity(prominent ? 0.10 : 0.03)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                }
+            }
             .overlay(
                 shape.strokeBorder(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.22), Color.white.opacity(0.06)],
+                        colors: [
+                            Color.white.opacity(prominent ? 0.52 : 0.30),
+                            Color.white.opacity(prominent ? 0.16 : 0.08)
+                        ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 0.75
+                    lineWidth: 0.85
                 )
             )
-        #endif
-    }
-
-    @ViewBuilder
-    func watchGlassCapsule(prominentTint: Color? = nil) -> some View {
-        #if compiler(>=6.2)
-        if #available(watchOS 26.0, *) {
-            if let prominentTint {
-                self.glassEffect(.regular.tint(prominentTint), in: .capsule)
-            } else {
-                self.glassEffect(.regular, in: .capsule)
-            }
-        } else {
-            self
-                .background(
-                    (prominentTint?.opacity(0.24) ?? Color.white.opacity(0.10)),
-                    in: Capsule(style: .continuous)
-                )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(
-                            (prominentTint?.opacity(0.45) ?? Color.white.opacity(0.20)),
-                            lineWidth: 0.75
-                        )
-                )
-        }
-        #else
-        self
-            .background(
-                (prominentTint?.opacity(0.24) ?? Color.white.opacity(0.10)),
-                in: Capsule(style: .continuous)
-            )
-            .overlay(
-                Capsule(style: .continuous)
-                    .strokeBorder(
-                        (prominentTint?.opacity(0.45) ?? Color.white.opacity(0.20)),
-                        lineWidth: 0.75
-                    )
-            )
-        #endif
-    }
-
-    @ViewBuilder
-    func watchGlassOrb() -> some View {
-        #if compiler(>=6.2)
-        if #available(watchOS 26.0, *) {
-            self.glassEffect(.regular, in: .circle)
-        } else {
-            self
-                .background(Color.white.opacity(0.11), in: Circle())
-                .overlay(
-                    Circle()
-                        .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.75)
-                )
-        }
-        #else
-        self
-            .background(Color.white.opacity(0.11), in: Circle())
-            .overlay(
-                Circle()
-                    .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.75)
-            )
-        #endif
     }
 }
