@@ -25,6 +25,8 @@ struct QuranWatchIncomingPayload: Codable, Sendable {
     var completedPrayers: [String]?
     var languageRaw: String?
     var watchContentModeRaw: String?
+    var watchAdhanEnabled: Bool?
+    var watchAdhanPrayers: [String]?
 }
 
 final class QuranWatchSyncService: NSObject, ObservableObject {
@@ -158,6 +160,16 @@ final class QuranWatchSyncService: NSObject, ObservableObject {
                let parsedMode = QuranWatchContentMode(rawValue: modeRaw) {
                 var cfg = snap.watchConfig ?? QuranWatchCustomizationConfig()
                 cfg.contentMode = parsedMode
+                snap.watchConfig = cfg
+            }
+            if payload.watchAdhanEnabled != nil || payload.watchAdhanPrayers != nil {
+                var cfg = snap.watchConfig ?? QuranWatchCustomizationConfig()
+                if let en = payload.watchAdhanEnabled {
+                    cfg.adhanNotificationsEnabled = en
+                }
+                if let prs = payload.watchAdhanPrayers {
+                    cfg.adhanEnabledPrayers = prs
+                }
                 snap.watchConfig = cfg
             }
         }

@@ -1860,6 +1860,14 @@ final class QuranStore: ObservableObject {
            watchConfig.contentMode != parsedMode {
             watchConfig.contentMode = parsedMode
         }
+        if let adhanEn = payload.watchAdhanEnabled,
+           watchConfig.adhanNotificationsEnabled != adhanEn {
+            watchConfig.adhanNotificationsEnabled = adhanEn
+        }
+        if let adhanPrs = payload.watchAdhanPrayers,
+           watchConfig.adhanEnabledPrayers != adhanPrs {
+            watchConfig.adhanEnabledPrayers = adhanPrs
+        }
         ingestInteractiveWidgetUpdates(triggerReload: true)
     }
 

@@ -680,11 +680,32 @@ enum QuranPrayerCalculator {
 
 enum QuranWatchBackdropStyle: String, CaseIterable, Codable, Identifiable, Hashable, Sendable {
     case matchAppTheme = "matchApp"
-    case pureOLED = "pureOLED"
+    case emeraldRawdah = "emeraldRawdah"
+    case sapphireFajr = "sapphireFajr"
+    case tealOcean = "tealOcean"
+    case cobaltSky = "cobaltSky"
+    case violetLayl = "violetLayl"
+    case berryFuchsia = "berryFuchsia"
+    case roseSakina = "roseSakina"
+    case crimsonDawn = "crimsonDawn"
+    case amberSahara = "amberSahara"
+    case oliveSage = "oliveSage"
+    case ivoryParchment = "ivoryParchment"
+    case blushMist = "blushMist"
     case lunarMidnight = "lunarMidnight"
-    case warmObsidian = "warmObsidian"
+    case pureOLED = "pureOLED"
 
     var id: String { rawValue }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self)) ?? ""
+        if raw == "warmObsidian" {
+            self = .amberSahara
+        } else {
+            self = QuranWatchBackdropStyle(rawValue: raw) ?? .matchAppTheme
+        }
+    }
 }
 
 enum QuranWatchContentMode: String, CaseIterable, Codable, Identifiable, Hashable, Sendable {
@@ -704,7 +725,7 @@ enum QuranWatchContentMode: String, CaseIterable, Codable, Identifiable, Hashabl
 
     var modeSymbolName: String {
         switch self {
-        case .arabicAndTranslation: return "text.book.closed"
+        case .arabicAndTranslation: return "rectangle.split.1x2"
         case .arabicOnly: return "text.alignright"
         case .translationOnly: return "text.alignleft"
         }
@@ -728,17 +749,9 @@ enum QuranWatchArabicFont: String, CaseIterable, Codable, Identifiable, Hashable
 }
 
 struct QuranWatchCustomizationConfig: Codable, Equatable, Hashable, Sendable {
+    static let defaultAdhanPrayers: [String] = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
+
     var backdropStyle: QuranWatchBackdropStyle = .matchAppTheme
-    var showMoonOnDial: Bool = true
-    var showHijriOnDial: Bool = true
-    var showStreakOnDial: Bool = true
-    var showQuickContinueOnDial: Bool = true
-
-    var enablePrayerDialPage: Bool = true
-    var enableQuranBrowserPage: Bool = true
-    var enableTasbihPage: Bool = true
-    var enableQiblaPage: Bool = true
-
     var contentMode: QuranWatchContentMode = .arabicAndTranslation
     var arabicFont: QuranWatchArabicFont = .amiri
     var arabicFontSize: Double = 21.0
@@ -746,6 +759,8 @@ struct QuranWatchCustomizationConfig: Codable, Equatable, Hashable, Sendable {
     var showTransliteration: Bool = false
     var showBismillahHeader: Bool = true
 
+    var adhanNotificationsEnabled: Bool = true
+    var adhanEnabledPrayers: [String] = Self.defaultAdhanPrayers
     var crownHapticsEnabled: Bool = true
 
     init() {}
@@ -753,21 +768,19 @@ struct QuranWatchCustomizationConfig: Codable, Equatable, Hashable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.backdropStyle = (try? c.decodeIfPresent(QuranWatchBackdropStyle.self, forKey: .backdropStyle)) ?? .matchAppTheme
-        self.showMoonOnDial = (try? c.decodeIfPresent(Bool.self, forKey: .showMoonOnDial)) ?? true
-        self.showHijriOnDial = (try? c.decodeIfPresent(Bool.self, forKey: .showHijriOnDial)) ?? true
-        self.showStreakOnDial = (try? c.decodeIfPresent(Bool.self, forKey: .showStreakOnDial)) ?? true
-        self.showQuickContinueOnDial = (try? c.decodeIfPresent(Bool.self, forKey: .showQuickContinueOnDial)) ?? true
-        self.enablePrayerDialPage = (try? c.decodeIfPresent(Bool.self, forKey: .enablePrayerDialPage)) ?? true
-        self.enableQuranBrowserPage = (try? c.decodeIfPresent(Bool.self, forKey: .enableQuranBrowserPage)) ?? true
-        self.enableTasbihPage = (try? c.decodeIfPresent(Bool.self, forKey: .enableTasbihPage)) ?? true
-        self.enableQiblaPage = (try? c.decodeIfPresent(Bool.self, forKey: .enableQiblaPage)) ?? true
         self.contentMode = (try? c.decodeIfPresent(QuranWatchContentMode.self, forKey: .contentMode)) ?? .arabicAndTranslation
         self.arabicFont = (try? c.decodeIfPresent(QuranWatchArabicFont.self, forKey: .arabicFont)) ?? .amiri
         self.arabicFontSize = min(30.0, max(17.0, (try? c.decodeIfPresent(Double.self, forKey: .arabicFontSize)) ?? 21.0))
         self.translationFontSize = min(16.5, max(10.5, (try? c.decodeIfPresent(Double.self, forKey: .translationFontSize)) ?? 12.5))
         self.showTransliteration = (try? c.decodeIfPresent(Bool.self, forKey: .showTransliteration)) ?? false
         self.showBismillahHeader = (try? c.decodeIfPresent(Bool.self, forKey: .showBismillahHeader)) ?? true
+        self.adhanNotificationsEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .adhanNotificationsEnabled)) ?? true
+        self.adhanEnabledPrayers = (try? c.decodeIfPresent([String].self, forKey: .adhanEnabledPrayers)) ?? Self.defaultAdhanPrayers
         self.crownHapticsEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .crownHapticsEnabled)) ?? true
+    }
+
+    func isPrayerAdhanEnabled(_ rawPrayer: String) -> Bool {
+        adhanNotificationsEnabled && adhanEnabledPrayers.contains(rawPrayer)
     }
 }
 

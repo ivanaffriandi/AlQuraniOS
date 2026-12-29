@@ -1,8 +1,9 @@
 import SwiftUI
 
-// MARK: - Al-Qur'an for Apple Watch
-// - 100% Customizable from the iPhone App (Theme, Pages, Home Elements, Fonts, Sizes, Modes, Language)
-// - Pure Scrollable Surah Reader (Zero Next/Prev buttons, Zero Aa button, Zero 94:5 / Juz metadata clutter, Strictly Right-Aligned Arabic!)
+// MARK: - Al-Qur'an for Apple Watch (Clean 3-Pillar Architecture: Al-Qur'an · Tasbih · Notif Adzan)
+// - 1-Tap Bottom Liquid Glass Dock for instant access to Al-Qur'an (List 114 Surahs + Search), Tasbih, and Adzan Notifications
+// - Pure Scrollable Surah Reader (Zero Next/Prev buttons, Zero Aa button, Zero 94:5/Juz metadata, 100% Flush Right-Aligned Arabic!)
+// - 15 Rich Colorful, Light & Atmospheric Themes + Automatic App Language Sync
 
 @main
 struct AlQuranWatchApp: App {
@@ -21,56 +22,64 @@ struct AlQuranWatchApp: App {
     }
 }
 
-private enum WatchPageID: String, Hashable, Identifiable {
-    case sanctuary
+enum WatchFeatureTab: String, CaseIterable, Identifiable {
     case quran
     case tasbih
-    case qibla
+    case adhan
 
     var id: String { rawValue }
+
+    func symbolName(selected: Bool) -> String {
+        switch self {
+        case .quran: return selected ? "book.closed.fill" : "book.closed"
+        case .tasbih: return "circle.dotted"
+        case .adhan: return selected ? "bell.fill" : "bell"
+        }
+    }
+
+    func title(for lang: AppLanguage) -> String {
+        switch self {
+        case .quran: return "Al-Qur'an"
+        case .tasbih: return "Tasbih"
+        case .adhan: return AppLanguage.m(lang, en: "Adhan", id: "Adzan", ms: "Azan")
+        }
+    }
 }
 
 struct WatchRootShellView: View {
     @EnvironmentObject private var repository: WatchQuranRepository
     @EnvironmentObject private var store: WatchQuranStore
-    @State private var selectedPage: WatchPageID = .sanctuary
-
-    private var enabledPages: [WatchPageID] {
-        let cfg = store.watchConfig
-        var list: [WatchPageID] = []
-        if cfg.enablePrayerDialPage { list.append(.sanctuary) }
-        if cfg.enableQuranBrowserPage { list.append(.quran) }
-        if cfg.enableTasbihPage { list.append(.tasbih) }
-        if cfg.enableQiblaPage { list.append(.qibla) }
-        return list.isEmpty ? [.quran] : list
-    }
+    @State private var selectedTab: WatchFeatureTab = .quran
 
     var body: some View {
-        let pages = enabledPages
+        let p = store.resolvedPalette
+        let cfg = store.watchConfig
+
         NavigationStack {
-            TabView(selection: $selectedPage) {
-                ForEach(pages) { page in
-                    switch page {
-                    case .sanctuary:
-                        WatchSanctuaryDialPage()
-                            .tag(WatchPageID.sanctuary)
+            ZStack(alignment: .bottom) {
+                WatchAtmosphericBackdrop(
+                    backdropStyle: cfg.backdropStyle,
+                    appThemeRaw: store.appThemeRaw
+                )
+
+                Group {
+                    switch selectedTab {
                     case .quran:
-                        WatchQuranBrowserPage()
-                            .tag(WatchPageID.quran)
+                        WatchQuranHomePage()
                     case .tasbih:
                         WatchCrownTasbihPage()
-                            .tag(WatchPageID.tasbih)
-                    case .qibla:
-                        WatchQiblaAndSchedulePage()
-                            .tag(WatchPageID.qibla)
+                    case .adhan:
+                        WatchAdhanAlertsPage()
                     }
                 }
-            }
-            .tabViewStyle(.verticalPage)
-            .onChange(of: pages) { _, nextPages in
-                if !nextPages.contains(selectedPage), let first = nextPages.first {
-                    selectedPage = first
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                // Always-Accessible Native Liquid Glass 3-Feature Capsule Dock (Qur'an · Tasbih · Adzan)
+                WatchBottomFeatureDock(
+                    selectedTab: $selectedTab,
+                    palette: p,
+                    hapticsEnabled: cfg.crownHapticsEnabled
+                )
             }
             .navigationDestination(item: $store.activeReaderTarget) { target in
                 WatchSurahReaderView(
@@ -82,320 +91,274 @@ struct WatchRootShellView: View {
     }
 }
 
-// MARK: - Page 1: Minimalist Sanctuary Overview (Fully Customizable from iPhone App!)
-
-struct WatchSanctuaryDialPage: View {
-    @EnvironmentObject private var repository: WatchQuranRepository
-    @EnvironmentObject private var store: WatchQuranStore
-    @State private var showPrayerSchedule: Bool = false
+private struct WatchBottomFeatureDock: View {
+    @Binding var selectedTab: WatchFeatureTab
+    let palette: WatchThemePalette
+    let hapticsEnabled: Bool
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0)) { context in
-            let now = context.date
-            let lang = store.language
-            let cfg = store.watchConfig
-            let prayerSnap = QuranPrayerCalculator.snapshot(
-                now: now,
-                presetID: store.prayerCityPresetID,
-                deviceTimeZone: .current
-            )
-            let hijri = QuranWidgetSharedBridge.canonicalHijriInfo(
-                for: now,
-                methodRaw: store.hijriMethodRaw,
-                dayOffset: store.hijriDayOffset,
-                lang: lang
-            )
-            let canonical = QuranWidgetSharedBridge.canonicalSurahNames(for: store.lastSurahNumber)
-            let surahTitle = repository.surah(store.lastSurahNumber)?.name ?? canonical.latin
-            let obligatory = prayerSnap.todayEntries.filter(\.kind.isObligatory)
-            let currentEntered = obligatory.filter { now >= $0.time }.last?.kind
-
-            ZStack {
-                WatchAtmosphericBackdrop(
-                    activePrayer: currentEntered ?? prayerSnap.nextPrayer.kind,
-                    backdropStyle: cfg.backdropStyle,
-                    appThemeRaw: store.appThemeRaw
-                )
-
-                VStack(alignment: .leading, spacing: 0) {
-                    if cfg.showMoonOnDial || cfg.showHijriOnDial || cfg.showStreakOnDial {
-                        HStack(spacing: 8) {
-                            if cfg.showMoonOnDial {
-                                WatchSelenographicMoonView(hijriDay: hijri.day, diameter: 26)
-                            }
-
-                            VStack(alignment: .leading, spacing: 1) {
-                                if cfg.showHijriOnDial {
-                                    Text("\(hijri.day) \(hijri.monthName)")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(Color.white.opacity(0.90))
-                                }
-
-                                if cfg.showStreakOnDial && store.streakDays > 0 {
-                                    Text("\(store.streakDays) \(AppLanguage.m(lang, en: "days", id: "hari", ms: "hari"))")
-                                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                                        .foregroundStyle(Color.white.opacity(0.52))
-                                }
-                            }
-
-                            Spacer(minLength: 0)
-                        }
+        HStack(spacing: 4) {
+            ForEach(WatchFeatureTab.allCases) { tab in
+                let active = (selectedTab == tab)
+                Button {
+                    guard selectedTab != tab else { return }
+                    WatchHaptics.click(enabled: hapticsEnabled)
+                    withAnimation(.spring(duration: 0.25, bounce: 0.08)) {
+                        selectedTab = tab
                     }
-
-                    Spacer(minLength: 6)
-
-                    Button {
-                        WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
-                        showPrayerSchedule = true
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(prayerSnap.nextPrayer.kind.title(for: lang)) · \(prayerSnap.formattedTime(prayerSnap.nextPrayer.time))")
-                                .font(.system(size: 12, weight: .medium).monospacedDigit())
-                                .foregroundStyle(Color.white.opacity(0.64))
-
-                            Text("-\(prayerSnap.formattedCountdown)")
-                                .font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
-                                .tracking(-0.7)
-                                .foregroundStyle(Color.white)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
-
-                    Spacer(minLength: 8)
-
-                    if cfg.showQuickContinueOnDial {
-                        Button {
-                            store.openLastRead()
-                        } label: {
-                            HStack(spacing: 7) {
-                                Image(systemName: "book.fill")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(Color.white.opacity(0.85))
-
-                                Text(surahTitle)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(Color.white)
-                                    .minimumScaleFactor(0.85)
-
-                                Spacer(minLength: 2)
-
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(Color.white.opacity(0.55))
+                } label: {
+                    Image(systemName: tab.symbolName(selected: active))
+                        .font(.system(size: 13, weight: active ? .semibold : .medium))
+                        .foregroundStyle(active ? palette.primaryInk : palette.secondaryInk)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 29)
+                        .background {
+                            if active {
+                                Capsule(style: .continuous)
+                                    .fill(
+                                        palette.isLightCanvas
+                                            ? palette.accent.opacity(0.16)
+                                            : Color.white.opacity(0.20)
+                                    )
                             }
-                            .padding(.horizontal, 13)
-                            .frame(height: 36)
-                            .watchGlassCapsule(prominent: true)
                         }
-                        .buttonStyle(.plain)
-                    }
+                        .contentShape(Capsule(style: .continuous))
                 }
-                .padding(.horizontal, 11)
-                .padding(.top, 4)
-                .padding(.bottom, 7)
-            }
-            .sheet(isPresented: $showPrayerSchedule) {
-                WatchPrayerScheduleSheet(prayerSnap: prayerSnap, now: now)
-                    .environmentObject(store)
+                .buttonStyle(.plain)
             }
         }
+        .padding(3.5)
+        .frame(height: 36)
+        .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+        .watchGlassCapsule(prominent: false, isLight: palette.isLightCanvas)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 3)
     }
 }
 
-// MARK: - Page 2: Clean Minimalist Al-Qur'an Browser (114 Surahs · 30 Juz · Search)
+// MARK: - Feature 1: Al-Qur'an (Instant Continue + Prominent Search + Full 114 Surah & 30 Juz List!)
 
-struct WatchQuranBrowserPage: View {
+struct WatchQuranHomePage: View {
     @EnvironmentObject private var repository: WatchQuranRepository
     @EnvironmentObject private var store: WatchQuranStore
 
-    private enum BrowseSection: String, CaseIterable, Identifiable {
+    private enum BrowseMode: String, CaseIterable, Identifiable {
         case surah
         case juz
-
         var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .surah: return "Surah"
-            case .juz: return "Juz"
-            }
-        }
     }
 
-    @State private var section: BrowseSection = .surah
-    @State private var isSearchVisible: Bool = false
+    @State private var browseMode: BrowseMode = .surah
     @State private var searchText: String = ""
+    @State private var isSearchExpanded: Bool = false
 
     var body: some View {
         let lang = store.language
         let cfg = store.watchConfig
+        let p = store.resolvedPalette
+        let canonical = QuranWidgetSharedBridge.canonicalSurahNames(for: store.lastSurahNumber)
+        let lastSurahTitle = repository.surah(store.lastSurahNumber)?.name ?? canonical.latin
         let quickJump = repository.parseQuickJump(searchText)
+        let trimmedQuery = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        ZStack {
-            WatchAtmosphericBackdrop(
-                activePrayer: .isha,
-                backdropStyle: cfg.backdropStyle,
-                appThemeRaw: store.appThemeRaw
-            )
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 7) {
+                // Top Action Row: 1-Tap Continue Reading + 1-Tap Search Button
+                HStack(spacing: 6) {
+                    Button {
+                        store.openLastRead()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "book.closed.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(p.isLightCanvas ? p.accent : p.primaryInk.opacity(0.90))
 
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 7) {
+                            Text(lastSurahTitle)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(p.primaryInk)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.82)
+
+                            Spacer(minLength: 2)
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(p.secondaryInk)
+                        }
+                        .padding(.horizontal, 11)
+                        .frame(height: 34)
+                        .watchGlassCapsule(prominent: true, isLight: p.isLightCanvas)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
+                        withAnimation(.spring(duration: 0.25)) {
+                            isSearchExpanded.toggle()
+                            if !isSearchExpanded {
+                                searchText = ""
+                            }
+                        }
+                    } label: {
+                        Image(systemName: isSearchExpanded ? "xmark" : "magnifyingglass")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(p.primaryInk)
+                            .frame(width: 34, height: 34)
+                            .watchGlassOrb(prominent: isSearchExpanded, isLight: p.isLightCanvas)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // Instant Native Search Field (Surah Name or Surah:Ayah like 18 / 2:255)
+                if isSearchExpanded {
+                    TextField(
+                        AppLanguage.m(lang, en: "Search Surah or 2:255", id: "Cari Surah / 2:255", ms: "Cari Surah / 2:255"),
+                        text: $searchText
+                    )
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(p.primaryInk)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                    .frame(height: 33)
+                    .watchGlassCapsule(isLight: p.isLightCanvas)
+                } else {
+                    // Clean 114 Surah / 30 Juz Switcher
                     HStack(spacing: 6) {
-                        ForEach(BrowseSection.allCases) { item in
-                            let selected = (section == item && !isSearchVisible)
+                        ForEach(BrowseMode.allCases) { mode in
+                            let selected = (browseMode == mode)
+                            let titleText = (mode == .surah)
+                                ? "114 Surah"
+                                : AppLanguage.m(lang, en: "30 Juz", id: "30 Juz", ms: "30 Juzuk")
                             Button {
+                                guard browseMode != mode else { return }
                                 WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
-                                withAnimation(.spring(duration: 0.26)) {
-                                    section = item
-                                    isSearchVisible = false
-                                    searchText = ""
+                                withAnimation(.spring(duration: 0.24)) {
+                                    browseMode = mode
                                 }
                             } label: {
-                                Text(item.title)
-                                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                                    .foregroundStyle(Color.white.opacity(selected ? 1.0 : 0.62))
+                                Text(titleText)
+                                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                                    .foregroundStyle(selected ? p.primaryInk : p.secondaryInk)
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 31)
-                                    .watchGlassCapsule(prominent: selected)
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        Button {
-                            WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
-                            withAnimation(.spring(duration: 0.26)) {
-                                isSearchVisible.toggle()
-                                if !isSearchVisible {
-                                    searchText = ""
-                                }
-                            }
-                        } label: {
-                            Image(systemName: isSearchVisible ? "xmark" : "magnifyingglass")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.88))
-                                .frame(width: 31, height: 31)
-                                .watchGlassOrb(prominent: isSearchVisible)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if isSearchVisible {
-                        TextField(
-                            AppLanguage.m(lang, en: "Search Surah", id: "Cari Surah", ms: "Cari Surah"),
-                            text: $searchText
-                        )
-                        .font(.system(size: 12.5))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding(.horizontal, 12)
-                        .frame(height: 33)
-                        .watchGlassCapsule()
-                    }
-
-                    if let quickJump {
-                        let sObj = repository.surah(quickJump.surahNumber)
-                        Button {
-                            store.openSurah(quickJump.surahNumber, ayah: quickJump.initialAyah)
-                        } label: {
-                            HStack {
-                                Text(sObj?.name ?? "Surah \(quickJump.surahNumber)")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(Color.white)
-                                Spacer()
-                                Image(systemName: "arrow.right")
-                                    .font(.system(size: 10.5, weight: .bold))
-                                    .foregroundStyle(Color.white.opacity(0.7))
-                            }
-                            .padding(.horizontal, 12)
-                            .frame(height: 34)
-                            .watchGlassCapsule(prominent: true)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if !repository.isLoaded {
-                        HStack {
-                            Spacer()
-                            ProgressView()
-                            Spacer()
-                        }
-                        .padding(.vertical, 16)
-                    } else if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        ForEach(repository.filterSurahs(searchText)) { surah in
-                            minimalSurahRow(surah, lang: lang, fontChoice: cfg.arabicFont)
-                        }
-                    } else if section == .surah {
-                        ForEach(repository.surahs) { surah in
-                            minimalSurahRow(surah, lang: lang, fontChoice: cfg.arabicFont)
-                        }
-                    } else {
-                        ForEach(repository.juzList) { jInfo in
-                            Button {
-                                store.openSurah(jInfo.startSurahNumber, ayah: jInfo.startAyahNumber)
-                            } label: {
-                                HStack(spacing: 8) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Juz \(jInfo.juz)")
-                                            .font(.system(size: 13, weight: .semibold))
-                                            .foregroundStyle(Color.white)
-                                        Text(jInfo.startSurahName)
-                                            .font(.system(size: 10.5))
-                                            .foregroundStyle(Color.white.opacity(0.54))
-                                    }
-                                    Spacer(minLength: 4)
-                                    Text("\u{200F}\(jInfo.startSurahArabic)")
-                                        .font(WatchQuranRepository.arabicFont(choice: cfg.arabicFont, size: 15.5))
-                                        .foregroundStyle(Color.white.opacity(0.88))
-                                }
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 8.5)
-                                .watchGlassCard(cornerRadius: 14)
+                                    .frame(height: 29)
+                                    .watchGlassCapsule(prominent: selected, isLight: p.isLightCanvas)
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
-                .padding(.horizontal, 9)
-                .padding(.bottom, 14)
+
+                if let quickJump {
+                    let sObj = repository.surah(quickJump.surahNumber)
+                    Button {
+                        store.openSurah(quickJump.surahNumber, ayah: quickJump.initialAyah)
+                    } label: {
+                        HStack {
+                            Text(sObj?.name ?? "Surah \(quickJump.surahNumber)")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(p.primaryInk)
+                            Spacer()
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(p.secondaryInk)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .watchGlassCapsule(prominent: true, isLight: p.isLightCanvas)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // Full 114 Surah List or 30 Juz List
+                if !repository.isLoaded {
+                    HStack {
+                        Spacer()
+                        ProgressView()
+                        Spacer()
+                    }
+                    .padding(.vertical, 16)
+                } else if !trimmedQuery.isEmpty {
+                    ForEach(repository.filterSurahs(trimmedQuery)) { surah in
+                        surahListRow(surah, lang: lang, fontChoice: cfg.arabicFont, palette: p)
+                    }
+                } else if browseMode == .surah {
+                    ForEach(repository.surahs) { surah in
+                        surahListRow(surah, lang: lang, fontChoice: cfg.arabicFont, palette: p)
+                    }
+                } else {
+                    ForEach(repository.juzList) { jInfo in
+                        Button {
+                            store.openSurah(jInfo.startSurahNumber, ayah: jInfo.startAyahNumber)
+                        } label: {
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Juz \(jInfo.juz)")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(p.primaryInk)
+                                    Text(jInfo.startSurahName)
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(p.secondaryInk)
+                                }
+                                Spacer(minLength: 4)
+                                Text("\u{200F}\(jInfo.startSurahArabic)")
+                                    .font(WatchQuranRepository.arabicFont(choice: cfg.arabicFont, size: 15.5))
+                                    .foregroundStyle(p.primaryInk.opacity(0.90))
+                            }
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 8)
+                            .watchGlassCard(cornerRadius: 14, isLight: p.isLightCanvas)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
+            .padding(.horizontal, 9)
+            .padding(.top, 2)
+            .padding(.bottom, 48)
         }
     }
 
     @ViewBuilder
-    private func minimalSurahRow(_ surah: WatchSurah, lang: AppLanguage, fontChoice: QuranWatchArabicFont) -> some View {
+    private func surahListRow(
+        _ surah: WatchSurah,
+        lang: AppLanguage,
+        fontChoice: QuranWatchArabicFont,
+        palette p: WatchThemePalette
+    ) -> some View {
         let verseWord = AppLanguage.m(lang, en: "verses", id: "ayat", ms: "ayat")
         Button {
             let startAyah = (surah.number == store.lastSurahNumber) ? store.lastAyahNumber : 1
             store.openSurah(surah.number, ayah: startAyah)
         } label: {
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 1.5) {
                     Text("\(surah.number). \(surah.name)")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.white)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(p.primaryInk)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Text("\(surah.ayahCount) \(verseWord)")
-                        .font(.system(size: 10.5, weight: .regular).monospacedDigit())
-                        .foregroundStyle(Color.white.opacity(0.50))
+                        .font(.system(size: 10.2, weight: .regular).monospacedDigit())
+                        .foregroundStyle(p.secondaryInk)
                 }
 
                 Spacer(minLength: 4)
 
                 Text("\u{200F}\(surah.arabicName)")
-                    .font(WatchQuranRepository.arabicFont(choice: fontChoice, size: 16))
-                    .foregroundStyle(Color.white.opacity(0.88))
+                    .font(WatchQuranRepository.arabicFont(choice: fontChoice, size: 15.5))
+                    .foregroundStyle(p.primaryInk.opacity(0.90))
+                    .environment(\.layoutDirection, .leftToRight)
             }
             .padding(.horizontal, 11)
-            .padding(.vertical, 8.5)
-            .watchGlassCard(cornerRadius: 14)
+            .padding(.vertical, 8)
+            .watchGlassCard(cornerRadius: 14, isLight: p.isLightCanvas)
         }
         .buttonStyle(.plain)
     }
 }
 
-// MARK: - Pure Scrollable Surah Reader (Zero Next/Prev · Zero Aa · Mode Switch Button · Zero 94:5/Juz Clutter · Strictly Right-Aligned Arabic!)
+// MARK: - Pure Scrollable Surah Reader (Zero Next/Prev · Zero Aa · Mode Switch + Quick Surah List/Search · 100% Rata Kanan!)
 
 private struct WatchEquatableVerseRow: View, Equatable {
     let ayah: WatchAyah
@@ -406,6 +369,7 @@ private struct WatchEquatableVerseRow: View, Equatable {
     let translationSize: Double
     let showTransliteration: Bool
     let isLastInSurah: Bool
+    let palette: WatchThemePalette
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.ayah.globalNumber == rhs.ayah.globalNumber
@@ -416,15 +380,15 @@ private struct WatchEquatableVerseRow: View, Equatable {
             && abs(lhs.translationSize - rhs.translationSize) < 0.05
             && lhs.showTransliteration == rhs.showTransliteration
             && lhs.isLastInSurah == rhs.isLastInSurah
+            && lhs.palette == rhs.palette
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // 1. Arabic Verse — 100% Strictly Flush Right-Aligned (`rata kanan mutlak`)!
             if contentMode != .translationOnly {
                 Text(WatchArabicNumerals.rtlVerseLine(arabic: ayah.arabic, ayahNumber: ayah.number))
                     .font(WatchQuranRepository.arabicFont(choice: arabicFont, size: CGFloat(arabicSize)))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(palette.primaryInk)
                     .multilineTextAlignment(.trailing)
                     .lineSpacing(5.5)
                     .fixedSize(horizontal: false, vertical: true)
@@ -432,23 +396,21 @@ private struct WatchEquatableVerseRow: View, Equatable {
                     .environment(\.layoutDirection, .leftToRight)
             }
 
-            // 2. Optional Latin Transliteration (Controlled from iPhone App)
             if showTransliteration && contentMode != .translationOnly && !ayah.transliteration.isEmpty {
                 Text(ayah.transliteration)
                     .font(.system(size: max(10.5, CGFloat(translationSize) - 1.0), weight: .regular).italic())
-                    .foregroundStyle(Color.white.opacity(0.60))
+                    .foregroundStyle(palette.secondaryInk)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            // 3. Complete Uncut Translation (Matching App Language Automatically!)
             if contentMode != .arabicOnly {
                 let rawTrans = ayah.translation(for: language)
                 let displayTrans = (contentMode == .translationOnly) ? "\(ayah.number). \(rawTrans)" : rawTrans
                 Text(displayTrans)
                     .font(.system(size: CGFloat(translationSize), weight: .regular))
-                    .foregroundStyle(Color.white.opacity(contentMode == .translationOnly ? 0.90 : 0.74))
+                    .foregroundStyle(contentMode == .translationOnly ? palette.primaryInk : palette.secondaryInk)
                     .multilineTextAlignment(.leading)
                     .lineSpacing(2.2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -457,7 +419,7 @@ private struct WatchEquatableVerseRow: View, Equatable {
 
             if !isLastInSurah {
                 Divider()
-                    .overlay(Color.white.opacity(0.09))
+                    .overlay(palette.hairline)
                     .padding(.top, 3)
             }
         }
@@ -473,6 +435,8 @@ struct WatchSurahReaderView: View {
 
     @State private var currentSurahNumber: Int = 1
     @State private var latestVisibleAyahNumber: Int = 1
+    @State private var showSurahQuickPicker: Bool = false
+    @State private var quickPickerSearch: String = ""
     @State private var modeBannerText: String? = nil
     @State private var modeBannerTask: Task<Void, Never>? = nil
 
@@ -483,21 +447,21 @@ struct WatchSurahReaderView: View {
     private func modeTitle(_ mode: QuranWatchContentMode, lang: AppLanguage) -> String {
         switch mode {
         case .arabicAndTranslation:
-            return AppLanguage.m(lang, en: "Arabic & Translation", id: "Arab & Terjemahan", ms: "Arab & Terjemahan")
+            return AppLanguage.m(lang, en: "Arabic & Meaning", id: "Arab & Arti", ms: "Arab & Makna")
         case .arabicOnly:
             return AppLanguage.m(lang, en: "Arabic Only", id: "Arab Saja", ms: "Arab Sahaja")
         case .translationOnly:
-            return AppLanguage.m(lang, en: "Translation Only", id: "Terjemahan Saja", ms: "Terjemahan Sahaja")
+            return AppLanguage.m(lang, en: "Meaning Only", id: "Arti Saja", ms: "Makna Sahaja")
         }
     }
 
     var body: some View {
         let lang = store.language
         let cfg = store.watchConfig
+        let p = store.resolvedPalette
 
         ZStack(alignment: .top) {
             WatchAtmosphericBackdrop(
-                activePrayer: .isha,
                 backdropStyle: cfg.backdropStyle,
                 appThemeRaw: store.appThemeRaw
             )
@@ -506,11 +470,35 @@ struct WatchSurahReaderView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 14) {
-                            // Optional Bismillah Header (Strictly Right/Center Clean Calligraphy — Zero Surah:Ayah or Juz text!)
+                            // Tappable Minimalist Surah Header Pill -> Opens 114 Surah List & Search Immediately!
+                            Button {
+                                WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
+                                quickPickerSearch = ""
+                                showSurahQuickPicker = true
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "list.bullet")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(p.secondaryInk)
+                                    Text(surah.name)
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(p.primaryInk)
+                                    Image(systemName: "magnifyingglass")
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(p.secondaryInk)
+                                }
+                                .padding(.horizontal, 11)
+                                .frame(height: 27)
+                                .watchGlassCapsule(isLight: p.isLightCanvas)
+                            }
+                            .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity, alignment: .center)
+
+                            // Optional Bismillah Header (Strictly Right-Aligned — Zero 94:5 or Juz text!)
                             if cfg.showBismillahHeader && surah.showHeaderBismillah && surah.number != 1 && surah.number != 9 && cfg.contentMode != .translationOnly {
                                 Text(WatchQuranRepository.bismillahArabic)
                                     .font(WatchQuranRepository.arabicFont(choice: cfg.arabicFont, size: max(16.5, CGFloat(cfg.arabicFontSize) - 3.0)))
-                                    .foregroundStyle(Color.white.opacity(0.84))
+                                    .foregroundStyle(p.primaryInk.opacity(0.86))
                                     .multilineTextAlignment(.trailing)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -527,7 +515,8 @@ struct WatchSurahReaderView: View {
                                     arabicSize: cfg.arabicFontSize,
                                     translationSize: cfg.translationFontSize,
                                     showTransliteration: cfg.showTransliteration,
-                                    isLastInSurah: ayah.number == surah.ayahCount
+                                    isLastInSurah: ayah.number == surah.ayahCount,
+                                    palette: p
                                 )
                                 .equatable()
                                 .id(ayah.number)
@@ -537,7 +526,6 @@ struct WatchSurahReaderView: View {
                                 }
                             }
 
-                            // Seamless Next-Surah Flow Capsule at the End of the Surah
                             if surah.number < 114, let nextS = repository.surah(surah.number + 1) {
                                 Button {
                                     currentSurahNumber = nextS.number
@@ -557,17 +545,17 @@ struct WatchSurahReaderView: View {
                                         Image(systemName: "chevron.right")
                                             .font(.system(size: 10, weight: .bold))
                                     }
-                                    .foregroundStyle(Color.white)
+                                    .foregroundStyle(p.primaryInk)
                                     .padding(.horizontal, 14)
                                     .frame(height: 35)
-                                    .watchGlassCapsule(prominent: true)
+                                    .watchGlassCapsule(prominent: true, isLight: p.isLightCanvas)
                                 }
                                 .buttonStyle(.plain)
                                 .padding(.top, 4)
                             }
                         }
                         .padding(.horizontal, 11)
-                        .padding(.top, 4)
+                        .padding(.top, 2)
                         .padding(.bottom, 16)
                     }
                     .onAppear {
@@ -592,14 +580,13 @@ struct WatchSurahReaderView: View {
                 ProgressView()
             }
 
-            // Ephemeral Minimalist Liquid Glass Mode Toast When Cycling Reading Modes
             if let banner = modeBannerText {
                 Text(banner)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(p.primaryInk)
                     .padding(.horizontal, 12)
                     .frame(height: 26)
-                    .watchGlassCapsule(prominent: true)
+                    .watchGlassCapsule(prominent: true, isLight: p.isLightCanvas)
                     .padding(.top, 4)
                     .transition(.opacity.combined(with: .scale(scale: 0.92)))
                     .allowsHitTesting(false)
@@ -625,14 +612,70 @@ struct WatchSurahReaderView: View {
                 } label: {
                     Image(systemName: cfg.contentMode.modeSymbolName)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(p.primaryInk)
+                }
+            }
+        }
+        .sheet(isPresented: $showSurahQuickPicker) {
+            ZStack {
+                WatchAtmosphericBackdrop(
+                    backdropStyle: cfg.backdropStyle,
+                    appThemeRaw: store.appThemeRaw
+                )
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 6.5) {
+                        TextField(
+                            AppLanguage.m(lang, en: "Search Surah", id: "Cari Surah", ms: "Cari Surah"),
+                            text: $quickPickerSearch
+                        )
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(p.primaryInk)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(.horizontal, 12)
+                        .frame(height: 33)
+                        .watchGlassCapsule(isLight: p.isLightCanvas)
+
+                        let list = quickPickerSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? repository.surahs
+                            : repository.filterSurahs(quickPickerSearch)
+
+                        ForEach(list) { s in
+                            Button {
+                                WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
+                                currentSurahNumber = s.number
+                                latestVisibleAyahNumber = 1
+                                if let firstA = s.ayahs.first {
+                                    store.flushReadingSpotImmediately(surah: s, ayah: firstA)
+                                }
+                                showSurahQuickPicker = false
+                            } label: {
+                                HStack {
+                                    Text("\(s.number). \(s.name)")
+                                        .font(.system(size: 12.5, weight: s.number == currentSurahNumber ? .bold : .medium))
+                                        .foregroundStyle(p.primaryInk)
+                                    Spacer(minLength: 4)
+                                    Text("\u{200F}\(s.arabicName)")
+                                        .font(WatchQuranRepository.arabicFont(choice: cfg.arabicFont, size: 15))
+                                        .foregroundStyle(p.primaryInk.opacity(0.88))
+                                        .environment(\.layoutDirection, .leftToRight)
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7.5)
+                                .watchGlassCard(cornerRadius: 13, prominent: s.number == currentSurahNumber, isLight: p.isLightCanvas)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
                 }
             }
         }
     }
 }
 
-// MARK: - Page 3: Minimalist Digital Crown Tasbih (Continuous Hair-Thin Ring · Zero Dots)
+// MARK: - Feature 2: Minimalist Digital Crown Tasbih (Continuous Hair-Thin Ring · Zero Dots)
 
 struct WatchCrownTasbihPage: View {
     @EnvironmentObject private var store: WatchQuranStore
@@ -643,6 +686,7 @@ struct WatchCrownTasbihPage: View {
 
     var body: some View {
         let cfg = store.watchConfig
+        let p = store.resolvedPalette
         let dhikr = store.currentDhikr
         let cycle = max(1, store.tasbihCycle)
         let within = store.tasbihCount % cycle
@@ -650,52 +694,47 @@ struct WatchCrownTasbihPage: View {
         let progress = min(1.0, max(0.0, CGFloat(displayWithin) / CGFloat(cycle)))
 
         GeometryReader { geo in
-            let ringSize = min(geo.size.width, geo.size.height) - 22
+            let ringSize = max(96, min(geo.size.width - 26, geo.size.height - 54))
 
             ZStack {
-                WatchAtmosphericBackdrop(
-                    activePrayer: .isha,
-                    backdropStyle: cfg.backdropStyle,
-                    appThemeRaw: store.appThemeRaw
-                )
-
                 ZStack {
                     Circle()
-                        .stroke(Color.white.opacity(0.10), lineWidth: 2.2)
+                        .stroke(p.hairline, lineWidth: 2.3)
 
                     Circle()
                         .trim(from: 0, to: progress)
                         .stroke(
-                            Color.white.opacity(0.88),
-                            style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+                            p.isLightCanvas ? p.accent : p.primaryInk.opacity(0.90),
+                            style: StrokeStyle(lineWidth: 2.3, lineCap: .round)
                         )
                         .rotationEffect(.degrees(-90))
                         .animation(.spring(duration: 0.24, bounce: 0.04), value: progress)
                 }
                 .frame(width: ringSize, height: ringSize)
-                .offset(y: 4)
+                .offset(y: -14)
                 .allowsHitTesting(false)
 
-                VStack(spacing: 2) {
+                VStack(spacing: 1.5) {
                     Text("\u{200F}\(dhikr.arabic)")
-                        .font(WatchQuranRepository.arabicFont(choice: cfg.arabicFont, size: 17.5))
-                        .foregroundStyle(Color.white.opacity(0.88))
+                        .font(WatchQuranRepository.arabicFont(choice: cfg.arabicFont, size: 16.5))
+                        .foregroundStyle(p.primaryInk.opacity(0.92))
                         .multilineTextAlignment(.center)
                         .minimumScaleFactor(0.72)
-                        .frame(maxWidth: ringSize * 0.74)
+                        .frame(maxWidth: ringSize * 0.76)
 
                     Text("\(displayWithin)")
-                        .font(.system(size: 32, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(Color.white)
+                        .font(.system(size: 29, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(p.primaryInk)
                         .contentTransition(.numericText())
 
                     Text("\(dhikr.latin) · \(cycle)")
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
-                        .foregroundStyle(Color.white.opacity(0.50))
-                        .minimumScaleFactor(0.80)
-                        .frame(maxWidth: ringSize * 0.74)
+                        .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(p.secondaryInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.76)
+                        .frame(maxWidth: ringSize * 0.76)
                 }
-                .offset(y: 4)
+                .offset(y: -14)
                 .contentShape(Circle())
                 .onTapGesture {
                     store.incrementTasbih()
@@ -707,11 +746,11 @@ struct WatchCrownTasbihPage: View {
                             WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
                             showPhrasePicker = true
                         } label: {
-                            Image(systemName: "line.3.horizontal")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.88))
-                                .frame(width: 28, height: 28)
-                                .watchGlassOrb()
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(p.primaryInk)
+                                .frame(width: 29, height: 29)
+                                .watchGlassOrb(isLight: p.isLightCanvas)
                         }
                         .buttonStyle(.plain)
 
@@ -721,14 +760,14 @@ struct WatchCrownTasbihPage: View {
                             store.resetTasbih()
                         } label: {
                             Image(systemName: "arrow.counterclockwise")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.82))
-                                .frame(width: 28, height: 28)
-                                .watchGlassOrb()
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(p.primaryInk.opacity(0.86))
+                                .frame(width: 29, height: 29)
+                                .watchGlassOrb(isLight: p.isLightCanvas)
                         }
                         .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, 10)
                     .padding(.top, 2)
 
                     Spacer()
@@ -753,231 +792,168 @@ struct WatchCrownTasbihPage: View {
             }
         }
         .sheet(isPresented: $showPhrasePicker) {
+            ZStack {
+                WatchAtmosphericBackdrop(
+                    backdropStyle: cfg.backdropStyle,
+                    appThemeRaw: store.appThemeRaw
+                )
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Button {
+                            store.toggleTasbihCycle()
+                        } label: {
+                            HStack {
+                                Text(AppLanguage.m(store.language, en: "Cycle Target", id: "Putaran Tasbih", ms: "Kitaran Tasbih"))
+                                    .font(.system(size: 12, weight: .medium))
+                                Spacer()
+                                Text("\(store.tasbihCycle)")
+                                    .font(.system(size: 12.5, weight: .semibold, design: .rounded).monospacedDigit())
+                            }
+                            .foregroundStyle(p.primaryInk)
+                            .padding(.horizontal, 12)
+                            .frame(height: 34)
+                            .watchGlassCapsule(prominent: true, isLight: p.isLightCanvas)
+                        }
+                        .buttonStyle(.plain)
+
+                        ForEach(WatchDhikrPhrase.catalog) { item in
+                            let selected = (item.index == store.tasbihPhraseIdx)
+                            Button {
+                                store.selectDhikrPhrase(item.index)
+                                showPhrasePicker = false
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack {
+                                        Text(item.latin)
+                                            .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                                            .foregroundStyle(p.primaryInk)
+                                        Spacer()
+                                        if selected {
+                                            Image(systemName: "checkmark")
+                                                .font(.system(size: 10, weight: .bold))
+                                                .foregroundStyle(p.isLightCanvas ? p.accent : p.primaryInk)
+                                        }
+                                    }
+                                    Text("\u{200F}\(item.arabic)")
+                                        .font(WatchQuranRepository.arabicFont(choice: cfg.arabicFont, size: 15.5))
+                                        .foregroundStyle(p.primaryInk.opacity(0.86))
+                                        .multilineTextAlignment(.trailing)
+                                        .frame(maxWidth: .infinity, alignment: .trailing)
+                                        .environment(\.layoutDirection, .leftToRight)
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 8)
+                                .watchGlassCard(cornerRadius: 14, prominent: selected, isLight: p.isLightCanvas)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Feature 3: Prayer Schedule & Wrist Adzan Notifications (Subuh · Dzuhur · Ashar · Maghrib · Isya)
+
+struct WatchAdhanAlertsPage: View {
+    @EnvironmentObject private var store: WatchQuranStore
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1.0)) { context in
+            let now = context.date
+            let lang = store.language
+            let cfg = store.watchConfig
+            let p = store.resolvedPalette
+            let prayerSnap = QuranPrayerCalculator.snapshot(
+                now: now,
+                presetID: store.prayerCityPresetID,
+                deviceTimeZone: .current
+            )
+            let hijri = QuranWidgetSharedBridge.canonicalHijriInfo(
+                for: now,
+                methodRaw: store.hijriMethodRaw,
+                dayOffset: store.hijriDayOffset,
+                lang: lang
+            )
+            let obligatory = prayerSnap.todayEntries.filter(\.kind.isObligatory)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 7) {
-                    Button {
-                        store.toggleTasbihCycle()
-                    } label: {
-                        HStack {
-                            Text(AppLanguage.m(store.language, en: "Cycle Target", id: "Target Putaran", ms: "Sasaran Kitaran"))
-                                .font(.system(size: 12, weight: .medium))
-                            Spacer()
-                            Text("\(store.tasbihCycle)")
-                                .font(.system(size: 12.5, weight: .semibold, design: .rounded).monospacedDigit())
-                        }
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 34)
-                        .watchGlassCapsule(prominent: true)
-                    }
-                    .buttonStyle(.plain)
+                    // Next Prayer Countdown + Master Adzan Notification Bell
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 7) {
+                            WatchSelenographicMoonView(hijriDay: hijri.day, diameter: 20)
 
-                    ForEach(WatchDhikrPhrase.catalog) { item in
-                        let selected = (item.index == store.tasbihPhraseIdx)
+                            Text("\(hijri.day) \(hijri.monthName)")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(p.secondaryInk)
+                                .lineLimit(1)
+
+                            Spacer(minLength: 4)
+
+                            Button {
+                                store.toggleMasterAdhanNotifications()
+                            } label: {
+                                Image(systemName: cfg.adhanNotificationsEnabled ? "bell.fill" : "bell.slash")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(cfg.adhanNotificationsEnabled ? (p.isLightCanvas ? p.accent : p.primaryInk) : p.secondaryInk)
+                                    .frame(width: 28, height: 28)
+                                    .watchGlassOrb(prominent: cfg.adhanNotificationsEnabled, isLight: p.isLightCanvas)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Text("\(prayerSnap.nextPrayer.kind.title(for: lang)) · \(prayerSnap.formattedTime(prayerSnap.nextPrayer.time))")
+                            .font(.system(size: 11.5, weight: .medium).monospacedDigit())
+                            .foregroundStyle(p.secondaryInk)
+
+                        Text("-\(prayerSnap.formattedCountdown)")
+                            .font(.system(size: 23, weight: .semibold, design: .rounded).monospacedDigit())
+                            .tracking(-0.6)
+                            .foregroundStyle(p.primaryInk)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .watchGlassCard(cornerRadius: 15, prominent: true, isLight: p.isLightCanvas)
+
+                    // 5 Obligatory Prayer Rows with Individual Adzan Alert Bell Toggles
+                    ForEach(obligatory) { item in
+                        let alertOn = cfg.isPrayerAdhanEnabled(item.kind.rawValue)
+                        let isNext = (item.kind == prayerSnap.nextPrayer.kind)
+
                         Button {
-                            store.selectDhikrPhrase(item.index)
-                            showPhrasePicker = false
+                            store.togglePrayerAdhanAlert(item.kind)
                         } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack {
-                                    Text(item.latin)
-                                        .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                                        .foregroundStyle(Color.white)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    Spacer()
-                                    if selected {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 10, weight: .bold))
-                                            .foregroundStyle(Color.white)
-                                    }
-                                }
-                                Text("\u{200F}\(item.arabic)")
-                                    .font(WatchQuranRepository.arabicFont(choice: cfg.arabicFont, size: 15.5))
-                                    .foregroundStyle(Color.white.opacity(0.84))
-                                    .multilineTextAlignment(.trailing)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
-                                    .environment(\.layoutDirection, .leftToRight)
+                            HStack(spacing: 7) {
+                                Text(item.kind.title(for: lang))
+                                    .font(.system(size: 12.5, weight: isNext ? .semibold : .medium))
+                                    .foregroundStyle(p.primaryInk)
+
+                                Spacer(minLength: 4)
+
+                                Text(prayerSnap.formattedTime(item.time))
+                                    .font(.system(size: 11.5, weight: .medium, design: .rounded).monospacedDigit())
+                                    .foregroundStyle(p.secondaryInk)
+
+                                Image(systemName: alertOn ? "bell.fill" : "bell.slash")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(alertOn ? (p.isLightCanvas ? p.accent : p.primaryInk) : p.tertiaryInk)
+                                    .frame(width: 22)
                             }
                             .padding(.horizontal, 11)
-                            .padding(.vertical, 8)
-                            .watchGlassCard(cornerRadius: 14, prominent: selected)
+                            .frame(height: 34)
+                            .watchGlassCard(cornerRadius: 13, prominent: isNext, isLight: p.isLightCanvas)
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 9)
+                .padding(.top, 2)
+                .padding(.bottom, 48)
             }
-        }
-    }
-}
-
-// MARK: - Page 4: Clean Minimalist Wrist Qibla & Full 5-Prayer Schedule
-
-struct WatchQiblaAndSchedulePage: View {
-    @EnvironmentObject private var store: WatchQuranStore
-    @StateObject private var qibla = WatchQiblaHeadingService()
-    @State private var showFullSchedule: Bool = false
-
-    var body: some View {
-        let lang = store.language
-        let cfg = store.watchConfig
-        let bearingInt = Int(qibla.qiblaBearingDegrees.rounded()) % 360
-
-        ZStack {
-            WatchAtmosphericBackdrop(
-                activePrayer: .isha,
-                backdropStyle: cfg.backdropStyle,
-                appThemeRaw: store.appThemeRaw
-            )
-
-            VStack(spacing: 6) {
-                GeometryReader { geo in
-                    let side = min(geo.size.width, geo.size.height)
-                    let dialRotation = qibla.hasLiveHeading ? -qibla.headingDegrees : 0
-                    let qiblaPointerAngle = qibla.hasLiveHeading ? qibla.relativeTurnAngle : qibla.qiblaBearingDegrees
-
-                    ZStack {
-                        Canvas { ctx, size in
-                            let c = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-                            let r = min(size.width, size.height) * 0.44
-
-                            for idx in 0..<36 {
-                                let deg = Double(idx) * 10.0
-                                let rad = (deg - 90.0) * .pi / 180.0
-                                let isCardinal = (idx % 9 == 0)
-                                let tickLen: CGFloat = isCardinal ? 6.5 : 3.2
-                                let p1 = CGPoint(x: c.x + CGFloat(cos(rad)) * r, y: c.y + CGFloat(sin(rad)) * r)
-                                let p2 = CGPoint(x: c.x + CGFloat(cos(rad)) * (r - tickLen), y: c.y + CGFloat(sin(rad)) * (r - tickLen))
-
-                                var tick = Path()
-                                tick.move(to: p1)
-                                tick.addLine(to: p2)
-                                let alpha = isCardinal ? 0.72 : 0.22
-                                ctx.stroke(tick, with: .color(Color.white.opacity(alpha)), lineWidth: isCardinal ? 1.3 : 0.75)
-                            }
-                        }
-                        .rotationEffect(.degrees(dialRotation))
-
-                        ZStack {
-                            Capsule(style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color.white, Color.white.opacity(0.14)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
-                                .frame(width: 2.0, height: side * 0.34)
-                                .offset(y: -side * 0.17)
-
-                            Image(systemName: "location.north.fill")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(Color.white)
-                                .offset(y: -side * 0.355)
-                        }
-                        .rotationEffect(.degrees(qiblaPointerAngle))
-                        .animation(.spring(duration: 0.28, bounce: 0.04), value: qiblaPointerAngle)
-
-                        VStack(spacing: 1) {
-                            Text("\(bearingInt)°")
-                                .font(.system(size: 21, weight: .semibold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(Color.white)
-                            Text(qibla.locationLabel)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(Color.white.opacity(0.54))
-                        }
-                    }
-                    .frame(width: side, height: side)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-
-                Button {
-                    WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
-                    showFullSchedule = true
-                } label: {
-                    Text(AppLanguage.m(lang, en: "Prayer Times", id: "Jadwal Sholat", ms: "Waktu Solat"))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, 16)
-                        .frame(height: 32)
-                        .watchGlassCapsule(prominent: true)
-                }
-                .buttonStyle(.plain)
-                .padding(.bottom, 5)
-            }
-        }
-        .onAppear {
-            qibla.start(presetID: store.prayerCityPresetID)
-        }
-        .onDisappear {
-            qibla.stop()
-        }
-        .sheet(isPresented: $showFullSchedule) {
-            let now = Date()
-            let snap = QuranPrayerCalculator.snapshot(now: now, presetID: store.prayerCityPresetID)
-            WatchPrayerScheduleSheet(prayerSnap: snap, now: now)
-                .environmentObject(store)
-        }
-    }
-}
-
-private struct WatchPrayerScheduleSheet: View {
-    @EnvironmentObject private var store: WatchQuranStore
-    let prayerSnap: PrayerSnapshot
-    let now: Date
-
-    var body: some View {
-        let lang = store.language
-        ScrollView {
-            VStack(spacing: 6) {
-                HStack {
-                    Text(prayerSnap.preset.cityName)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                    Spacer()
-                    Text("Imsak \(prayerSnap.formattedTime(prayerSnap.imsakTime))")
-                        .font(.system(size: 10.5).monospacedDigit())
-                        .foregroundStyle(Color.white.opacity(0.54))
-                }
-                .padding(.horizontal, 4)
-                .padding(.bottom, 2)
-
-                ForEach(prayerSnap.todayEntries) { item in
-                    let done = store.completedPrayers.contains(item.kind.rawValue)
-                    let entered = now >= item.time
-                    Button {
-                        if item.kind.isObligatory {
-                            _ = store.togglePrayer(item.kind, in: prayerSnap, now: now)
-                        }
-                    } label: {
-                        HStack {
-                            Text(item.kind.title(for: lang))
-                                .font(.system(size: 12.5, weight: done ? .semibold : .medium))
-                                .foregroundStyle(Color.white.opacity(entered ? 1.0 : 0.62))
-
-                            Spacer()
-
-                            if done {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(Color.white)
-                                    .padding(.trailing, 4)
-                            }
-
-                            Text(prayerSnap.formattedTime(item.time))
-                                .font(.system(size: 12, weight: .medium, design: .rounded).monospacedDigit())
-                                .foregroundStyle(Color.white.opacity(entered ? 0.90 : 0.54))
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(height: 35)
-                        .watchGlassCard(cornerRadius: 13, prominent: done)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
         }
     }
 }

@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import CoreText
 import CoreLocation
+import UserNotifications
 #if canImport(WatchKit)
 import WatchKit
 #endif
@@ -450,6 +451,89 @@ private struct WatchOutgoingMutationPayload: Codable, Sendable {
     var completedPrayers: [String]?
     var languageRaw: String?
     var watchContentModeRaw: String?
+    var watchAdhanEnabled: Bool?
+    var watchAdhanPrayers: [String]?
+}
+
+// MARK: - Native Wrist Adzan / Prayer Alert Local Notification Scheduler
+
+enum WatchAdhanNotificationScheduler {
+    private static let identifierPrefix = "alquran.watch.adhan."
+
+    static func syncNotifications(
+        config: QuranWatchCustomizationConfig,
+        presetID: String,
+        language: AppLanguage,
+        requestPermissionIfNeeded: Bool = false
+    ) {
+        let center = UNUserNotificationCenter.current()
+
+        if !config.adhanNotificationsEnabled || config.adhanEnabledPrayers.isEmpty {
+            center.getPendingNotificationRequests { reqs in
+                let ids = reqs.map(\.identifier).filter { $0.hasPrefix(identifierPrefix) }
+                if !ids.isEmpty {
+                    center.removePendingNotificationRequests(withIdentifiers: ids)
+                }
+            }
+            return
+        }
+
+        let scheduleWork: @Sendable () -> Void = {
+            center.getPendingNotificationRequests { reqs in
+                let oldIDs = reqs.map(\.identifier).filter { $0.hasPrefix(identifierPrefix) }
+                if !oldIDs.isEmpty {
+                    center.removePendingNotificationRequests(withIdentifiers: oldIDs)
+                }
+
+                let now = Date()
+                let cal = Calendar.current
+                let enabledSet = Set(config.adhanEnabledPrayers)
+
+                for dayDelta in 0...1 {
+                    guard let refDate = cal.date(byAdding: .day, value: dayDelta, to: now) else { continue }
+                    let snap = QuranPrayerCalculator.snapshot(
+                        now: refDate,
+                        presetID: presetID,
+                        deviceTimeZone: .current
+                    )
+                    for entry in snap.todayEntries where entry.kind.isObligatory && enabledSet.contains(entry.kind.rawValue) {
+                        guard entry.time > now.addingTimeInterval(5) else { continue }
+                        let content = UNMutableNotificationContent()
+                        let pTitle = entry.kind.title(for: language)
+                        let timeText = snap.formattedTime(entry.time)
+                        content.title = "\(pTitle) · \(timeText)"
+                        content.body = AppLanguage.m(
+                            language,
+                            en: "Prayer time has entered in \(snap.preset.cityName).",
+                            id: "Waktu sholat \(pTitle) telah masuk (\(snap.preset.cityName)).",
+                            ms: "Waktu solat \(pTitle) telah masuk (\(snap.preset.cityName))."
+                        )
+                        content.sound = .default
+
+                        let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: entry.time)
+                        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+                        let reqID = "\(identifierPrefix)\(dayDelta).\(entry.kind.rawValue)"
+                        let req = UNNotificationRequest(identifier: reqID, content: content, trigger: trigger)
+                        center.add(req, withCompletionHandler: nil)
+                    }
+                }
+            }
+        }
+
+        if requestPermissionIfNeeded {
+            center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                if granted {
+                    scheduleWork()
+                }
+            }
+        } else {
+            center.getNotificationSettings { settings in
+                if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
+                    scheduleWork()
+                }
+            }
+        }
+    }
 }
 
 @MainActor
@@ -524,6 +608,19 @@ final class WatchQuranStore: NSObject, ObservableObject {
 
         super.init()
         activateWatchConnectivity()
+        WatchAdhanNotificationScheduler.syncNotifications(
+            config: watchConfig,
+            presetID: prayerCityPresetID,
+            language: language,
+            requestPermissionIfNeeded: false
+        )
+    }
+
+    var resolvedPalette: WatchThemePalette {
+        WatchThemePalette.resolve(
+            style: watchConfig.backdropStyle,
+            appThemeRaw: appThemeRaw
+        )
     }
 
     var currentDhikr: WatchDhikrPhrase {
@@ -613,6 +710,56 @@ final class WatchQuranStore: NSObject, ObservableObject {
             )
         )
         return next
+    }
+
+    func toggleMasterAdhanNotifications() {
+        watchConfig.adhanNotificationsEnabled.toggle()
+        if watchConfig.adhanNotificationsEnabled && watchConfig.adhanEnabledPrayers.isEmpty {
+            watchConfig.adhanEnabledPrayers = QuranWatchCustomizationConfig.defaultAdhanPrayers
+        }
+        WatchHaptics.click(enabled: watchConfig.crownHapticsEnabled)
+        syncAdhanConfigChange(requestPermission: watchConfig.adhanNotificationsEnabled)
+    }
+
+    func togglePrayerAdhanAlert(_ kind: PrayerKind) {
+        guard kind.isObligatory else { return }
+        let raw = kind.rawValue
+        if !watchConfig.adhanNotificationsEnabled {
+            watchConfig.adhanNotificationsEnabled = true
+            watchConfig.adhanEnabledPrayers = [raw]
+        } else if let idx = watchConfig.adhanEnabledPrayers.firstIndex(of: raw) {
+            watchConfig.adhanEnabledPrayers.remove(at: idx)
+            if watchConfig.adhanEnabledPrayers.isEmpty {
+                watchConfig.adhanNotificationsEnabled = false
+            }
+        } else {
+            watchConfig.adhanEnabledPrayers.append(raw)
+        }
+        WatchHaptics.click(enabled: watchConfig.crownHapticsEnabled)
+        syncAdhanConfigChange(requestPermission: watchConfig.adhanNotificationsEnabled)
+    }
+
+    private func syncAdhanConfigChange(requestPermission: Bool) {
+        persistLocalDefaults()
+        QuranWidgetSharedBridge.mutateSnapshot { snap in
+            var cfg = snap.watchConfig ?? watchConfig
+            cfg.adhanNotificationsEnabled = watchConfig.adhanNotificationsEnabled
+            cfg.adhanEnabledPrayers = watchConfig.adhanEnabledPrayers
+            snap.watchConfig = cfg
+        }
+        WatchAdhanNotificationScheduler.syncNotifications(
+            config: watchConfig,
+            presetID: prayerCityPresetID,
+            language: language,
+            requestPermissionIfNeeded: requestPermission
+        )
+        pushMutationToPhone(
+            WatchOutgoingMutationPayload(
+                updatedAt: Date().timeIntervalSince1970,
+                watchAdhanEnabled: watchConfig.adhanNotificationsEnabled,
+                watchAdhanPrayers: watchConfig.adhanEnabledPrayers
+            )
+        )
     }
 
     func incrementTasbih() {
@@ -783,6 +930,12 @@ final class WatchQuranStore: NSObject, ObservableObject {
         }
         QuranWidgetSharedBridge.writeSnapshot(snap)
         persistLocalDefaults()
+        WatchAdhanNotificationScheduler.syncNotifications(
+            config: watchConfig,
+            presetID: prayerCityPresetID,
+            language: language,
+            requestPermissionIfNeeded: false
+        )
     }
 
     private func activateWatchConnectivity() {
