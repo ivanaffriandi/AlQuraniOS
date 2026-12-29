@@ -25,6 +25,11 @@ enum QuranAgendaNotificationScheduler {
     }
 
     static func sync(item: AgendaTaskItem, date: Date, language: AppLanguage) {
+        #if targetEnvironment(simulator)
+        if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"], !scene.isEmpty {
+            return
+        }
+        #endif
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: allRequestIDs(for: item.id))
 

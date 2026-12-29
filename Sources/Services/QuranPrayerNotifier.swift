@@ -354,11 +354,23 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
     }
 
     func refreshAuthorizationStatus() async {
+        #if targetEnvironment(simulator)
+        if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"], !scene.isEmpty {
+            authorizationStatus = .authorized
+            return
+        }
+        #endif
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         authorizationStatus = settings.authorizationStatus
     }
 
     func requestPermission() async -> Bool {
+        #if targetEnvironment(simulator)
+        if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"], !scene.isEmpty {
+            authorizationStatus = .authorized
+            return true
+        }
+        #endif
         do {
             let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
             await refreshAuthorizationStatus()

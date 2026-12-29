@@ -8,34 +8,49 @@ if [ -n "$LATEST_XCODE" ]; then
 fi
 xcodebuild -version
 
+if ! xcrun --sdk watchos --show-sdk-path >/dev/null 2>&1 || ! xcrun simctl list devices available | grep -q "Apple Watch"; then
+  echo "=== Mounting watchOS SDK & Simulator Platform ==="
+  xcodebuild -downloadPlatform watchOS || true
+fi
+
 echo "=== 2. Generating AlQuran.xcodeproj ==="
 command -v xcodegen >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
 xcodegen generate
 
 ROOT_DIR="$(pwd)"
-OUT_DIR="$ROOT_DIR/mockups/raw-screens"
-mkdir -p "$OUT_DIR"
+IPAD_OUT_DIR="$ROOT_DIR/mockups/raw-screens/ipad"
+WATCH_OUT_DIR="$ROOT_DIR/mockups/raw-screens/apple-watch"
+rm -rf "$IPAD_OUT_DIR" "$WATCH_OUT_DIR"
+mkdir -p "$IPAD_OUT_DIR" "$WATCH_OUT_DIR"
 
-echo "=== 3. Finding Latest iPhone Pro Simulator ==="
-IPHONE_LINE=$(xcrun simctl list devices available | grep -E "iPhone 17 Pro \(|iPhone 16 Pro \(|iPhone 15 Pro \(" | tail -n 1 || true)
-if [ -z "$IPHONE_LINE" ]; then
-  IPHONE_LINE=$(xcrun simctl list devices available | grep -E "iPhone .*Pro" | grep -v "Max" | tail -n 1 || true)
+echo "=== 3. Finding or Creating Latest iPad Pro 13-inch Simulator ==="
+IPAD_LINE=$(xcrun simctl list devices available | grep -E "iPad Pro 13-inch.*\([0-9A-Fa-f]{8}-" | tail -n 1 || true)
+if [ -z "$IPAD_LINE" ]; then
+  IPAD_LINE=$(xcrun simctl list devices available | grep -E "iPad Pro.*\([0-9A-Fa-f]{8}-" | tail -n 1 || true)
 fi
-if [ -z "$IPHONE_LINE" ]; then
-  IPHONE_LINE=$(xcrun simctl list devices available | grep -E "iPhone" | tail -n 1)
+if [ -z "$IPAD_LINE" ]; then
+  IPAD_LINE=$(xcrun simctl list devices available | grep -E "iPad.*\([0-9A-Fa-f]{8}-" | tail -n 1 || true)
 fi
-IPHONE_UDID=$(echo "$IPHONE_LINE" | sed -E 's/.*\(([0-9A-Fa-f-]+)\).*/\1/')
-echo "Using iPhone Pro Simulator: $IPHONE_LINE (UDID=$IPHONE_UDID)"
+if [ -z "$IPAD_LINE" ]; then
+  IOS_RUNTIME=$(xcrun simctl list runtimes | grep -i "iOS" | grep -v "unavailable" | tail -n 1 | sed -E 's/.*(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[^ )]+).*/\1/' || true)
+  IPAD_DEVTYPE=$(xcrun simctl list devicetypes | grep -E "iPad Pro 13-inch|iPad Pro" | tail -n 1 | sed -E 's/.*\((com\.apple\.CoreSimulator\.SimDeviceType\.[^)]+)\).*/\1/' || true)
+  if [ -n "$IOS_RUNTIME" ] && [ -n "$IPAD_DEVTYPE" ]; then
+    CREATED_IPAD_UDID=$(xcrun simctl create "AlQuran iPad Pro Capture" "$IPAD_DEVTYPE" "$IOS_RUNTIME")
+    IPAD_LINE="AlQuran iPad Pro Capture ($CREATED_IPAD_UDID)"
+  fi
+fi
+IPAD_UDID=$(echo "$IPAD_LINE" | sed -E 's/.*\(([0-9A-Fa-f-]+)\).*/\1/')
+echo "Using iPad Simulator: $IPAD_LINE (UDID=$IPAD_UDID)"
 
-xcrun simctl boot "$IPHONE_UDID" 2>/dev/null || true
+xcrun simctl boot "$IPAD_UDID" 2>/dev/null || true
 
-echo "=== 4. Building AlQuran (Fast Debug Simulator Build) ==="
+echo "=== 4. Building AlQuran for iPadOS 26 Simulator ==="
 xcodebuild build \
   -project AlQuran.xcodeproj \
   -scheme AlQuran \
   -configuration Debug \
   -sdk iphonesimulator \
-  -destination "id=$IPHONE_UDID" \
+  -destination "id=$IPAD_UDID" \
   -derivedDataPath "$ROOT_DIR/build/DerivedDataSim" \
   COMPILER_INDEX_STORE_ENABLE=NO \
   CODE_SIGN_IDENTITY="" \
@@ -48,76 +63,196 @@ if [ ! -d "$APP_BUNDLE" ]; then
   exit 1
 fi
 
-echo "=== 5. Ensuring Simulator Ready, Installing App & Pre-Granting Permissions ==="
-xcrun simctl bootstatus "$IPHONE_UDID" -b
-xcrun simctl install "$IPHONE_UDID" "$APP_BUNDLE"
+echo "=== 5. Ensuring iPad Simulator Ready, Installing App & Pre-Accepting ALL Permissions ==="
+xcrun simctl bootstatus "$IPAD_UDID" -b
+xcrun simctl install "$IPAD_UDID" "$APP_BUNDLE"
 
-xcrun simctl privacy "$IPHONE_UDID" grant location com.ivanaffriandi.alquran || true
-xcrun simctl privacy "$IPHONE_UDID" grant location-always com.ivanaffriandi.alquran || true
-xcrun simctl privacy "$IPHONE_UDID" grant microphone com.ivanaffriandi.alquran || true
-xcrun simctl location "$IPHONE_UDID" set -6.2088,106.8456 || true
+for svc in all location location-always microphone speech-recognition photos photos-add calendar reminders media-library contacts; do
+  xcrun simctl privacy "$IPAD_UDID" grant "$svc" com.ivanaffriandi.alquran 2>/dev/null || true
+done
+xcrun simctl location "$IPAD_UDID" set -6.2088,106.8456 || true
 
-xcrun simctl status_bar "$IPHONE_UDID" override \
+xcrun simctl status_bar "$IPAD_UDID" override \
   --time "9:41" \
   --dataNetwork wifi \
   --wifiMode active \
   --wifiBars 3 \
-  --cellularMode active \
-  --cellularBars 4 \
   --batteryState charged \
-  --batteryLevel 100
+  --batteryLevel 100 || true
 
-SIMCTL_CHILD_QURAN_MOCKUP_SCENE="wwdc_home_mist_light" xcrun simctl launch "$IPHONE_UDID" com.ivanaffriandi.alquran >/dev/null || true
-sleep 2.8
-xcrun simctl terminate "$IPHONE_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
+# Warm-up launch so binary qpack mmap, fonts, and Metal shaders initialize cleanly
+SIMCTL_CHILD_QURAN_MOCKUP_SCENE="ipad_03_home_clean_surah_light" xcrun simctl launch "$IPAD_UDID" com.ivanaffriandi.alquran >/dev/null || true
+sleep 3.2
+xcrun simctl terminate "$IPAD_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
 sleep 0.4
 
-capture_batch() {
+capture_ipad_batch() {
   local appearance="$1"
   shift
-  echo "=== Switching Simulator Appearance to: $appearance ==="
-  xcrun simctl ui "$IPHONE_UDID" appearance "$appearance"
+  echo "=== Switching iPad Simulator Appearance to: $appearance ==="
+  xcrun simctl ui "$IPAD_UDID" appearance "$appearance" || true
   sleep 0.6
 
   for scene in "$@"; do
-    local out_file="$OUT_DIR/${scene}.png"
-    echo "--- Capturing ${scene}.png ($appearance) ---"
-    xcrun simctl terminate "$IPHONE_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
+    local out_file="$IPAD_OUT_DIR/${scene}.png"
+    echo "--- Capturing iPad Raw Screen: ${scene}.png ($appearance) ---"
+    xcrun simctl terminate "$IPAD_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
     sleep 0.35
-    SIMCTL_CHILD_QURAN_MOCKUP_SCENE="$scene" xcrun simctl launch "$IPHONE_UDID" com.ivanaffriandi.alquran >/dev/null
-    sleep 2.7
-    xcrun simctl io "$IPHONE_UDID" screenshot --type=png "$out_file"
+    SIMCTL_CHILD_QURAN_MOCKUP_SCENE="$scene" xcrun simctl launch "$IPAD_UDID" com.ivanaffriandi.alquran >/dev/null
+    case "$scene" in
+      *drawer*|*droplet*|*tajwid*|*search*|*qibla*|*split_tafsir*)
+        sleep 3.1
+        ;;
+      *)
+        sleep 2.6
+        ;;
+    esac
+    xcrun simctl io "$IPAD_UDID" screenshot --type=png "$out_file"
     ls -lh "$out_file"
   done
 }
 
-# Batch A: Latest v4.9.44 Light Mode Sections, Conditions & Themes
-capture_batch "light" \
-  "wwdc_home_mist_light" \
-  "wwdc_reader_droplet_light" \
-  "wwdc_mushaf_madinah_light" \
-  "wwdc_me_mist_light" \
-  "wwdc_journal_mist_light" \
-  "wwdc_moods_mist_light" \
-  "wwdc_fasting_mist_light" \
-  "wwdc_special_jumuah_light" \
-  "wwdc_share_mist_light" \
-  "wwdc_themes_light"
+# All 26 Light Mode iPadOS 26 Raw Sections
+capture_ipad_batch "light" \
+  "ipad_01_start_bismillah_light" \
+  "ipad_03_home_clean_surah_light" \
+  "ipad_04_home_bento_widgets_light" \
+  "ipad_06_home_juz_table_light" \
+  "ipad_07_home_smart_search_light" \
+  "ipad_08_home_add_widgets_drawer_light" \
+  "ipad_09_home_audio_dock_light" \
+  "ipad_10_reader_ayah_tajwid_light" \
+  "ipad_12_reader_mushaf_light" \
+  "ipad_14_reader_split_tafsir_light" \
+  "ipad_16_reader_hifz_mode_light" \
+  "ipad_17_reader_display_font_drawer_light" \
+  "ipad_18_calendar_dual_pane_light" \
+  "ipad_20_prayer_times_sky_light" \
+  "ipad_23_adhkar_tasbih_light" \
+  "ipad_24_journal_timeline_light" \
+  "ipad_26_journal_editor_light" \
+  "ipad_27_journal_highlights_light" \
+  "ipad_28_journal_trash_light" \
+  "ipad_29_me_dashboard_light" \
+  "ipad_31_settings_overview_light" \
+  "ipad_32_settings_themes_atelier_light" \
+  "ipad_33_settings_apple_watch_studio_light" \
+  "ipad_34_settings_tajwid_guide_light" \
+  "ipad_35_settings_audio_qari_light"
 
-# Batch B: Latest v4.9.44 Dark Mode Sections, Special Days & Themes
-capture_batch "dark" \
-  "wwdc_home_dusk_dark" \
-  "wwdc_reader_droplet_dark" \
-  "wwdc_mushaf_mist_dark" \
-  "wwdc_me_dusk_dark" \
-  "wwdc_journal_dusk_dark" \
-  "wwdc_moods_dusk_dark" \
-  "wwdc_qadha_dusk_dark" \
-  "wwdc_special_ramadan_dark" \
-  "wwdc_special_nuzulul_dark" \
-  "wwdc_themes_dark"
+# All 10 Dark Mode iPadOS 26 Raw Sections
+capture_ipad_batch "dark" \
+  "ipad_02_start_bismillah_dark" \
+  "ipad_05_home_bento_widgets_dark" \
+  "ipad_11_reader_ayah_tajwid_dark" \
+  "ipad_13_reader_mushaf_dark" \
+  "ipad_15_reader_split_tafsir_dark" \
+  "ipad_19_calendar_dual_pane_dark" \
+  "ipad_21_fasting_qadha_horizon_dark" \
+  "ipad_22_qibla_compass_drawer_dark" \
+  "ipad_25_journal_timeline_dark" \
+  "ipad_30_me_dashboard_dark" \
+  "ipad_36_special_ramadan_overlay_dark"
 
-xcrun simctl terminate "$IPHONE_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
-xcrun simctl shutdown "$IPHONE_UDID" 2>/dev/null || true
+xcrun simctl terminate "$IPAD_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
+xcrun simctl shutdown "$IPAD_UDID" 2>/dev/null || true
 
-echo "=== All 20 Fresh WWDC iPhone Pro Screenshots Captured! ==="
+echo "=== 6. Finding or Creating Latest Apple Watch Simulator (watchOS 26) ==="
+WATCH_LINE=$(xcrun simctl list devices available | grep -E "Apple Watch Series (11|10|9).*\([0-9A-Fa-f]{8}-" | tail -n 1 || true)
+if [ -z "$WATCH_LINE" ]; then
+  WATCH_LINE=$(xcrun simctl list devices available | grep -E "Apple Watch Ultra.*\([0-9A-Fa-f]{8}-" | tail -n 1 || true)
+fi
+if [ -z "$WATCH_LINE" ]; then
+  WATCH_LINE=$(xcrun simctl list devices available | grep -E "Apple Watch.*\([0-9A-Fa-f]{8}-" | tail -n 1 || true)
+fi
+if [ -z "$WATCH_LINE" ]; then
+  WATCH_RUNTIME=$(xcrun simctl list runtimes | grep -i "watchOS" | grep -v "unavailable" | tail -n 1 | sed -E 's/.*(com\.apple\.CoreSimulator\.SimRuntime\.watchOS-[^ )]+).*/\1/' || true)
+  WATCH_DEVTYPE=$(xcrun simctl list devicetypes | grep -E "Apple Watch Series (11|10|9)|Apple Watch Ultra|Apple Watch" | tail -n 1 | sed -E 's/.*\((com\.apple\.CoreSimulator\.SimDeviceType\.[^)]+)\).*/\1/' || true)
+  if [ -n "$WATCH_RUNTIME" ] && [ -n "$WATCH_DEVTYPE" ]; then
+    CREATED_WATCH_UDID=$(xcrun simctl create "AlQuran Apple Watch Capture" "$WATCH_DEVTYPE" "$WATCH_RUNTIME")
+    WATCH_LINE="AlQuran Apple Watch Capture ($CREATED_WATCH_UDID)"
+  fi
+fi
+
+if [ -z "$WATCH_LINE" ]; then
+  echo "ERROR: No Apple Watch simulator runtime available!"
+  xcrun simctl list runtimes
+  xcrun simctl list devices available
+  exit 1
+fi
+
+WATCH_UDID=$(echo "$WATCH_LINE" | sed -E 's/.*\(([0-9A-Fa-f-]+)\).*/\1/')
+echo "Using Apple Watch Simulator: $WATCH_LINE (UDID=$WATCH_UDID)"
+
+xcrun simctl boot "$WATCH_UDID" 2>/dev/null || true
+
+WATCH_APP_BUNDLE="$ROOT_DIR/build/DerivedDataSim/Build/Products/Debug-watchsimulator/AlQuranWatch.app"
+if [ ! -d "$WATCH_APP_BUNDLE" ]; then
+  echo "=== Building AlQuranWatch Target for watchOS Simulator ==="
+  xcodebuild build \
+    -project AlQuran.xcodeproj \
+    -target AlQuranWatch \
+    -configuration Debug \
+    -sdk watchsimulator \
+    ARCHS="$(uname -m)" \
+    ONLY_ACTIVE_ARCH=YES \
+    CONFIGURATION_BUILD_DIR="$ROOT_DIR/build/WatchSimProducts" \
+    COMPILER_INDEX_STORE_ENABLE=NO \
+    CODE_SIGN_IDENTITY="" \
+    CODE_SIGNING_REQUIRED=NO \
+    CODE_SIGNING_ALLOWED=NO
+  WATCH_APP_BUNDLE="$ROOT_DIR/build/WatchSimProducts/AlQuranWatch.app"
+fi
+
+if [ ! -d "$WATCH_APP_BUNDLE" ]; then
+  echo "ERROR: Watch simulator app bundle not found at $WATCH_APP_BUNDLE"
+  exit 1
+fi
+
+echo "=== 7. Ensuring Watch Simulator Ready, Installing App & Pre-Accepting ALL Permissions ==="
+xcrun simctl bootstatus "$WATCH_UDID" -b
+xcrun simctl install "$WATCH_UDID" "$WATCH_APP_BUNDLE"
+
+for svc in all location location-always microphone calendar reminders; do
+  xcrun simctl privacy "$WATCH_UDID" grant "$svc" com.ivanaffriandi.alquran.watchkitapp 2>/dev/null || true
+done
+xcrun simctl location "$WATCH_UDID" set -6.2088,106.8456 || true
+
+# Warm-up launch for Watch binary pack & 3D selenographic lunar LUT
+SIMCTL_CHILD_WATCH_CAPTURE_SCENE="watch_01_home_emerald_rawdah" xcrun simctl launch "$WATCH_UDID" com.ivanaffriandi.alquran.watchkitapp >/dev/null || true
+sleep 3.0
+xcrun simctl terminate "$WATCH_UDID" com.ivanaffriandi.alquran.watchkitapp 2>/dev/null || true
+sleep 0.4
+
+WATCH_SCENES=(
+  "watch_01_home_emerald_rawdah"
+  "watch_02_home_pure_white"
+  "watch_03_home_soft_pink"
+  "watch_04_home_rose_fuchsia"
+  "watch_05_home_pure_oled"
+  "watch_06_reader_full_mode_emerald"
+  "watch_07_reader_mushaf_continuous_white"
+  "watch_08_reader_mushaf_continuous_sapphire"
+  "watch_09_reader_meaning_mode_amber"
+  "watch_10_reader_scrolled_top_blur"
+  "watch_11_reader_surah_picker_sheet"
+  "watch_12_dzikir_cosmos_moon_counter"
+  "watch_13_dzikir_full_moon_milestone"
+  "watch_14_dzikir_phrase_picker_overlay"
+)
+
+for wscene in "${WATCH_SCENES[@]}"; do
+  wout="$WATCH_OUT_DIR/${wscene}.png"
+  echo "--- Capturing Apple Watch Raw Screen: ${wscene}.png ---"
+  xcrun simctl terminate "$WATCH_UDID" com.ivanaffriandi.alquran.watchkitapp 2>/dev/null || true
+  sleep 0.35
+  SIMCTL_CHILD_WATCH_CAPTURE_SCENE="$wscene" xcrun simctl launch "$WATCH_UDID" com.ivanaffriandi.alquran.watchkitapp >/dev/null
+  sleep 2.6
+  xcrun simctl io "$WATCH_UDID" screenshot --type=png "$wout"
+  ls -lh "$wout"
+done
+
+xcrun simctl terminate "$WATCH_UDID" com.ivanaffriandi.alquran.watchkitapp 2>/dev/null || true
+xcrun simctl shutdown "$WATCH_UDID" 2>/dev/null || true
+
+echo "=== All 36 Raw iPadOS 26 Screens & 14 Raw watchOS 26 Screens Captured Successfully! ==="

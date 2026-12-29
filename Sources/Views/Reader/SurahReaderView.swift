@@ -912,18 +912,27 @@ struct SurahReaderView: View {
                 }
                 syncLiveReaderSpot()
                 #if targetEnvironment(simulator)
-                if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"],
-                   scene.contains("droplet") {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
-                        let isArRahman = (route.surahNumber == 55)
-                        activeTajwidInfo = TajwidTapInfo(
-                            rule: isArRahman ? .tafkhim : .idghamBighunnah,
-                            snippet: isArRahman ? "ٱلرَّحْمَـٰنُ" : "مَن يَقُولُ",
-                            surahNumber: route.surahNumber,
-                            ayahNumber: 1,
-                            anchorGlobal: CGPoint(x: 205, y: 506),
-                            anchorRectGlobal: CGRect(x: 162, y: 486, width: 86, height: 36)
-                        )
+                if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"] {
+                    if scene.contains("split_tafsir") {
+                        tafsirStudyAyahNumber = 1
+                        isInSurahTafsirMode = true
+                    } else if scene.contains("display_font_drawer") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+                            showReadingSettings = true
+                        }
+                    } else if scene.contains("droplet") || scene == "ipad_10_reader_ayah_tajwid_light" {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+                            let isArRahman = (route.surahNumber == 55)
+                            let anchorX = max(205, QuranDeviceMetrics.windowBounds.width * 0.62)
+                            activeTajwidInfo = TajwidTapInfo(
+                                rule: isArRahman ? .tafkhim : .idghamBighunnah,
+                                snippet: isArRahman ? "ٱلرَّحْمَـٰنُ" : "مَن يَقُولُ",
+                                surahNumber: route.surahNumber,
+                                ayahNumber: 1,
+                                anchorGlobal: CGPoint(x: anchorX, y: 316),
+                                anchorRectGlobal: CGRect(x: anchorX - 43, y: 296, width: 86, height: 36)
+                            )
+                        }
                     }
                 }
                 #endif

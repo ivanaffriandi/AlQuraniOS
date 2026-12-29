@@ -37,6 +37,21 @@ final class QuranQiblaService: NSObject, ObservableObject {
         authorizationStatus = manager.authorizationStatus
     }
 
+    #if targetEnvironment(simulator)
+    func seedSimulatorAcceptedState() {
+        authorizationStatus = .authorizedWhenInUse
+        liveCoordinate = CLLocationCoordinate2D(latitude: -6.2088, longitude: 106.8456)
+        detectedCityName = "Jakarta"
+        targetQiblaDegrees = 295.15
+        currentHeadingDegrees = 295.15
+        continuousDialRotation = -295.15
+        headingAccuracy = 4.0
+        hasLiveHeading = true
+        isAlignedToQibla = true
+        isLocatingGPS = false
+    }
+    #endif
+
     func updateTargetQibla(_ bearing: Double) {
         targetQiblaDegrees = bearing
         if isCompassSessionActive {
@@ -48,6 +63,12 @@ final class QuranQiblaService: NSObject, ObservableObject {
         isCompassSessionActive = true
         wasAlignedLastTick = false
         targetQiblaDegrees = qiblaBearing
+        #if targetEnvironment(simulator)
+        if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"], !scene.isEmpty {
+            seedSimulatorAcceptedState()
+            return
+        }
+        #endif
         authorizationStatus = manager.authorizationStatus
         if authorizationStatus == .notDetermined {
             manager.requestWhenInUseAuthorization()

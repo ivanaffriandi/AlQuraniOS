@@ -525,6 +525,21 @@ struct QuranHomeView: View {
                 } else {
                     store.syncWidgetSharedDefaults()
                 }
+                #if targetEnvironment(simulator)
+                if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"] {
+                    if scene.contains("_juz_") {
+                        browseMode = .juz
+                        pillVisualBrowseMode = .juz
+                    } else if scene.contains("_smart_search_") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            if !isSearchExpanded {
+                                isSearchExpanded = true
+                                searchQuery = "2:255"
+                            }
+                        }
+                    }
+                }
+                #endif
             }
             .onChange(of: store.selectedTab) { _, tab in
                 if tab != .read && isEditingWidgets {
@@ -3964,93 +3979,105 @@ struct QuranHomeView: View {
         let useTwoColumns = widgetGridWidth >= 620
 
         if useTwoColumns {
-            let columns = [
-                GridItem(.flexible(), spacing: 12),
-                GridItem(.flexible(), spacing: 12)
-            ]
-            LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(summaries) { info in
-                    Button {
-                        QuranHaptics.light()
-                        store.openSurah(info.startSurahNumber, ayah: info.startAyahNumber, page: info.startPage)
-                    } label: {
-                        HStack(spacing: 13) {
-                            QuranSurahMedallionBadge(number: info.juz, size: 40)
+            let rowCount = (summaries.count + 1) / 2
+            LazyVStack(spacing: 0) {
+                ForEach(0..<rowCount, id: \.self) { rowIdx in
+                    let leftIdx = rowIdx * 2
+                    let rightIdx = leftIdx + 1
+                    let leftInfo = summaries[leftIdx]
+                    HStack(spacing: 0) {
+                        juzRowButton(
+                            info: leftInfo,
+                            tokens: t,
+                            lang: lang,
+                            showDivider: leftIdx + 2 < summaries.count
+                        )
+                        .frame(maxWidth: .infinity)
 
-                            VStack(alignment: .leading, spacing: 2.5) {
-                                Text(L.juzNumber(lang, info.juz))
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .tracking(-0.18)
-                                    .foregroundStyle(t.primaryInk)
-                                Text("\(info.startSurahName) · \(L.verse(lang)) \(info.startAyahNumber) · \(L.pageShort(lang)) \(info.startPage)")
-                                    .font(.system(size: 11.5).monospacedDigit())
-                                    .foregroundStyle(t.secondaryInk)
-                                    .lineLimit(1)
-                            }
+                        Rectangle()
+                            .fill(t.hairline.opacity(isDarkResolved ? 0.72 : 0.82))
+                            .frame(width: 0.65)
+                            .padding(.vertical, 8)
 
-                            Spacer(minLength: 8)
-
-                            Text(info.startSurahArabic)
-                                .font(store.arabicFontChoice.swiftUIFont(size: 21))
-                                .foregroundStyle(t.accent)
-                                .environment(\.layoutDirection, .rightToLeft)
+                        if rightIdx < summaries.count {
+                            juzRowButton(
+                                info: summaries[rightIdx],
+                                tokens: t,
+                                lang: lang,
+                                showDivider: rightIdx + 2 < summaries.count
+                            )
+                            .frame(maxWidth: .infinity)
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity)
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .contentShape(Rectangle())
-                        .quranEditorialSurface(cornerRadius: 18, clipsContent: false)
                     }
-                    .buttonStyle(.plain)
                 }
             }
+            .padding(.vertical, 4)
+            .quranEditorialSurface(cornerRadius: 22, clipsContent: false)
         } else {
             LazyVStack(spacing: 0) {
                 ForEach(Array(summaries.enumerated()), id: \.element.id) { idx, info in
-                    Button {
-                        QuranHaptics.light()
-                        store.openSurah(info.startSurahNumber, ayah: info.startAyahNumber, page: info.startPage)
-                    } label: {
-                        VStack(spacing: 0) {
-                            HStack(spacing: 13) {
-                                QuranSurahMedallionBadge(number: info.juz, size: 40)
-
-                                VStack(alignment: .leading, spacing: 2.5) {
-                                    Text(L.juzNumber(lang, info.juz))
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .tracking(-0.18)
-                                        .foregroundStyle(t.primaryInk)
-                                    Text("\(info.startSurahName) · \(L.verse(lang)) \(info.startAyahNumber) · \(L.pageShort(lang)) \(info.startPage)")
-                                        .font(.system(size: 11.5).monospacedDigit())
-                                        .foregroundStyle(t.secondaryInk)
-                                        .lineLimit(1)
-                                }
-
-                                Spacer(minLength: 8)
-
-                                Text(info.startSurahArabic)
-                                    .font(store.arabicFontChoice.swiftUIFont(size: 21))
-                                    .foregroundStyle(t.accent)
-                                    .environment(\.layoutDirection, .rightToLeft)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 11.5)
-                            .contentShape(Rectangle())
-
-                            if idx < summaries.count - 1 {
-                                Rectangle()
-                                    .fill(t.hairline.opacity(0.82))
-                                    .frame(height: 0.65)
-                                    .padding(.leading, 67)
-                                    .padding(.trailing, 14)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
+                    juzRowButton(
+                        info: info,
+                        tokens: t,
+                        lang: lang,
+                        showDivider: idx < summaries.count - 1
+                    )
                 }
             }
             .padding(.vertical, 4)
             .quranEditorialSurface(cornerRadius: 22, clipsContent: false)
         }
+    }
+
+    @ViewBuilder
+    private func juzRowButton(
+        info: QuranJuzInfo,
+        tokens t: QuranThemeTokens,
+        lang: AppLanguage,
+        showDivider: Bool
+    ) -> some View {
+        Button {
+            QuranHaptics.light()
+            store.openSurah(info.startSurahNumber, ayah: info.startAyahNumber, page: info.startPage)
+        } label: {
+            VStack(spacing: 0) {
+                HStack(spacing: 13) {
+                    QuranSurahMedallionBadge(number: info.juz, size: 40)
+
+                    VStack(alignment: .leading, spacing: 2.5) {
+                        Text(L.juzNumber(lang, info.juz))
+                            .font(.system(size: 15, weight: .semibold))
+                            .tracking(-0.18)
+                            .foregroundStyle(t.primaryInk)
+                        Text("\(info.startSurahName) · \(L.verse(lang)) \(info.startAyahNumber) · \(L.pageShort(lang)) \(info.startPage)")
+                            .font(.system(size: 11.5).monospacedDigit())
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Text(info.startSurahArabic)
+                        .font(store.arabicFontChoice.swiftUIFont(size: 21))
+                        .foregroundStyle(t.accent)
+                        .environment(\.layoutDirection, .rightToLeft)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11.5)
+                .contentShape(Rectangle())
+
+                if showDivider {
+                    Rectangle()
+                        .fill(t.hairline.opacity(isDarkResolved ? 0.72 : 0.82))
+                        .frame(height: 0.65)
+                        .padding(.leading, 67)
+                        .padding(.trailing, 14)
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -4851,6 +4878,7 @@ private struct HomeLastReadActionRow: View {
 private struct HomeSurahListSection: View {
     @EnvironmentObject private var store: QuranStore
     @Environment(\.quranAudioRef) private var audioRef
+    @Environment(\.quranTheme) private var theme
     @ObservedObject private var homeAudio = QuranHomeAudioState.shared
 
     let surahs: [Surah]
@@ -4914,18 +4942,49 @@ private struct HomeSurahListSection: View {
         let lastSurahNumber = surahs.last?.number
 
         if isTwoColumnGrid {
-            let columns = [
-                GridItem(.flexible(), spacing: 12),
-                GridItem(.flexible(), spacing: 12)
-            ]
-            LazyVGrid(columns: columns, spacing: 10) {
-                ForEach(surahs) { surah in
-                    let isPlaying = (activeSurah == surah.number)
-                    let isLastRead = (lastReadPos?.surahNumber == surah.number)
-                    surahCardButton(surah, isPlaying: isPlaying, isLastRead: isLastRead, showDivider: false)
-                        .quranEditorialSurface(cornerRadius: 18, clipsContent: false)
+            let t = theme.tokens
+            let rowCount = (surahs.count + 1) / 2
+            LazyVStack(spacing: 0) {
+                ForEach(0..<rowCount, id: \.self) { rowIdx in
+                    let leftIdx = rowIdx * 2
+                    let rightIdx = leftIdx + 1
+                    let leftSurah = surahs[leftIdx]
+                    let leftPlaying = (activeSurah == leftSurah.number)
+                    let leftLastRead = (lastReadPos?.surahNumber == leftSurah.number)
+
+                    HStack(spacing: 0) {
+                        surahCardButton(
+                            leftSurah,
+                            isPlaying: leftPlaying,
+                            isLastRead: leftLastRead,
+                            showDivider: leftIdx + 2 < surahs.count
+                        )
+                        .frame(maxWidth: .infinity)
+
+                        Rectangle()
+                            .fill(t.hairline.opacity(isDark ? 0.72 : 0.85))
+                            .frame(width: 0.65)
+                            .padding(.vertical, 8)
+
+                        if rightIdx < surahs.count {
+                            let rightSurah = surahs[rightIdx]
+                            let rightPlaying = (activeSurah == rightSurah.number)
+                            let rightLastRead = (lastReadPos?.surahNumber == rightSurah.number)
+                            surahCardButton(
+                                rightSurah,
+                                isPlaying: rightPlaying,
+                                isLastRead: rightLastRead,
+                                showDivider: rightIdx + 2 < surahs.count
+                            )
+                            .frame(maxWidth: .infinity)
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity)
+                        }
+                    }
                 }
             }
+            .padding(.vertical, 4)
+            .quranEditorialSurface(cornerRadius: 22, clipsContent: false)
         } else {
             LazyVStack(spacing: 0) {
                 ForEach(surahs) { surah in

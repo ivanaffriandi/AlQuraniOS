@@ -27,6 +27,88 @@ struct WatchRootShellView: View {
     @EnvironmentObject private var repository: WatchQuranRepository
     @EnvironmentObject private var store: WatchQuranStore
     @State private var isDzikirMode: Bool = false
+    @State private var didApplySimulatorScene: Bool = false
+
+    #if targetEnvironment(simulator)
+    private func applyWatchSimulatorCaptureSceneIfNeeded() {
+        guard !didApplySimulatorScene,
+              let scene = ProcessInfo.processInfo.environment["WATCH_CAPTURE_SCENE"],
+              !scene.isEmpty else { return }
+        didApplySimulatorScene = true
+        store.language = .english
+        store.streakDays = 28
+        store.isTodayStreakActive = true
+        store.lastSurahNumber = 18
+        store.lastAyahNumber = 10
+        store.lastPage = 294
+        store.lastJuz = 15
+        store.tasbihCycle = 33
+        store.tasbihCount = 21
+        store.tasbihPhraseIdx = 0
+        store.watchConfig.adhanNotificationsEnabled = false
+        store.watchConfig.arabicFont = .amiri
+        store.watchConfig.arabicFontSize = 21.0
+        store.watchConfig.translationFontSize = 12.5
+        store.watchConfig.showTransliteration = false
+        store.watchConfig.contentMode = .arabicAndTranslation
+        store.activeReaderTarget = nil
+        isDzikirMode = false
+
+        switch scene {
+        case "watch_01_home_emerald_rawdah":
+            store.watchConfig.backdropStyle = .emeraldRawdah
+        case "watch_02_home_pure_white":
+            store.watchConfig.backdropStyle = .pureWhite
+        case "watch_03_home_soft_pink":
+            store.watchConfig.backdropStyle = .softPink
+        case "watch_04_home_rose_fuchsia":
+            store.watchConfig.backdropStyle = .rosePink
+        case "watch_05_home_pure_oled":
+            store.watchConfig.backdropStyle = .pureOLED
+        case "watch_06_reader_full_mode_emerald":
+            store.watchConfig.backdropStyle = .emeraldRawdah
+            store.watchConfig.contentMode = .arabicAndTranslation
+            store.activeReaderTarget = WatchReaderTarget(surahNumber: 55, initialAyah: 1)
+        case "watch_07_reader_mushaf_continuous_white":
+            store.watchConfig.backdropStyle = .pureWhite
+            store.watchConfig.contentMode = .arabicOnly
+            store.activeReaderTarget = WatchReaderTarget(surahNumber: 55, initialAyah: 1)
+        case "watch_08_reader_mushaf_continuous_sapphire":
+            store.watchConfig.backdropStyle = .sapphireFajr
+            store.watchConfig.contentMode = .arabicOnly
+            store.activeReaderTarget = WatchReaderTarget(surahNumber: 18, initialAyah: 1)
+        case "watch_09_reader_meaning_mode_amber":
+            store.watchConfig.backdropStyle = .amberSahara
+            store.watchConfig.contentMode = .translationOnly
+            store.activeReaderTarget = WatchReaderTarget(surahNumber: 94, initialAyah: 1)
+        case "watch_10_reader_scrolled_top_blur":
+            store.watchConfig.backdropStyle = .violetLayl
+            store.watchConfig.contentMode = .arabicAndTranslation
+            store.activeReaderTarget = WatchReaderTarget(surahNumber: 55, initialAyah: 6)
+        case "watch_11_reader_surah_picker_sheet":
+            store.watchConfig.backdropStyle = .emeraldRawdah
+            store.watchConfig.contentMode = .arabicAndTranslation
+            store.activeReaderTarget = WatchReaderTarget(surahNumber: 55, initialAyah: 1)
+        case "watch_12_dzikir_cosmos_moon_counter":
+            store.watchConfig.backdropStyle = .sapphireFajr
+            store.tasbihCount = 21
+            store.tasbihPhraseIdx = 0
+            isDzikirMode = true
+        case "watch_13_dzikir_full_moon_milestone":
+            store.watchConfig.backdropStyle = .emeraldRawdah
+            store.tasbihCount = 33
+            store.tasbihPhraseIdx = 1
+            isDzikirMode = true
+        case "watch_14_dzikir_phrase_picker_overlay":
+            store.watchConfig.backdropStyle = .violetLayl
+            store.tasbihCount = 21
+            store.tasbihPhraseIdx = 2
+            isDzikirMode = true
+        default:
+            break
+        }
+    }
+    #endif
 
     private var watchNativeTransition: AnyTransition {
         if #available(watchOS 10.0, *) {
@@ -85,6 +167,11 @@ struct WatchRootShellView: View {
             }
         }
         .ignoresSafeArea()
+        #if targetEnvironment(simulator)
+        .onAppear {
+            applyWatchSimulatorCaptureSceneIfNeeded()
+        }
+        #endif
     }
 }
 
@@ -579,6 +666,19 @@ struct WatchSurahReaderView: View {
                                 }
                             }
                         }
+                        #if targetEnvironment(simulator)
+                        if let scene = ProcessInfo.processInfo.environment["WATCH_CAPTURE_SCENE"] {
+                            if scene == "watch_10_reader_scrolled_top_blur" {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                                    topBlurStep = 24
+                                }
+                            } else if scene == "watch_11_reader_surah_picker_sheet" {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                                    showSurahQuickPicker = true
+                                }
+                            }
+                        }
+                        #endif
                     }
                     .onDisappear {
                         if let ay = repository.ayah(surah: surah.number, ayah: latestVisibleAyahNumber) {
@@ -978,6 +1078,15 @@ struct WatchDzikirSanctuaryPage: View {
         }
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea()
+        #if targetEnvironment(simulator)
+        .onAppear {
+            if ProcessInfo.processInfo.environment["WATCH_CAPTURE_SCENE"] == "watch_14_dzikir_phrase_picker_overlay" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                    showGlassPhraseOverlay = true
+                }
+            }
+        }
+        #endif
         .focusable(!showGlassPhraseOverlay)
         .digitalCrownRotation(
             $crownAccumulator,

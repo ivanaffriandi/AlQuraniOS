@@ -1862,6 +1862,15 @@ struct BookmarksView: View {
         }
         .onAppear {
             store.purgeExpiredTrashedJournalNotes()
+            #if targetEnvironment(simulator)
+            if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"] {
+                if scene.contains("_highlights_") && !notesNavPath.contains(.highlights) {
+                    notesNavPath = [.highlights]
+                } else if scene.contains("_trash_") && !notesNavPath.contains(.recentlyDeleted) {
+                    notesNavPath = [.recentlyDeleted]
+                }
+            }
+            #endif
             if let targetID = store.pendingOpenNoteID {
                 store.pendingOpenNoteID = nil
                 if let targetNote = store.journalNotes.first(where: { $0.id == targetID }),

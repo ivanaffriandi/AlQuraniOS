@@ -8,6 +8,8 @@ on:
       - 'scripts/capture-sim-screenshots.sh'
       - '.github/workflows/capture-screenshots.yml'
       - 'Sources/App/AlQuranApp.swift'
+      - 'Sources/Views/Home/QuranHomeView.swift'
+      - 'Watch/AlQuranWatchViews.swift'
 
 permissions:
   contents: write
@@ -18,19 +20,30 @@ concurrency:
 
 jobs:
   capture:
-    name: Capture Real iPhone Pro Screenshots (Xcode 26)
+    name: Capture Raw iPad Pro & Apple Watch Screenshots (Xcode 26)
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Capture Real iOS 26 App Screens
-        timeout-minutes: 35
+      - name: Capture Raw iPadOS 26 & watchOS 26 Screens
+        timeout-minutes: 40
         run: |
           chmod +x scripts/capture-sim-screenshots.sh
           bash scripts/capture-sim-screenshots.sh 2>&1 | tee capture-run.log
+
+      - name: Upload Raw iPad & Apple Watch Screenshots Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: raw-ipad-and-watch-screenshots
+          path: |
+            mockups/raw-screens/ipad/*.png
+            mockups/raw-screens/apple-watch/*.png
+            capture-run.log
+          if-no-files-found: warn
 
       - name: Publish Captured Screens Branch
         if: always()
@@ -39,6 +52,6 @@ jobs:
           git checkout -- . || true
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f mockups/raw-screens/wwdc_*.png capture-run.log 2>/dev/null || git add -f capture-run.log
-          git commit -m "chore(mockups): publish iOS 26 WWDC simulator screenshots [skip ci]" || true
+          git add -f mockups/raw-screens/ipad/*.png mockups/raw-screens/apple-watch/*.png capture-run.log 2>/dev/null || git add -f capture-run.log
+          git commit -m "chore(mockups): publish raw iPadOS 26 & watchOS 26 simulator screenshots [skip ci]" || true
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/wwdc-screens

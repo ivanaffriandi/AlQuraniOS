@@ -89,8 +89,12 @@ struct AlQuranApp: App {
         store.activeSpecialOccasionOverlay = nil
         store.showRamadanWelcomeOverlay = false
         store.showWidgetGuideSheet = false
+        store.showStackCustomizerSheet = false
         store.showQiblaSheet = false
         store.showQuickJumpSheet = false
+        UserDefaults.standard.set(true, forKey: "alquran.devSimulateWatchConnected")
+        qibla.seedSimulatorAcceptedState()
+        await QuranPrayerNotifier.shared.refreshAuthorizationStatus()
         store.language = .english
         store.showTajwid = true
         store.showTranslation = true
@@ -101,6 +105,7 @@ struct AlQuranApp: App {
         store.audioWordSyncEnabled = true
         store.audioLyricBarMode = .arabicAyahLine
         store.tasbihCount = 21
+        store.homeWidgetSlots = []
         audio.stop()
         store.isAudioCurrentlyPlaying = false
 
@@ -206,6 +211,46 @@ struct AlQuranApp: App {
             )
         }
         store.journalNotes = seededNotes
+        store.trashedJournalNotes = [
+            QuranJournalNote(
+                title: "Draft Notes on Patience (Sabr)",
+                body: "Early scratchpad lines from last week — automatically kept in Trash for 30 days before permanent removal.",
+                tags: [],
+                tint: .amber,
+                paperStyle: .plain,
+                atmosphere: .none,
+                quotedVerses: [],
+                isPinned: false,
+                createdAt: Date().addingTimeInterval(-172_800),
+                updatedAt: Date().addingTimeInterval(-86_400),
+                deletedAt: Date().addingTimeInterval(-86_400)
+            )
+        ]
+        store.textHighlights = [
+            QuranTextHighlight(
+                surahNumber: 55,
+                ayahNumber: 13,
+                layer: .translationEN,
+                startUTF16Offset: 0,
+                endUTF16Offset: 49,
+                selectedText: "So which of the favors of your Lord would you deny?",
+                color: .amber,
+                note: "Recurring refrain across Surah Ar-Rahman reminding the heart of both seen and unseen blessings.",
+                isPinned: true
+            ),
+            QuranTextHighlight(
+                surahNumber: 94,
+                ayahNumber: 5,
+                endAyahNumber: 6,
+                layer: .arabic,
+                startUTF16Offset: 0,
+                endUTF16Offset: 26,
+                selectedText: "فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا",
+                color: .sky,
+                note: "Definite al-'usr paired with indefinite yusran — one hardship surrounded by two distinct eases.",
+                isPinned: false
+            )
+        ]
 
         let todayKey = QuranStore.dateKey(for: Date())
         let todayValence: Double = isDuskScene ? 0.88 : 0.46
@@ -389,6 +434,212 @@ struct AlQuranApp: App {
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .settings
             store.pendingSettingsSubpageRaw = "iCloudSync"
+
+        // MARK: - Complete iPadOS 26 / 27 Raw Unframed Full-App Section Matrix (36 Screens)
+        case "ipad_01_start_bismillah_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.hasCompletedStartNamePrompt = true
+            store.hasCompletedOnboarding = false
+        case "ipad_02_start_bismillah_dark":
+            store.selectedTheme = .dusk
+            store.appearanceMode = .dark
+            store.hasCompletedStartNamePrompt = true
+            store.hasCompletedOnboarding = false
+        case "ipad_03_home_clean_surah_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.homeWidgetSlots = []
+            store.lastRead = arRahmanPos
+            store.recentPositions = [arRahmanPos, alKahfPos, alMulkPos]
+            store.selectedTab = .read
+        case "ipad_04_home_bento_widgets_light", "ipad_05_home_bento_widgets_dark":
+            store.selectedTheme = resolvedDark ? .dusk : .mist
+            store.appearanceMode = resolvedDark ? .dark : .light
+            store.homeWidgetSlots = [
+                HomeWidgetSlot(size: .medium, kind: .prayerSky),
+                HomeWidgetSlot(size: .small, kind: .lunarStreak),
+                HomeWidgetSlot(size: .small, kind: .qibla),
+                HomeWidgetSlot(size: .medium, kind: .fasting),
+                HomeWidgetSlot(size: .medium, kind: .dailyVerse)
+            ]
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
+            store.recentPositions = [arRahmanPos, alKahfPos, alMulkPos]
+            store.selectedTab = .read
+        case "ipad_06_home_juz_table_light":
+            store.selectedTheme = .madinah
+            store.appearanceMode = .light
+            store.homeWidgetSlots = []
+            store.lastRead = alKahfPos
+            store.selectedTab = .read
+        case "ipad_07_home_smart_search_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .read
+        case "ipad_08_home_add_widgets_drawer_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.homeWidgetSlots = [
+                HomeWidgetSlot(size: .medium, kind: .prayerSky),
+                HomeWidgetSlot(size: .small, kind: .lunarStreak),
+                HomeWidgetSlot(size: .small, kind: .qibla)
+            ]
+            store.lastRead = arRahmanPos
+            store.selectedTab = .read
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) {
+                store.showStackCustomizerSheet = true
+            }
+        case "ipad_09_home_audio_dock_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = alKahfPos
+            store.selectedTab = .read
+            store.audioLyricBarMode = .arabicAyahLine
+            await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 18, ayah: 10, wordPosition: 4, wordFill: 0.62, language: store.language)
+            store.isAudioCurrentlyPlaying = true
+        case "ipad_10_reader_ayah_tajwid_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .read
+            store.openSurah(55, ayah: 1, page: 531, mode: .ayahList)
+            store.audioLyricBarMode = .wordByWord
+            await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 55, ayah: 2, wordPosition: 2, wordFill: 0.68, language: store.language)
+            store.isAudioCurrentlyPlaying = true
+        case "ipad_11_reader_ayah_tajwid_dark":
+            store.selectedTheme = .dusk
+            store.appearanceMode = .dark
+            store.lastRead = alMulkPos
+            store.selectedTab = .read
+            store.openSurah(67, ayah: 1, page: 562, mode: .ayahList)
+            store.audioLyricBarMode = .wordByWord
+            await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 67, ayah: 1, wordPosition: 3, wordFill: 0.66, language: store.language)
+            store.isAudioCurrentlyPlaying = true
+        case "ipad_12_reader_mushaf_light":
+            store.selectedTheme = .madinah
+            store.appearanceMode = .light
+            store.lastRead = alKahfPos
+            store.selectedTab = .read
+            store.openSurah(18, ayah: 1, page: 293, mode: .mushafPage)
+        case "ipad_13_reader_mushaf_dark":
+            store.selectedTheme = .dusk
+            store.appearanceMode = .dark
+            store.lastRead = alMulkPos
+            store.selectedTab = .read
+            store.openSurah(67, ayah: 1, page: 562, mode: .mushafPage)
+        case "ipad_14_reader_split_tafsir_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .read
+            store.openSurah(55, ayah: 1, page: 531, mode: .ayahList)
+        case "ipad_15_reader_split_tafsir_dark":
+            store.selectedTheme = .dusk
+            store.appearanceMode = .dark
+            store.lastRead = alMulkPos
+            store.selectedTab = .read
+            store.openSurah(67, ayah: 1, page: 562, mode: .ayahList)
+        case "ipad_16_reader_hifz_mode_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.hifzBlurMode = .arabicOnly
+            store.isAudioCurrentlyPlaying = false
+            store.selectedTab = .read
+            store.openSurah(94, ayah: 1, page: 596, mode: .ayahList)
+        case "ipad_17_reader_display_font_drawer_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .read
+            store.openSurah(55, ayah: 1, page: 531, mode: .ayahList)
+        case "ipad_18_calendar_dual_pane_light", "ipad_19_calendar_dual_pane_dark":
+            store.selectedTheme = resolvedDark ? .dusk : .mist
+            store.appearanceMode = resolvedDark ? .dark : .light
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
+            store.selectedTab = .search
+        case "ipad_20_prayer_times_sky_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .read
+            store.openPrayerTimesPage()
+        case "ipad_21_fasting_qadha_horizon_dark":
+            store.selectedTheme = .dusk
+            store.appearanceMode = .dark
+            store.lastRead = alMulkPos
+            store.selectedTab = .read
+            store.openFastingPage()
+        case "ipad_22_qibla_compass_drawer_dark":
+            store.selectedTheme = .dusk
+            store.appearanceMode = .dark
+            store.lastRead = alMulkPos
+            store.selectedTab = .read
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.50) {
+                store.showQiblaSheet = true
+            }
+        case "ipad_23_adhkar_tasbih_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .read
+            store.openAdhkar(category: .morning)
+        case "ipad_24_journal_timeline_light", "ipad_25_journal_timeline_dark":
+            store.selectedTheme = resolvedDark ? .dusk : .mist
+            store.appearanceMode = resolvedDark ? .dark : .light
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
+            store.selectedTab = .bookmarks
+        case "ipad_26_journal_editor_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .bookmarks
+            store.pendingOpenNoteID = primaryNoteID
+        case "ipad_27_journal_highlights_light", "ipad_28_journal_trash_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .bookmarks
+        case "ipad_29_me_dashboard_light", "ipad_30_me_dashboard_dark":
+            store.selectedTheme = resolvedDark ? .dusk : .mist
+            store.appearanceMode = resolvedDark ? .dark : .light
+            store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
+            store.selectedTab = .settings
+        case "ipad_31_settings_overview_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .settings
+            store.pendingSettingsSubpageRaw = "allSettings"
+        case "ipad_32_settings_themes_atelier_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .settings
+            store.pendingSettingsSubpageRaw = "themeAtelier"
+        case "ipad_33_settings_apple_watch_studio_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .settings
+            store.pendingSettingsSubpageRaw = "appleWatch"
+        case "ipad_34_settings_tajwid_guide_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .settings
+            store.pendingSettingsSubpageRaw = "tajwidGuide"
+        case "ipad_35_settings_audio_qari_light":
+            store.selectedTheme = .mist
+            store.appearanceMode = .light
+            store.lastRead = arRahmanPos
+            store.selectedTab = .settings
+            store.pendingSettingsSubpageRaw = "audio"
+        case "ipad_36_special_ramadan_overlay_dark":
+            store.selectedTheme = .ramadan
+            store.appearanceMode = .dark
+            store.lastRead = alKahfPos
+            store.activeSpecialOccasionOverlay = .ramadan
         default:
             break
         }
