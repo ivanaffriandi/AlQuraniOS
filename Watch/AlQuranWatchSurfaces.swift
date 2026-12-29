@@ -227,170 +227,432 @@ struct WatchTopProgressiveBlurVeil: View {
 }
 
 enum WatchSelenographicRasterCache {
+    static let totalRotationSlots = 48
     private static let lock = NSLock()
-    private static var cache: [Int: CGImage] = [:]
-
-    private static let totalRotationSlots = 48
+    private static var albedoCache: [Int: CGImage] = [:]
+    private static var galacticDustImage: CGImage? = nil
 
     @inline(__always)
-    private static func hash3D(_ ix: Int, _ iy: Int, _ iz: Int) -> Double {
-        var n = ix &* 374761393 &+ iy &* 668265263 &+ iz &* 1442695041
+    static func hash2D(_ ix: Int, _ iy: Int) -> Double {
+        var n = ix &* 374761393 &+ iy &* 668265263
         n = (n ^ (n >> 13)) &* 1274126177
-        let u = UInt32(bitPattern: Int32(truncatingIfNeeded: n ^ (n >> 16)))
-        return Double(u & 0xFFFF) / 65535.0
+        n = n ^ (n >> 16)
+        return Double(n & 0x7fffffff) / Double(0x7fffffff)
     }
 
-    private static func valueNoise3D(_ x: Double, _ y: Double, _ z: Double) -> Double {
-        let ix = Int(floor(x)), iy = Int(floor(y)), iz = Int(floor(z))
-        let fx = x - floor(x), fy = y - floor(y), fz = z - floor(z)
+    private static func valueNoise(_ x: Double, _ y: Double) -> Double {
+        let ix = Int(floor(x))
+        let iy = Int(floor(y))
+        let fx = x - floor(x)
+        let fy = y - floor(y)
         let ux = fx * fx * (3.0 - 2.0 * fx)
         let uy = fy * fy * (3.0 - 2.0 * fy)
-        let uz = fz * fz * (3.0 - 2.0 * fz)
-
-        let c000 = hash3D(ix, iy, iz), c100 = hash3D(ix + 1, iy, iz)
-        let c010 = hash3D(ix, iy + 1, iz), c110 = hash3D(ix + 1, iy + 1, iz)
-        let c001 = hash3D(ix, iy, iz + 1), c101 = hash3D(ix + 1, iy, iz + 1)
-        let c011 = hash3D(ix, iy + 1, iz + 1), c111 = hash3D(ix + 1, iy + 1, iz + 1)
-
-        let x00 = c000 + (c100 - c000) * ux
-        let x10 = c010 + (c110 - c010) * ux
-        let x01 = c001 + (c101 - c001) * ux
-        let x11 = c011 + (c111 - c011) * ux
-        let y0 = x00 + (x10 - x00) * uy
-        let y1 = x01 + (x11 - x01) * uy
-        return y0 + (y1 - y0) * uz
+        let a = hash2D(ix, iy)
+        let b = hash2D(ix + 1, iy)
+        let c = hash2D(ix, iy + 1)
+        let d = hash2D(ix + 1, iy + 1)
+        return (a * (1.0 - ux) + b * ux) * (1.0 - uy) + (c * (1.0 - ux) + d * ux) * uy
     }
 
-    private static func fbm3D(_ x: Double, _ y: Double, _ z: Double) -> Double {
+    static func fbm(_ x: Double, _ y: Double, octaves: Int = 5) -> Double {
         var sum = 0.0
-        var amp = 0.52
+        var amp = 0.5
         var freq = 1.0
-        for _ in 0..<4 {
-            sum += amp * valueNoise3D(x * freq, y * freq, z * freq)
-            freq *= 2.06
-            amp *= 0.48
+        var norm = 0.0
+        for _ in 0..<octaves {
+            sum += amp * valueNoise(x * freq, y * freq)
+            norm += amp
+            amp *= 0.5
+            freq *= 2.07
         }
-        return sum
+        return sum / max(0.0001, norm)
     }
 
-    static func moonImage(illumination rawIllum: Double, isWaxing: Bool, rotationPhase: Int = 0) -> CGImage? {
-        let clamped = min(1.0, max(0.08, rawIllum))
-        let slots = totalRotationSlots
-        let rotSlot = ((rotationPhase % slots) + slots) % slots
-        let bucket = (Int((clamped * 24.0).rounded()) * 2 + (isWaxing ? 1 : 0)) * slots + rotSlot
+    @inline(__always)
+    private static func wrapDeltaLonDeg(_ d: Double) -> Double {
+        var r = fmod(d + 180.0, 360.0)
+        if r < 0 { r += 360.0 }
+        return r - 180.0
+    }
 
+    /// Photorealistic 360°-rotating 3D Selenographic Lunar Sphere Albedo (Exact IAU Maria + Tycho / Copernicus / Kepler / Aristarchus / Plato ray craters!).
+    static func rotatingAlbedoImage(rotationPhase: Int) -> CGImage? {
+        let step = ((rotationPhase % totalRotationSlots) + totalRotationSlots) % totalRotationSlots
         lock.lock()
-        if let existing = cache[bucket] {
+        if let hit = albedoCache[step] {
             lock.unlock()
-            return existing
+            return hit
         }
         lock.unlock()
 
-        let dim = 152
+        let dim = 164
+        let rotAngle = (Double(step) / Double(totalRotationSlots)) * (.pi * 2.0)
+        let cosRot = cos(rotAngle)
+        let sinRot = sin(rotAngle)
         var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
-        let r = Double(dim) * 0.5
-        let phaseAngle = acos(1.0 - 2.0 * clamped)
-        let sunX = (isWaxing ? 1.0 : -1.0) * sin(phaseAngle)
-        let sunY = -0.14
-        let sunZ = -cos(phaseAngle)
-        let sunLen = sqrt(sunX * sunX + sunY * sunY + sunZ * sunZ)
-        let lx = sunX / sunLen
-        let ly = sunY / sunLen
-        let lz = sunZ / sunLen
 
-        // True 360° (2π) spherical Y-axis lunar rotation so every Dzikir count visibly revolves real 3D maria & craters!
-        let yaw = (Double(rotSlot) / Double(slots)) * 2.0 * .pi
-        let cosYaw = cos(yaw)
-        let sinYaw = sin(yaw)
-
-        // Real 3D unit-sphere lunar maria basins (Oceanus Procellarum, Imbrium, Serenitatis, Tranquillitatis, Crisium, Fecunditatis, Humorum, Far-Side Moscoviense)
-        let maria3D: [(mx: Double, my: Double, mz: Double, rad: Double, depth: Double)] = [
-            (-0.42, -0.26,  0.87, 0.44, 0.35),
-            (-0.18, -0.34,  0.92, 0.34, 0.33),
-            ( 0.19, -0.22,  0.95, 0.30, 0.32),
-            ( 0.34,  0.04,  0.94, 0.31, 0.30),
-            ( 0.62, -0.18,  0.76, 0.21, 0.29),
-            ( 0.48,  0.22,  0.85, 0.24, 0.25),
-            (-0.36,  0.28,  0.89, 0.25, 0.26),
-            ( 0.28, -0.30, -0.91, 0.30, 0.24),
-            (-0.44,  0.18, -0.88, 0.28, 0.22)
+        struct Mare {
+            let latDeg: Double; let lonDeg: Double; let radLat: Double; let radLon: Double; let depth: Double
+        }
+        let maria: [Mare] = [
+            Mare(latDeg: 33, lonDeg: -17, radLat: 21, radLon: 24, depth: 0.31),
+            Mare(latDeg: 27, lonDeg:  18, radLat: 18, radLon: 20, depth: 0.33),
+            Mare(latDeg:  9, lonDeg:  30, radLat: 18, radLon: 22, depth: 0.32),
+            Mare(latDeg: 17, lonDeg:  58, radLat: 12, radLon: 14, depth: 0.34),
+            Mare(latDeg: -4, lonDeg:  50, radLat: 17, radLon: 16, depth: 0.27),
+            Mare(latDeg: -15, lonDeg: 34, radLat: 12, radLon: 13, depth: 0.26),
+            Mare(latDeg: 18, lonDeg: -44, radLat: 28, radLon: 24, depth: 0.29),
+            Mare(latDeg: -4, lonDeg: -42, radLat: 22, radLon: 20, depth: 0.27),
+            Mare(latDeg: -20, lonDeg: -15, radLat: 18, radLon: 19, depth: 0.27),
+            Mare(latDeg: -24, lonDeg: -39, radLat: 12, radLon: 13, depth: 0.28),
+            Mare(latDeg: 56, lonDeg:  -2, radLat:  9, radLon: 38, depth: 0.22),
+            Mare(latDeg:  7, lonDeg:  12, radLat:  9, radLon: 10, depth: 0.24),
+            Mare(latDeg: 28, lonDeg: 146, radLat: 15, radLon: 16, depth: 0.24),
+            Mare(latDeg: -19, lonDeg: -95, radLat: 16, radLon: 16, depth: 0.25),
+            Mare(latDeg: -33, lonDeg: 162, radLat: 19, radLon: 22, depth: 0.22)
         ]
 
+        struct RayCrater {
+            let latDeg: Double; let lonDeg: Double; let coreDeg: Double; let rayReachDeg: Double; let rayStrength: Double; let rayFreq: Double
+        }
+        let rayCraters: [RayCrater] = [
+            RayCrater(latDeg: -43.3, lonDeg: -11.2, coreDeg: 3.4, rayReachDeg: 58.0, rayStrength: 0.25, rayFreq: 17.0),
+            RayCrater(latDeg:   9.6, lonDeg: -20.1, coreDeg: 3.8, rayReachDeg: 34.0, rayStrength: 0.22, rayFreq: 13.0),
+            RayCrater(latDeg:   8.1, lonDeg: -38.0, coreDeg: 2.4, rayReachDeg: 21.0, rayStrength: 0.18, rayFreq: 11.0),
+            RayCrater(latDeg:  23.7, lonDeg: -47.4, coreDeg: 2.2, rayReachDeg: 16.0, rayStrength: 0.26, rayFreq: 9.0),
+            RayCrater(latDeg:  51.6, lonDeg:  -9.3, coreDeg: 3.1, rayReachDeg:  8.0, rayStrength: 0.08, rayFreq: 7.0),
+            RayCrater(latDeg:  11.4, lonDeg: 142.0, coreDeg: 3.2, rayReachDeg: 32.0, rayStrength: 0.21, rayFreq: 13.0),
+            RayCrater(latDeg: -18.5, lonDeg: -135.0, coreDeg: 3.0, rayReachDeg: 28.0, rayStrength: 0.20, rayFreq: 11.0)
+        ]
+
+        let invR = 2.0 / Double(dim)
         for py in 0..<dim {
-            let ny = (Double(py) + 0.5 - r) / (r - 1.0)
+            let ny = (Double(py) + 0.5) * invR - 1.0
             for px in 0..<dim {
-                let nx = (Double(px) + 0.5 - r) / (r - 1.0)
-                let d2 = nx * nx + ny * ny
-                guard d2 <= 1.0 else { continue }
-
-                let nz = sqrt(max(0.0, 1.0 - d2))
-                let edgeAA = min(1.0, (1.0 - sqrt(d2)) * 28.0)
-
-                // Rotate surface normal into selenographic body coordinates (seamless 360° wrap!)
-                let bx = nx * cosYaw + nz * sinYaw
-                let by = ny
-                let bz = -nx * sinYaw + nz * cosYaw
-
-                let highland = fbm3D(bx * 2.5 + 4.1, by * 2.5 + 4.1, bz * 2.5 + 4.1)
-                let microCrater = fbm3D(bx * 8.2 + 9.3, by * 8.2 + 5.7, bz * 8.2 + 2.9)
-
-                var mariaMask = 0.0
-                for m in maria3D {
-                    let dx = bx - m.mx, dy = by - m.my, dz = bz - m.mz
-                    let chord2 = dx * dx + dy * dy + dz * dz
-                    let falloff = max(0.0, 1.0 - chord2 / (m.rad * m.rad))
-                    mariaMask += falloff * falloff * m.depth
-                }
-                mariaMask = min(0.46, mariaMask * (0.72 + 0.52 * highland))
-
-                let bumpX = (microCrater - 0.5) * 0.17
-                let bumpY = (highland - 0.5) * 0.15
-                var snx = nx + bumpX
-                var sny = ny + bumpY
-                var snz = nz
-                let sLen = max(0.001, sqrt(snx * snx + sny * sny + snz * snz))
-                snx /= sLen; sny /= sLen; snz /= sLen
-
-                let ndotl = snx * lx + sny * ly + snz * lz
-                let terminator = min(1.0, max(0.0, (ndotl + 0.06) / 0.17))
-                let lambert = pow(max(0.0, ndotl), 0.72)
-
-                let baseAlbedo = max(0.28, 0.90 - mariaMask + (highland - 0.5) * 0.19 + (microCrater - 0.5) * 0.12)
-                let limbLift = 0.86 + 0.18 * (1.0 - nz)
-                let litRadiance = baseAlbedo * (0.16 + 0.88 * lambert) * limbLift
-                let earthshine = baseAlbedo * 0.13 * (0.65 + 0.35 * nz)
-                let lum = earthshine * (1.0 - terminator) + litRadiance * terminator
-
-                let red = min(1.0, lum * (terminator > 0.2 ? 1.015 : 0.84))
-                let green = min(1.0, lum * (terminator > 0.2 ? 0.995 : 0.89))
-                let blue = min(1.0, lum * (terminator > 0.2 ? 0.945 : 1.02))
-
+                let nx = (Double(px) + 0.5) * invR - 1.0
+                let r2 = nx * nx + ny * ny
                 let idx = (py * dim + px) * 4
-                pixels[idx] = UInt8(min(255.0, max(0.0, red * edgeAA * 255.0)))
-                pixels[idx + 1] = UInt8(min(255.0, max(0.0, green * edgeAA * 255.0)))
-                pixels[idx + 2] = UInt8(min(255.0, max(0.0, blue * edgeAA * 255.0)))
-                pixels[idx + 3] = UInt8(min(255.0, max(0.0, edgeAA * 255.0)))
+                guard r2 <= 1.0 else { continue }
+
+                let nz = sqrt(max(0.0, 1.0 - r2))
+                let rx = nx * cosRot + nz * sinRot
+                let rz = -nx * sinRot + nz * cosRot
+
+                let latRad = asin(max(-1.0, min(1.0, -ny)))
+                let cosLat = max(0.001, cos(latRad))
+                let lonRad = atan2(rx, rz)
+                let latDeg = latRad * 180.0 / .pi
+                let lonDeg = lonRad * 180.0 / .pi
+
+                let sx = rx * 3.2, sy = ny * 3.2, sz = rz * 3.2
+                let warpX = fbm(sx + 4.1, sy + sz * 0.7, octaves: 4) - 0.5
+                let warpY = fbm(sx * 0.7 - sz, sy + 9.3, octaves: 4) - 0.5
+                let wLat = latDeg + warpX * 15.0
+                let wLon = lonDeg + warpY * 18.0 / max(0.35, cosLat)
+
+                let fineRegolith = fbm(rx * 5.4 + 11.0, ny * 5.4 + rz * 3.8 + 5.0, octaves: 5)
+                let microH0 = fbm(rx * 13.5 + 23.0, ny * 13.5 - rz * 9.2 + 17.0, octaves: 4)
+                let microH1 = fbm((rx + 0.015 * rz) * 13.5 + 23.0, ny * 13.5 - (rz - 0.015 * rx) * 9.2 + 17.0, octaves: 4)
+                var albedo = 0.86 + 0.13 * fineRegolith + 0.18 * (microH1 - microH0)
+
+                var mareMask = 0.0
+                for m in maria {
+                    let dLat = (wLat - m.latDeg) / m.radLat
+                    let dLon = wrapDeltaLonDeg(wLon - m.lonDeg) / m.radLon
+                    let dist = sqrt(dLat * dLat + dLon * dLon)
+                    if dist < 1.38 {
+                        let falloff = max(0.0, min(1.0, (1.32 - dist) / 0.88))
+                        let smooth = falloff * falloff * (3.0 - 2.0 * falloff)
+                        mareMask += smooth * m.depth * (1.0 - mareMask * 0.68)
+                    }
+                }
+                mareMask = min(0.41, mareMask)
+                let mareDetail = fbm(rx * 7.8 + 31.0, ny * 7.8 + rz * 6.1 + 47.0, octaves: 4)
+                albedo -= mareMask * (0.75 + 0.30 * (0.5 - mareDetail))
+
+                for (cIdx, c) in rayCraters.enumerated() {
+                    let dLat = latDeg - c.latDeg
+                    let dLon = wrapDeltaLonDeg(lonDeg - c.lonDeg) * cos(c.latDeg * .pi / 180.0)
+                    let dist = hypot(dLat, dLon)
+                    if dist < c.coreDeg {
+                        let rimRing = exp(-pow((dist - c.coreDeg * 0.66) / (c.coreDeg * 0.22), 2.0))
+                        if cIdx == 4 {
+                            albedo += 0.16 * rimRing - (dist < c.coreDeg * 0.55 ? 0.21 : 0.0)
+                        } else {
+                            let coreT = 1.0 - (dist / c.coreDeg)
+                            albedo += (0.23 * rimRing + 0.14 * coreT * coreT)
+                        }
+                    }
+                    if dist < c.rayReachDeg && dist > c.coreDeg * 0.5 {
+                        let ang = atan2(dLat, dLon)
+                        let rayNoise = fbm(cos(ang) * c.rayFreq + c.latDeg, sin(ang) * c.rayFreq + c.lonDeg, octaves: 3)
+                        let streak = max(0.0, rayNoise - 0.47) * 2.1
+                        let radialFade = pow(max(0.0, 1.0 - dist / c.rayReachDeg), 1.55)
+                        albedo += c.rayStrength * streak * radialFade
+                    }
+                }
+
+                let highlandFactor = max(0.0, 1.0 - mareMask * 2.0)
+                let pock = abs(microH0 - 0.5) * 2.0
+                if pock < 0.17 {
+                    albedo -= (0.17 - pock) * 0.34 * highlandFactor
+                } else if pock > 0.72 {
+                    albedo += (pock - 0.72) * 0.25 * highlandFactor
+                }
+
+                // Lommel-Seeliger lunar regolith limb brightness (stays radiant right up to the lunar limb!)
+                let limbTone = 0.90 + 0.10 * pow(nz, 0.32)
+                let finalLum = max(0.28, min(1.0, albedo * limbTone))
+                let basaltness = min(1.0, mareMask * 1.85)
+                let red = finalLum * (1.00 - 0.036 * basaltness)
+                let grn = finalLum * (0.988 - 0.018 * basaltness)
+                let blu = finalLum * (0.952 + 0.028 * basaltness)
+
+                let edgeAA = max(0.0, min(1.0, (1.0 - sqrt(r2)) * Double(dim) * 0.55))
+                let aByte = UInt8(max(0, min(255, Int((edgeAA * 255.0).rounded()))))
+                let af = Double(aByte) / 255.0
+                pixels[idx] = UInt8(max(0, min(255, Int((red * af * 255.0).rounded()))))
+                pixels[idx + 1] = UInt8(max(0, min(255, Int((grn * af * 255.0).rounded()))))
+                pixels[idx + 2] = UInt8(max(0, min(255, Int((blu * af * 255.0).rounded()))))
+                pixels[idx + 3] = aByte
             }
         }
 
         let cs = CGColorSpaceCreateDeviceRGB()
-        guard let ctx = CGContext(
-            data: &pixels,
-            width: dim,
-            height: dim,
-            bitsPerComponent: 8,
-            bytesPerRow: dim * 4,
-            space: cs,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ), let cgImg = ctx.makeImage() else {
-            return nil
-        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let cgImg = CGImage(
+                  width: dim,
+                  height: dim,
+                  bitsPerComponent: 8,
+                  bitsPerPixel: 32,
+                  bytesPerRow: dim * 4,
+                  space: cs,
+                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  provider: provider,
+                  decode: nil,
+                  shouldInterpolate: true,
+                  intent: .defaultIntent
+              ) else { return nil }
 
         lock.lock()
-        if cache.count > 128 { cache.removeAll(keepingCapacity: true) }
-        cache[bucket] = cgImg
+        albedoCache[step] = cgImg
         lock.unlock()
         return cgImg
+    }
+
+    /// Pre-baked 160×196 astrophotography deep-space void + faint Milky Way galactic star-cloud & Great Rift dark dust lane (computed once, 0% per-frame CPU!).
+    static func deepSpaceMilkyWayImage() -> CGImage? {
+        lock.lock()
+        if let hit = galacticDustImage {
+            lock.unlock()
+            return hit
+        }
+        lock.unlock()
+
+        let w = 160
+        let h = 196
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let cosTilt = cos(-0.60)
+        let sinTilt = sin(-0.60)
+
+        for py in 0..<h {
+            let ny = (Double(py) / Double(h - 1)) * 2.0 - 1.0
+            for px in 0..<w {
+                let nx = (Double(px) / Double(w - 1)) * 2.0 - 1.0
+                // Rotate into galactic plane coordinates
+                let gx = nx * cosTilt - ny * sinTilt
+                let gy = nx * sinTilt + ny * cosTilt
+
+                let warp = (fbm(gx * 1.9 + 3.7, gy * 2.4 + 8.1, octaves: 4) - 0.5) * 0.28
+                let planeDist = abs(gy + warp)
+                let bandEnvelope = exp(-pow(planeDist / 0.52, 1.85))
+
+                let starCloud = fbm(gx * 3.4 + 12.3, gy * 4.6 + 5.9, octaves: 5)
+                let fineDust = fbm(gx * 7.8 + 21.0, gy * 9.2 + 14.4, octaves: 4)
+                // Great Rift dark interstellar absorption lane down the galactic equator
+                let riftDist = abs(gy + warp * 0.65 - 0.03)
+                let darkRift = exp(-pow(riftDist / 0.13, 2.0)) * max(0.0, fineDust - 0.36) * 1.45
+
+                let galacticLum = max(0.0, bandEnvelope * (0.042 + 0.095 * pow(starCloud, 1.45)) * (1.0 - min(0.72, darkRift)))
+                let vignette = max(0.0, 1.0 - 0.22 * (nx * nx + ny * ny))
+
+                let baseR = 0.006 + 0.010 * (1.0 - (ny + 1.0) * 0.5)
+                let baseG = 0.011 + 0.018 * (1.0 - (ny + 1.0) * 0.5)
+                let baseB = 0.026 + 0.038 * (1.0 - (ny + 1.0) * 0.5)
+
+                let r = min(1.0, (baseR + galacticLum * 0.76) * vignette)
+                let g = min(1.0, (baseG + galacticLum * 0.88) * vignette)
+                let b = min(1.0, (baseB + galacticLum * 1.18) * vignette)
+
+                let idx = (py * w + px) * 4
+                pixels[idx] = UInt8(max(0, min(255, Int((r * 255.0).rounded()))))
+                pixels[idx + 1] = UInt8(max(0, min(255, Int((g * 255.0).rounded()))))
+                pixels[idx + 2] = UInt8(max(0, min(255, Int((b * 255.0).rounded()))))
+                pixels[idx + 3] = 255
+            }
+        }
+
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let cg = CGImage(
+                  width: w,
+                  height: h,
+                  bitsPerComponent: 8,
+                  bitsPerPixel: 32,
+                  bytesPerRow: w * 4,
+                  space: cs,
+                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  provider: provider,
+                  decode: nil,
+                  shouldInterpolate: true,
+                  intent: .defaultIntent
+              ) else { return nil }
+
+        lock.lock()
+        galacticDustImage = cg
+        lock.unlock()
+        return cg
+    }
+
+    static func terminatorShadowPath(cx: CGFloat, cy: CGFloat, r: CGFloat, k: CGFloat) -> Path {
+        var p = Path()
+        p.addArc(
+            center: CGPoint(x: cx, y: cy),
+            radius: r,
+            startAngle: .degrees(90),
+            endAngle: .degrees(270),
+            clockwise: false
+        )
+        let steps = 28
+        for s in 0...steps {
+            let theta: Double = (-.pi * 0.5) + (Double(s) / Double(steps)) * .pi
+            p.addLine(to: CGPoint(x: cx + k * r * CGFloat(cos(theta)), y: cy + r * CGFloat(sin(theta))))
+        }
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// Real Astrophotography Deep-Space Starfield & Milky Way Backdrop for Apple Watch Dzikir Sanctuary
+/// (160+ multi-magnitude Planck-blackbody stars with natural galactic-plane clustering & pure optical Airy-disk PSF glow — ZERO cartoon sparkles!).
+struct WatchDeepSpaceCosmosBackdrop: View {
+    var themeTint: Color = Color(red: 0.36, green: 0.58, blue: 0.98)
+    var starCount: Int = 215
+
+    static func drawAstronomicalStarfield(
+        in ctx: inout GraphicsContext,
+        size: CGSize,
+        starCount: Int,
+        time t: Double
+    ) {
+        guard size.width > 10, size.height > 10 else { return }
+        let w = Double(size.width)
+        let h = Double(size.height)
+        let cosTilt = cos(-0.60)
+        let sinTilt = sin(-0.60)
+
+        for i in 0..<starCount {
+            let h1 = WatchSelenographicRasterCache.hash2D(i &* 37 &+ 11, 67)
+            let h2 = WatchSelenographicRasterCache.hash2D(i &* 53 &+ 19, 103)
+            let h3 = WatchSelenographicRasterCache.hash2D(i &* 71 &+ 23, 149)
+            let hTemp = WatchSelenographicRasterCache.hash2D(i &* 89 &+ 31, 191)
+            let hFreq = WatchSelenographicRasterCache.hash2D(i &* 97 &+ 43, 229)
+
+            // Cluster ~42% of faint stars organically along the diagonal Milky Way plane like a real telescope exposure
+            let xNorm: Double
+            let yNorm: Double
+            if i % 12 < 5 {
+                let along = h1 * 2.2 - 1.1
+                let spread = (h2 - 0.5) * (h2 - 0.5) * (h2 < 0.5 ? -2.3 : 2.3) * 0.56
+                let nx = along * cosTilt + spread * sinTilt
+                let ny = -along * sinTilt + spread * cosTilt
+                xNorm = min(0.988, max(0.012, (nx + 1.0) * 0.5))
+                yNorm = min(0.988, max(0.012, (ny + 1.0) * 0.5))
+            } else {
+                xNorm = 0.012 + 0.976 * h1
+                yNorm = 0.012 + 0.976 * h2
+            }
+
+            let x = xNorm * w
+            let y = yNorm * h
+
+            // Steep power-law magnitude distribution: crisp sub-pixel pinpoint star-dust + delicate primary stars (zero chunky circles!)
+            let lumCurve = pow(h3, 3.1)
+            let freq = 0.75 + hFreq * 1.65
+            let phase = Double(i) * 2.399963
+            let w1 = 0.5 + 0.5 * sin(t * freq + phase)
+            let w2 = 0.5 + 0.5 * cos(t * (freq * 1.68) - phase * 0.55)
+            let twinkleFloor = 0.28 + 0.44 * lumCurve
+            let twinkle = twinkleFloor + (1.0 - twinkleFloor) * pow(w1 * 0.70 + w2 * 0.30, 1.85)
+
+            let alpha = min(0.98, (0.20 + 0.80 * pow(h3, 1.50)) * twinkle)
+            let coreR = (0.28 + 0.72 * lumCurve) * (0.90 + 0.14 * twinkle)
+
+            // Authentic Planck blackbody stellar chromaticity (O/B blue-white, A pure white, F/G ivory, K warm gold)
+            let starColor: Color
+            if hTemp > 0.76 {
+                starColor = Color(red: 0.79, green: 0.88, blue: 1.00)
+            } else if hTemp > 0.36 {
+                starColor = Color(red: 0.97, green: 0.98, blue: 1.00)
+            } else if hTemp > 0.14 {
+                starColor = Color(red: 1.00, green: 0.96, blue: 0.88)
+            } else {
+                starColor = Color(red: 1.00, green: 0.87, blue: 0.70)
+            }
+
+            // Delicate circular optical Airy-disk PSF glow on the brightest ~8% catalog stars (ZERO cartoon 4-point crosshairs!)
+            if h3 > 0.84 {
+                let psfR = coreR * (2.8 + 1.3 * twinkle)
+                ctx.fill(
+                    Path(ellipseIn: CGRect(x: x - psfR, y: y - psfR, width: psfR * 2.0, height: psfR * 2.0)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            starColor.opacity(min(0.36, alpha * 0.32)),
+                            starColor.opacity(min(0.10, alpha * 0.09)),
+                            .clear
+                        ]),
+                        center: CGPoint(x: x, y: y),
+                        startRadius: 0,
+                        endRadius: psfR
+                    )
+                )
+            }
+
+            ctx.fill(
+                Path(ellipseIn: CGRect(x: x - coreR, y: y - coreR, width: coreR * 2.0, height: coreR * 2.0)),
+                with: .color(starColor.opacity(alpha))
+            )
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.006, green: 0.010, blue: 0.024)
+
+            if let mw = WatchSelenographicRasterCache.deepSpaceMilkyWayImage() {
+                Image(decorative: mw, scale: 1.0)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+            }
+
+            // Whisper-subtle atmospheric color harmony from active Watch theme (never washes out pitch-black space!)
+            RadialGradient(
+                colors: [themeTint.opacity(0.11), .clear],
+                center: UnitPoint(x: 0.18, y: 0.12),
+                startRadius: 4,
+                endRadius: 145
+            )
+
+            TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                Canvas { ctx, sz in
+                    Self.drawAstronomicalStarfield(in: &ctx, size: sz, starCount: starCount, time: t)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }
 
@@ -398,71 +660,237 @@ struct WatchSelenographicMoonView: View {
     var hijriDay: Int = 14
     var diameter: CGFloat = 24
     var isLightSurface: Bool = false
-    /// Explicit illumination (`0.08...1.0`) & step rotation so Dzikir mode rotates the central 3D Moon directly with every Dzikir count!
+    /// Explicit illumination (`0.10...1.0`) & step rotation so Dzikir mode rotates the central 3D Moon directly with every Dzikir count!
     var customIllumination: Double? = nil
     var customRotationStep: Int? = nil
     var isFullMoonMilestone: Bool = false
+    /// Enables multi-layered incandescent deep-space lunar corona, sunlit limb bloom & background star occlusion!
+    var radiatesInDeepSpace: Bool = false
 
     private var illumination: Double {
         if let customIllumination {
-            return min(1.0, max(0.10, customIllumination))
+            return min(1.0, max(0.12, customIllumination))
         }
         let phase = Double(max(1, min(30, hijriDay)) - 1) / 29.53
-        return max(0.10, 0.5 * (1.0 - cos(2.0 * .pi * phase)))
+        return max(0.12, 0.5 * (1.0 - cos(2.0 * .pi * phase)))
     }
 
     var body: some View {
         Group {
             if let explicitStep = customRotationStep {
-                moonCanvasBody(slot: explicitStep)
+                if radiatesInDeepSpace {
+                    TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { context in
+                        let breath = 0.96 + 0.06 * sin(context.date.timeIntervalSinceReferenceDate * 1.45)
+                        moonCanvasBody(slot: explicitStep, glowBreath: breath)
+                    }
+                } else {
+                    moonCanvasBody(slot: explicitStep, glowBreath: 1.0)
+                }
             } else {
-                TimelineView(.periodic(from: .now, by: 1.4)) { context in
-                    let ambientSlot = Int(context.date.timeIntervalSinceReferenceDate / 1.4) % 48
-                    moonCanvasBody(slot: ambientSlot)
+                TimelineView(.periodic(from: .now, by: 1.2)) { context in
+                    let ambientSlot = Int(context.date.timeIntervalSinceReferenceDate / 1.2) % WatchSelenographicRasterCache.totalRotationSlots
+                    moonCanvasBody(slot: ambientSlot, glowBreath: 1.0)
                 }
             }
         }
     }
 
     @ViewBuilder
-    private func moonCanvasBody(slot: Int) -> some View {
-        let waxing = customIllumination != nil ? true : (hijriDay <= 15)
+    private func moonCanvasBody(slot: Int, glowBreath: Double) -> some View {
+        let f = CGFloat(illumination)
+        let sunShiftX = radiatesInDeepSpace ? diameter * 0.09 * CGFloat(1.0 - illumination) : 0
 
         ZStack {
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [
-                            isFullMoonMilestone
-                                ? Color(red: 1.0, green: 0.90, blue: 0.58).opacity(isLightSurface ? 0.36 : 0.48)
-                                : (isLightSurface
-                                    ? Color.black.opacity(0.08)
-                                    : Color(red: 1.0, green: 0.96, blue: 0.85).opacity(0.24)),
-                            .clear
-                        ],
-                        center: .center,
-                        startRadius: diameter * 0.24,
-                        endRadius: diameter * (isFullMoonMilestone ? 0.92 : 0.76)
-                    )
-                )
-                .frame(width: diameter * 1.42, height: diameter * 1.42)
+            if radiatesInDeepSpace {
+                let moonR = diameter * 0.5
+                let nightSideGlowWeight = 0.12 + 0.88 * pow(illumination, 3.4)
+                let coreTint = isFullMoonMilestone
+                    ? Color(red: 1.00, green: 0.96, blue: 0.84)
+                    : Color(red: 0.98, green: 0.985, blue: 1.00)
+                let midTint = isFullMoonMilestone
+                    ? Color(red: 1.00, green: 0.91, blue: 0.70)
+                    : Color(red: 0.80, green: 0.88, blue: 1.00)
 
-            if let cg = WatchSelenographicRasterCache.moonImage(
-                illumination: illumination,
-                isWaxing: waxing,
-                rotationPhase: slot
-            ) {
-                Image(decorative: cg, scale: 2.0)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: diameter, height: diameter)
-                    .shadow(color: Color.black.opacity(isLightSurface ? 0.16 : 0.32), radius: diameter > 50 ? 6 : 2.2, x: 0, y: diameter > 50 ? 3 : 1)
+                // 1. Wide Monotonic Inverse-Square Atmospheric Scattering Veil (Strictly decreasing from lunar limb outward — ZERO ring band!)
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            stops: [
+                                .init(color: midTint.opacity((0.22 + 0.14 * illumination) * glowBreath), location: 0.0),
+                                .init(color: midTint.opacity((0.12 + 0.09 * illumination) * glowBreath), location: 0.28),
+                                .init(color: Color(red: 0.52, green: 0.68, blue: 0.96).opacity((0.05 + 0.04 * illumination) * glowBreath), location: 0.58),
+                                .init(color: Color(red: 0.42, green: 0.58, blue: 0.90).opacity(0.015 * glowBreath), location: 0.82),
+                                .init(color: .clear, location: 1.0)
+                            ],
+                            center: .center,
+                            startRadius: moonR * 0.88,
+                            endRadius: moonR * 2.38
+                        )
+                    )
+                    .frame(width: diameter * 2.38, height: diameter * 2.38)
+                    .offset(x: sunShiftX * 0.55)
+                    .blendMode(.screen)
+
+                // 2. Physically-Accurate Sunlit-Hemisphere Optical PSF Bloom (Radiates smoothly from the sunlit limb, faint on dark night limb!)
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            stops: [
+                                .init(color: coreTint.opacity((0.52 + 0.26 * illumination) * glowBreath), location: 0.0),
+                                .init(color: coreTint.opacity((0.32 + 0.18 * illumination) * glowBreath), location: 0.16),
+                                .init(color: midTint.opacity((0.16 + 0.10 * illumination) * glowBreath), location: 0.38),
+                                .init(color: midTint.opacity((0.06 + 0.04 * illumination) * glowBreath), location: 0.65),
+                                .init(color: midTint.opacity(0.016 * glowBreath), location: 0.84),
+                                .init(color: .clear, location: 1.0)
+                            ],
+                            center: .center,
+                            startRadius: moonR * 0.86,
+                            endRadius: moonR * 1.72
+                        )
+                    )
+                    .frame(width: diameter * 1.72, height: diameter * 1.72)
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black.opacity(nightSideGlowWeight), location: 0.0),
+                                .init(color: .black.opacity(0.35 + 0.65 * nightSideGlowWeight), location: 0.38),
+                                .init(color: .black, location: 0.62),
+                                .init(color: .black, location: 1.0)
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .blendMode(.screen)
+
+                // 3. Physical Solid Lunar Disc Occluder (Blocks stars behind the dark earthshine side of the Moon!)
+                Circle()
+                    .fill(Color(red: 0.010, green: 0.015, blue: 0.032))
+                    .frame(width: diameter - 0.6, height: diameter - 0.6)
             } else {
                 Circle()
-                    .fill(Color(white: 0.85))
-                    .frame(width: diameter, height: diameter)
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                isLightSurface
+                                    ? Color.black.opacity(0.08)
+                                    : Color(red: 1.0, green: 0.97, blue: 0.88).opacity(0.28),
+                                .clear
+                            ],
+                            center: .center,
+                            startRadius: diameter * 0.24,
+                            endRadius: diameter * 0.78
+                        )
+                    )
+                    .frame(width: diameter * 1.45, height: diameter * 1.45)
             }
+
+            // 5. Photorealistic 3D Selenographic Lunar Sphere + 12-Slice Penumbral Terminator + Specular Sunlit Limb!
+            Canvas { ctx, size in
+                let cx = size.width * 0.5
+                let cy = size.height * 0.5
+                let moonR = max(2.0, min(cx, cy) - 0.6)
+                let moonRect = CGRect(x: cx - moonR, y: cy - moonR, width: moonR * 2.0, height: moonR * 2.0)
+                let moonCircle = Path(ellipseIn: moonRect)
+
+                ctx.drawLayer { sphereCtx in
+                    sphereCtx.clip(to: moonCircle)
+
+                    if let cg = WatchSelenographicRasterCache.rotatingAlbedoImage(rotationPhase: slot) {
+                        let resolved = sphereCtx.resolve(Image(decorative: cg, scale: 2.0))
+                        sphereCtx.draw(resolved, in: moonRect)
+                    } else {
+                        sphereCtx.fill(moonCircle, with: .color(Color(white: 0.92)))
+                    }
+
+                    // Warm Sunward Spherical Radiance
+                    let kBase = 1.0 - 2.0 * f
+                    sphereCtx.blendMode = .softLight
+                    let sunCenter = CGPoint(x: cx + moonR * 0.42, y: cy - moonR * 0.14)
+                    sphereCtx.fill(
+                        moonCircle,
+                        with: .radialGradient(
+                            Gradient(colors: [
+                                Color(red: 1.0, green: 0.988, blue: 0.93).opacity(0.68),
+                                Color(red: 0.96, green: 0.90, blue: 0.76).opacity(0.25),
+                                .clear
+                            ]),
+                            center: sunCenter,
+                            startRadius: 1,
+                            endRadius: moonR * 1.65
+                        )
+                    )
+                    sphereCtx.blendMode = .normal
+
+                    // Feathered 12-Slice Penumbral 3D Orthographic Terminator + Delicate Earthshine
+                    if f < 0.995 {
+                        let slices = 12
+                        let penumbraHalfWidth: CGFloat = 0.18
+                        let maxNightAlpha: Double = 0.835
+                        let sliceAlpha = 1.0 - pow(1.0 - maxNightAlpha, 1.0 / Double(slices))
+
+                        for i in 0..<slices {
+                            let frac = (CGFloat(i) / CGFloat(slices - 1)) * 2.0 - 1.0
+                            let ki = max(-1.02, min(1.02, kBase + frac * penumbraHalfWidth))
+                            let shadowPath = WatchSelenographicRasterCache.terminatorShadowPath(
+                                cx: cx,
+                                cy: cy,
+                                r: moonR * 1.02,
+                                k: ki
+                            )
+                            sphereCtx.fill(
+                                shadowPath,
+                                with: .linearGradient(
+                                    Gradient(colors: [
+                                        Color(red: 0.05, green: 0.08, blue: 0.17).opacity(sliceAlpha),
+                                        Color(red: 0.025, green: 0.04, blue: 0.10).opacity(sliceAlpha * 1.04)
+                                    ]),
+                                    startPoint: CGPoint(x: cx - moonR, y: cy - moonR),
+                                    endPoint: CGPoint(x: cx + moonR * 0.4, y: cy + moonR)
+                                )
+                            )
+                        }
+                    }
+
+                    // Sunward Crescent Limb Specular Radiance + Subtle Night-Limb Earthshine Rim
+                    var sunLimb = Path()
+                    sunLimb.addArc(
+                        center: CGPoint(x: cx, y: cy),
+                        radius: max(1.0, moonR - 0.35),
+                        startAngle: .degrees(-84),
+                        endAngle: .degrees(84),
+                        clockwise: false
+                    )
+                    sphereCtx.stroke(
+                        sunLimb,
+                        with: .linearGradient(
+                            Gradient(colors: [
+                                Color.white.opacity(0.48),
+                                Color(red: 1.0, green: 0.995, blue: 0.95).opacity(0.95),
+                                Color.white.opacity(0.48)
+                            ]),
+                            startPoint: CGPoint(x: cx, y: cy - moonR),
+                            endPoint: CGPoint(x: cx, y: cy + moonR)
+                        ),
+                        style: StrokeStyle(lineWidth: max(0.75, moonR * 0.042), lineCap: .round)
+                    )
+
+                    var nightLimb = Path()
+                    nightLimb.addArc(
+                        center: CGPoint(x: cx, y: cy),
+                        radius: max(1.0, moonR - 0.30),
+                        startAngle: .degrees(98),
+                        endAngle: .degrees(262),
+                        clockwise: false
+                    )
+                    sphereCtx.stroke(
+                        nightLimb,
+                        with: .color(Color(red: 0.64, green: 0.76, blue: 0.96).opacity(0.24)),
+                        style: StrokeStyle(lineWidth: max(0.55, moonR * 0.030), lineCap: .round)
+                    )
+                }
+            }
+            .frame(width: diameter, height: diameter)
         }
         .frame(width: diameter, height: diameter)
     }

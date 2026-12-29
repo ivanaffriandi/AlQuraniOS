@@ -766,106 +766,103 @@ struct WatchDzikirSanctuaryPage: View {
         let completedRounds = store.tasbihCount / cycle
         // Central 3D Moon illumination grows smoothly from rich crescent (0.28) to luminous Full Moon (1.00) across the cycle,
         // while rotating 360° around its 3D lunar axis on EVERY Dzikir count!
-        let centralLunarIllumination = 0.28 + 0.72 * progress
+        let centralLunarIllumination = 0.26 + 0.74 * progress
+        let spaceInk = Color.white
+        let spaceSecondary = Color.white.opacity(0.68)
+        let spaceGold = Color(red: 0.96, green: 0.82, blue: 0.52)
 
-        VStack(spacing: 4) {
-            // Top Minimal Row: Crisp Count on Left + Single Official App Logo Button on Right (ZERO Corner Moon!)
-            HStack(alignment: .center, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 2.5) {
-                    Text("\(displayWithin)")
-                        .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(p.primaryInk)
-                        .contentTransition(.numericText())
+        ZStack {
+            // Real Deep Outer-Space Starfield & Milky Way Galactic Dust Backdrop (160+ Twinkling Blackbody Stars!)
+            WatchDeepSpaceCosmosBackdrop(
+                themeTint: p.isLightCanvas ? p.accent : p.canvasTop
+            )
 
-                    Text("/\(cycle)")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(p.secondaryInk)
+            VStack(spacing: 4) {
+                // Top Minimal Row: Crisp Luminous Count on Left + Single Official App Logo Button on Right!
+                watchFloatingGlassBarContainer {
+                    HStack(alignment: .center, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 2.5) {
+                            Text("\(displayWithin)")
+                                .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(spaceInk)
+                                .contentTransition(.numericText())
 
-                    if completedRounds > 0 {
-                        Text("· \(completedRounds)×")
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(p.medallionGold)
+                            Text("/\(cycle)")
+                                .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(spaceSecondary)
+
+                            if completedRounds > 0 {
+                                Text("· \(completedRounds)×")
+                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
+                                    .foregroundStyle(spaceGold)
+                            }
+                        }
+
+                        Spacer(minLength: 4)
+
+                        Button(action: onSwitchToQuran) {
+                            WatchAppLogoGlyph(size: 16.5, color: spaceInk)
+                                .frame(width: 30, height: 30)
+                                .watchGlassOrb(prominent: true, isLight: false)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
+                .padding(.horizontal, 15)
+                .padding(.top, 9)
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 0)
 
-                Button(action: onSwitchToQuran) {
-                    WatchAppLogoGlyph(size: 16.5, color: p.primaryInk)
-                        .frame(width: 30, height: 30)
-                        .watchGlassOrb(prominent: true, isLight: p.isLightCanvas)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 15)
-            .padding(.top, 9)
-
-            Spacer(minLength: 0)
-
-            // CENTERPIECE: Big Unobstructed 3D Selenographic Moon Rotating 360° With Every Dzikir Count!
-            ZStack {
-                // Whisper-thin orbital cycle progress ring around (never covering!) the 3D Moon
-                Circle()
-                    .stroke(p.hairline.opacity(0.65), lineWidth: 1.5)
-                    .frame(width: 98, height: 98)
-
-                Circle()
-                    .trim(from: 0, to: max(0.015, CGFloat(progress)))
-                    .stroke(
-                        completedJustNow ? p.medallionGold : (p.isLightCanvas ? p.accent : p.primaryInk.opacity(0.85)),
-                        style: StrokeStyle(lineWidth: 2.0, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 98, height: 98)
-                    .animation(.spring(duration: 0.28, bounce: 0.08), value: progress)
-
+                // CENTERPIECE: Free-Floating Glowing 3D Selenographic Moon in Deep Starry Outer Space (ZERO Artificial Ring!)
                 WatchSelenographicMoonView(
-                    diameter: 86,
-                    isLightSurface: p.isLightCanvas,
+                    diameter: 90,
+                    isLightSurface: false,
                     customIllumination: centralLunarIllumination,
                     customRotationStep: store.tasbihCount,
-                    isFullMoonMilestone: completedJustNow
+                    isFullMoonMilestone: completedJustNow,
+                    radiatesInDeepSpace: true
                 )
-            }
-            .scaleEffect(moonPulse ? 0.945 : 1.0)
-            .contentShape(Circle())
-            .onTapGesture {
-                triggerDzikirStep()
-            }
-            .onLongPressGesture(minimumDuration: 0.55) {
-                store.resetTasbih()
-            }
-
-            Spacer(minLength: 0)
-
-            // Truly Native watchOS 26 / 27 Liquid Glass Dhikr Phrase Button -> Opens Genuine watchOS Wheel Picker!
-            Button {
-                WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
-                showNativePhraseWheelSheet = true
-            } label: {
-                HStack(spacing: 6) {
-                    WatchOverflowMarqueeText(
-                        text: dhikr.latin,
-                        font: .system(size: 11.5, weight: .semibold),
-                        color: p.primaryInk,
-                        speed: 20.0,
-                        gap: 24.0,
-                        height: 22
-                    )
-                    .frame(maxWidth: .infinity)
-
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(p.secondaryInk)
+                .scaleEffect(moonPulse ? 0.945 : 1.0)
+                .contentShape(Circle())
+                .onTapGesture {
+                    triggerDzikirStep()
                 }
+                .onLongPressGesture(minimumDuration: 0.55) {
+                    store.resetTasbih()
+                }
+
+                Spacer(minLength: 0)
+
+                // Truly Native watchOS 26 / 27 Liquid Glass Dhikr Phrase Button Floating Over Deep Space
+                Button {
+                    WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
+                    showNativePhraseWheelSheet = true
+                } label: {
+                    HStack(spacing: 6) {
+                        WatchOverflowMarqueeText(
+                            text: dhikr.latin,
+                            font: .system(size: 11.5, weight: .semibold),
+                            color: spaceInk,
+                            speed: 20.0,
+                            gap: 24.0,
+                            height: 22
+                        )
+                        .frame(maxWidth: .infinity)
+
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(spaceSecondary)
+                    }
+                    .padding(.horizontal, 13)
+                    .frame(height: 31)
+                    .watchGlassCapsule(prominent: true, isLight: false)
+                }
+                .buttonStyle(.plain)
                 .padding(.horizontal, 13)
-                .frame(height: 31)
-                .watchGlassCapsule(prominent: true, isLight: p.isLightCanvas)
+                .padding(.bottom, 10)
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 13)
-            .padding(.bottom, 10)
         }
+        .environment(\.colorScheme, .dark)
         .ignoresSafeArea()
         .focusable(true)
         .digitalCrownRotation(
@@ -902,16 +899,16 @@ private struct WatchNativeDhikrWheelPickerSheet: View {
         let dhikr = store.currentDhikr
 
         ZStack {
-            WatchAtmosphericBackdrop(
-                backdropStyle: cfg.backdropStyle,
-                appThemeRaw: store.appThemeRaw
+            WatchDeepSpaceCosmosBackdrop(
+                themeTint: p.isLightCanvas ? p.accent : p.canvasTop,
+                starCount: 110
             )
 
             VStack(spacing: 6) {
                 WatchOverflowMarqueeText(
                     text: dhikr.arabic,
                     font: WatchQuranRepository.arabicFont(choice: cfg.arabicFont, size: 16),
-                    color: p.primaryInk,
+                    color: .white,
                     isRTL: true,
                     speed: 20.0,
                     gap: 26.0,
@@ -931,7 +928,7 @@ private struct WatchNativeDhikrWheelPickerSheet: View {
                     ForEach(WatchDhikrPhrase.catalog) { item in
                         Text(item.latin)
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(p.primaryInk)
+                            .foregroundStyle(Color.white)
                             .lineLimit(1)
                             .tag(item.index)
                     }
@@ -946,10 +943,10 @@ private struct WatchNativeDhikrWheelPickerSheet: View {
                     } label: {
                         Text("\(store.tasbihCycle)×")
                             .font(.system(size: 11.5, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(p.primaryInk)
+                            .foregroundStyle(Color.white)
                             .padding(.horizontal, 12)
                             .frame(height: 28)
-                            .watchGlassCapsule(isLight: p.isLightCanvas)
+                            .watchGlassCapsule(isLight: false)
                     }
                     .buttonStyle(.plain)
 
@@ -959,10 +956,10 @@ private struct WatchNativeDhikrWheelPickerSheet: View {
                     } label: {
                         Text(AppLanguage.m(store.language, en: "Done", id: "Selesai", ms: "Selesai"))
                             .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(p.primaryInk)
+                            .foregroundStyle(Color.white)
                             .frame(maxWidth: .infinity)
                             .frame(height: 28)
-                            .watchGlassCapsule(prominent: true, isLight: p.isLightCanvas)
+                            .watchGlassCapsule(prominent: true, isLight: false)
                     }
                     .buttonStyle(.plain)
                 }
@@ -971,5 +968,6 @@ private struct WatchNativeDhikrWheelPickerSheet: View {
             }
             .padding(.top, 4)
         }
+        .environment(\.colorScheme, .dark)
     }
 }
