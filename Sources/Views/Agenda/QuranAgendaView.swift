@@ -983,10 +983,17 @@ struct QuranAgendaView: View {
         .buttonStyle(.plain)
     }
 
+    private static let obligatoryAgendaPrayerKinds: [PrayerKind] = [.fajr, .dhuhr, .asr, .maghrib, .isha]
+    private static let obligatoryAgendaPrayerIDs: Set<String> = Set(obligatoryAgendaPrayerKinds.map(\.rawValue))
+
     private func activityDotColors(meta: AgendaCachedDayMeta, tokens t: QuranThemeTokens) -> [Color] {
         var colors: [Color] = []
         if store.hasAgendaTasks(on: meta.dayStart, dateKey: meta.dateKey) {
             colors.append(t.accent)
+        }
+        let loggedObligatoryCount = store.dailyWorshipByDate[meta.dateKey]?.completedPrayers.intersection(Self.obligatoryAgendaPrayerIDs).count ?? 0
+        if loggedObligatoryCount > 0 {
+            colors.append(loggedObligatoryCount == 5 ? t.accent : t.softGold)
         }
         if meta.isMajorEvent {
             colors.append(t.softGold)
@@ -1065,8 +1072,9 @@ struct QuranAgendaView: View {
         let ctx = store.islamicDayContext(for: selectedDate)
         let tasks = store.agendaTasks(for: selectedDate)
         let completedCount = tasks.filter(\.isCompleted).count
+        let isLivedDay = store.isDateLivedOrToday(selectedDate)
 
-        if ctx != nil || !tasks.isEmpty {
+        if isLivedDay || ctx != nil || !tasks.isEmpty {
             VStack(alignment: .leading, spacing: 11) {
                 HStack(alignment: .center, spacing: 8) {
                     Text(selectedDayHeading(for: selectedDate, lang: lang))
@@ -1092,6 +1100,11 @@ struct QuranAgendaView: View {
                         .lineLimit(1)
                 }
                 .padding(.horizontal, 2)
+
+                // Direct Date-Based 5-Prayer Check-In & History Log (Mirrors Date-Based Fasting Log!)
+                if isLivedDay {
+                    selectedDayPrayerLogCard(tokens: t, lang: lang)
+                }
 
                 // Single-row Islamic Day Context Banner with Direct Fast Check-In Toggle (Strictly Lived / Today Only!)
                 if let ctx {
@@ -1218,6 +1231,81 @@ struct QuranAgendaView: View {
                 )
             )
         }
+    }
+
+    private func selectedDayPrayerLogCard(tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let dayWorship = store.worshipEntry(for: selectedDate)
+        let doneObligatory = dayWorship.completedPrayers.intersection(Self.obligatoryAgendaPrayerIDs).count
+        let now = Date()
+
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                Button {
+                    QuranHaptics.light()
+                    store.openPrayerTimesPage()
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(L.m(lang, en: "Daily Prayers", id: "Log Sholat", ms: "Log Solat"))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(t.primaryInk)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(t.secondaryInk)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Text("\(doneObligatory)/5")
+                    .font(.system(size: 11, weight: .bold).monospacedDigit())
+                    .foregroundStyle(doneObligatory == 5 ? t.accent : t.secondaryInk)
+                    .padding(.horizontal, 7.5)
+                    .frame(height: 20)
+                    .background((doneObligatory == 5 ? t.accent : t.secondaryInk).opacity(0.12), in: Capsule())
+            }
+
+            HStack(spacing: 6) {
+                ForEach(Self.obligatoryAgendaPrayerKinds, id: \.rawValue) { kind in
+                    let pid = kind.rawValue
+                    let isDone = dayWorship.completedPrayers.contains(pid)
+                    let canLog = isDone || store.canLogWorshipPrayer(pid, for: selectedDate, now: now)
+
+                    Button {
+                        guard canLog else { return }
+                        withAnimation(QuranLiquidSpring.morph) {
+                            store.toggleWorshipPrayer(pid, for: selectedDate)
+                        }
+                    } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: isDone ? "checkmark.circle.fill" : kind.systemIcon)
+                                .font(.system(size: 11.5, weight: .semibold))
+                            Text(kind.title(for: lang))
+                                .font(.system(size: 10, weight: isDone ? .semibold : .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                        }
+                        .foregroundStyle(
+                            isDone
+                                ? t.primaryButtonLabel
+                                : (canLog ? t.primaryInk : t.secondaryInk.opacity(0.38))
+                        )
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(
+                            isDone ? t.accent : t.insetSurface.opacity(canLog ? 1.0 : 0.55),
+                            in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canLog)
+                }
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 11)
+        .quranEditorialSurface(cornerRadius: 16)
     }
 
     private func triggerLinkedHabitDestination(_ habit: AgendaLinkedHabit, title: String, itemID: UUID) {

@@ -2916,41 +2916,6 @@ struct QuranSurahAtmosphereBackground: View {
             strength: bp.celestial.isNocturnal ? 0.12 : max(0.20, bp.cloudDensity * 0.94)
         )
 
-        // Breathing Volumetric Crepuscular Tyndall Light Shafts Behind the Ridges
-        if !bp.celestial.isNocturnal || bp.surahNumber == 97 || bp.surahNumber == 54 {
-            let rayCount = 3 + (bp.surahNumber % 3)
-            let rayOriginX = w * CGFloat(liveLightU)
-            let rayOriginY = bp.celestial.isNocturnal ? (h * 0.22) : (horizonY - h * 0.12)
-            let tiltSign: CGFloat = (bp.surahNumber % 2 == 0) ? -1.0 : 1.0
-            for rIdx in 0..<rayCount {
-                let fr = CGFloat(rIdx) / CGFloat(max(1, rayCount - 1))
-                let topX = rayOriginX + (fr - 0.5) * w * 0.15
-                let botCenter = topX + tiltSign * w * (0.13 + fr * 0.11)
-                let halfSpread = w * (0.042 + fr * 0.024)
-                var rayPoly = Path()
-                rayPoly.move(to: CGPoint(x: topX - 5, y: max(-10, rayOriginY - h * 0.22)))
-                rayPoly.addLine(to: CGPoint(x: topX + 5, y: max(-10, rayOriginY - h * 0.22)))
-                rayPoly.addLine(to: CGPoint(x: botCenter + halfSpread, y: h * 0.90))
-                rayPoly.addLine(to: CGPoint(x: botCenter - halfSpread, y: h * 0.90))
-                rayPoly.closeSubpath()
-
-                let rayPulse = 0.72 + 0.28 * sin(phase * (2.0 * .pi / 14.0) + Double(rIdx) * 1.55 + seed)
-                let baseRayAlpha = (bp.celestial.isNocturnal ? 0.07 : (isDark ? 0.12 : 0.20)) * rayPulse
-                ctx.fill(
-                    rayPoly,
-                    with: .linearGradient(
-                        Gradient(stops: [
-                            .init(color: p.horizonGlow.opacity(baseRayAlpha), location: 0.0),
-                            .init(color: p.waterOrMist.opacity(baseRayAlpha * 0.52), location: 0.52),
-                            .init(color: .clear, location: 1.0)
-                        ]),
-                        startPoint: CGPoint(x: topX, y: max(0, rayOriginY - h * 0.16)),
-                        endPoint: CGPoint(x: botCenter, y: h * 0.88)
-                    )
-                )
-            }
-        }
-
         // 3. Per-Pixel Micro-Textured 3D Normal-Mapped Foreground Nature Raster (Stationary Granite Crags, Sand Ripples, Sandstone Strata, Forest Canopy, Cumulus Billows & Fresnel Mirror Water!)
         if let natureCG = SurahDetailedNatureRasterCache.foregroundNatureImage(
             bp: bp,

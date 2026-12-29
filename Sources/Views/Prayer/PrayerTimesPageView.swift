@@ -47,6 +47,9 @@ struct PrayerTimesPageView: View {
     @State private var fastingSubTab: FastingSubTab = .main
     @State private var fastingWeekOffset: Int = 0
     @State private var selectedFastingDay: Date? = nil
+    @State private var prayerWeekOffset: Int = 0
+    @State private var selectedPrayerHistoryDay: Date? = nil
+    @State private var showExtendedPrayerHistory: Bool = false
     @State private var previewedUpcomingDateKey: String? = nil
     @State private var qadhaPaceMode: Int = 1
     @State private var showQadhaNiatLatin: Bool = true
@@ -627,6 +630,444 @@ struct PrayerTimesPageView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canLogTarawihNow)
+            }
+
+            // 5. Date-Based Prayer Log & History (Matching Fasting's Summary Strip, Interactive Week Calendar & History Log!)
+            prayerHistoryAndDateLogSection(now: now, tokens: t, lang: lang)
+        }
+    }
+
+    // MARK: - Section 1B: Date-Based Prayer History & Interactive Calendar Week Log
+
+    private static let obligatoryPrayerKinds: [PrayerKind] = [.fajr, .dhuhr, .asr, .maghrib, .isha]
+    private static let obligatoryPrayerIDSet: Set<String> = Set(obligatoryPrayerKinds.map(\.rawValue))
+
+    private func obligatoryPrayerCount(on dateKey: String) -> Int {
+        guard let entry = store.dailyWorshipByDate[dateKey] else { return 0 }
+        return entry.completedPrayers.intersection(Self.obligatoryPrayerIDSet).count
+    }
+
+    private func recentLoggedPrayerDates(limit: Int) -> [(key: String, date: Date, gregorianText: String, hijriText: String, completed: Set<String>, count: Int)] {
+        let parser = QuranCachedDateFormatter.isoDayParser
+        let display = QuranCachedDateFormatter.formatter(format: "EEEE, d MMM yyyy", localeID: store.language.localeIdentifier)
+
+        return store.dailyWorshipByDate
+            .compactMap { key, entry -> (key: String, date: Date, gregorianText: String, hijriText: String, completed: Set<String>, count: Int)? in
+                let obSet = entry.completedPrayers.intersection(Self.obligatoryPrayerIDSet)
+                guard !obSet.isEmpty, let d = parser.date(from: key) else { return nil }
+                return (key, d, display.string(from: d), store.hijriDateString(date: d), obSet, obSet.count)
+            }
+            .sorted { $0.key > $1.key }
+            .prefix(limit)
+            .map { $0 }
+    }
+
+    @ViewBuilder
+    private func prayerHistoryAndDateLogSection(now: Date, tokens t: QuranThemeTokens, lang: AppLanguage) -> some View {
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: now)
+        let todayKey = QuranStore.dateKey(for: todayStart)
+        let todayDoneCount = obligatoryPrayerCount(on: todayKey)
+        let monthPrefix = QuranCachedDateFormatter.isoMonthFormatter.string(from: now)
+
+        let fullDaysThisMonth: Int = store.dailyWorshipByDate.reduce(into: 0) { acc, pair in
+            guard pair.key.hasPrefix(monthPrefix) else { return }
+            if pair.value.completedPrayers.intersection(Self.obligatoryPrayerIDSet).count == 5 {
+                acc += 1
+            }
+        }
+        let totalLoggedPrayers: Int = store.dailyWorshipByDate.reduce(into: 0) { acc, pair in
+            acc += pair.value.completedPrayers.intersection(Self.obligatoryPrayerIDSet).count
+        }
+
+        let weekAnchor = cal.date(byAdding: .day, value: prayerWeekOffset * 7, to: todayStart) ?? todayStart
+        let weekDays = currentWeekDates(around: weekAnchor)
+        let weekSpanLabel: String = {
+            guard let first = weekDays.first, let last = weekDays.last else { return "" }
+            let f = QuranCachedDateFormatter.formatter(format: "d MMM", localeID: lang.localeIdentifier)
+            return "\(f.string(from: first)) – \(f.string(from: last))"
+        }()
+        let activeDayStart = cal.startOfDay(for: selectedPrayerHistoryDay ?? todayStart)
+        let historyRows = recentLoggedPrayerDates(limit: showExtendedPrayerHistory ? 30 : 7)
+
+        VStack(alignment: .leading, spacing: 14) {
+            Text(
+                L.m(
+                    lang,
+                    en: "Prayer Log & History",
+                    id: "Log & Riwayat Sholat",
+                    ms: "Log & Sejarah Solat"
+                )
+            )
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(t.secondaryInk)
+            .padding(.leading, 4)
+            .padding(.top, 2)
+
+            // 1. Unified Summary Strip (Matches Fasting Summary Strip 100%)
+            HStack(spacing: 0) {
+                Button {
+                    guard prayerWeekOffset != 0 || selectedPrayerHistoryDay != nil else { return }
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        prayerWeekOffset = 0
+                        selectedPrayerHistoryDay = nil
+                    }
+                } label: {
+                    VStack(spacing: 3) {
+                        Text("\(fullDaysThisMonth)")
+                            .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(t.accent)
+                            .contentTransition(.numericText())
+                        Text(L.m(lang, en: "5/5 This Month", id: "5/5 Bulan Ini", ms: "5/5 Bulan Ini"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider().frame(height: 30).overlay(t.hairline)
+
+                VStack(spacing: 3) {
+                    Text("\(totalLoggedPrayers)")
+                        .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(t.primaryInk)
+                        .contentTransition(.numericText())
+                    Text(L.m(lang, en: "Total Logged", id: "Total Tercatat", ms: "Jumlah Direkod"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 13)
+
+                Divider().frame(height: 30).overlay(t.hairline)
+
+                VStack(spacing: 3) {
+                    Text("\(todayDoneCount)/5")
+                        .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(todayDoneCount == 5 ? t.accent : t.softGold)
+                        .contentTransition(.numericText())
+                    Text(L.today(lang))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(t.secondaryInk)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 13)
+            }
+            .quranEditorialSurface(cornerRadius: 18)
+
+            // 2. Native Apple Calendar-Style Interactive Week Strip + Selected Date 5-Prayer Check-In
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(
+                            prayerWeekOffset == 0
+                                ? L.m(lang, en: "This Week", id: "Minggu Ini", ms: "Minggu Ini")
+                                : weekSpanLabel
+                        )
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(t.primaryInk)
+
+                        if prayerWeekOffset == 0 {
+                            Text(weekSpanLabel)
+                                .font(.system(size: 12, weight: .regular).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk)
+                        }
+                    }
+
+                    Spacer(minLength: 4)
+
+                    HStack(spacing: 12) {
+                        if prayerWeekOffset != 0 || selectedPrayerHistoryDay != nil {
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    prayerWeekOffset = 0
+                                    selectedPrayerHistoryDay = nil
+                                }
+                            } label: {
+                                Text(L.today(lang))
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(t.accent)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                prayerWeekOffset -= 1
+                            }
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(t.accent)
+                                .frame(width: 26, height: 26)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            guard prayerWeekOffset < 0 else { return }
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                prayerWeekOffset += 1
+                            }
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(prayerWeekOffset < 0 ? t.accent : t.secondaryInk.opacity(0.30))
+                                .frame(width: 26, height: 26)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(prayerWeekOffset >= 0)
+                    }
+                }
+
+                HStack(spacing: 4) {
+                    ForEach(weekDays, id: \.self) { day in
+                        let dayStart = cal.startOfDay(for: day)
+                        let dayKey = QuranStore.dateKey(for: dayStart)
+                        let isToday = (dayStart == todayStart)
+                        let isFuture = (dayStart > todayStart)
+                        let doneCount = isFuture ? 0 : obligatoryPrayerCount(on: dayKey)
+                        let isFull = (doneCount == 5)
+                        let isSelected = (activeDayStart == dayStart)
+
+                        Button {
+                            guard !isFuture else { return }
+                            QuranHaptics.selection()
+                            withAnimation(QuranLiquidSpring.morph) {
+                                selectedPrayerHistoryDay = dayStart
+                            }
+                        } label: {
+                            VStack(spacing: 6) {
+                                Text(shortWeekdaySymbol(for: dayStart, lang: lang))
+                                    .font(.system(size: 11, weight: isToday ? .semibold : .medium))
+                                    .foregroundStyle(isToday ? t.accent : t.secondaryInk)
+
+                                ZStack {
+                                    Circle()
+                                        .fill(
+                                            isFull
+                                                ? t.accent
+                                                : (isSelected
+                                                    ? t.primaryInk.opacity(0.10)
+                                                    : (isToday ? t.accent.opacity(0.12) : Color.clear))
+                                        )
+                                        .frame(width: 35, height: 35)
+
+                                    if doneCount > 0 && !isFull {
+                                        Circle()
+                                            .trim(from: 0, to: CGFloat(doneCount) / 5.0)
+                                            .stroke(t.accent, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                                            .rotationEffect(.degrees(-90))
+                                            .frame(width: 35, height: 35)
+                                    } else if isSelected && !isFull {
+                                        Circle()
+                                            .strokeBorder(t.primaryInk.opacity(0.32), lineWidth: 1.1)
+                                            .frame(width: 35, height: 35)
+                                    }
+
+                                    Text("\(cal.component(.day, from: dayStart))")
+                                        .font(.system(size: 14, weight: (isFull || isToday || isSelected) ? .semibold : .regular).monospacedDigit())
+                                        .foregroundStyle(
+                                            isFull
+                                                ? t.primaryButtonLabel
+                                                : (isFuture ? t.secondaryInk.opacity(0.34) : (isToday ? t.accent : t.primaryInk))
+                                        )
+                                }
+
+                                Circle()
+                                    .fill(doneCount > 0 ? (isFull ? t.accent : t.softGold) : Color.clear)
+                                    .frame(width: 4, height: 4)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isFuture)
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 24)
+                        .onEnded { val in
+                            guard abs(val.translation.width) > abs(val.translation.height) else { return }
+                            if val.translation.width < -28, prayerWeekOffset < 0 {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    prayerWeekOffset += 1
+                                }
+                            } else if val.translation.width > 28 {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    prayerWeekOffset -= 1
+                                }
+                            }
+                        }
+                )
+
+                // Selected Past/Today Date 5-Prayer Check-In Strip
+                if activeDayStart <= todayStart {
+                    let selEntry = store.worshipEntry(for: activeDayStart)
+                    let selDone = selEntry.completedPrayers.intersection(Self.obligatoryPrayerIDSet).count
+                    let dayFormatter = QuranCachedDateFormatter.formatter(
+                        format: "EEEE, d MMM",
+                        localeID: lang.localeIdentifier
+                    )
+
+                    Divider().overlay(t.hairline)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(cal.isDateInToday(activeDayStart) ? L.today(lang) : dayFormatter.string(from: activeDayStart))
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(t.primaryInk)
+                                .lineLimit(1)
+
+                            Text("\(selDone)/5")
+                                .font(.system(size: 11, weight: .bold).monospacedDigit())
+                                .foregroundStyle(selDone == 5 ? t.accent : t.secondaryInk)
+                                .padding(.horizontal, 7)
+                                .frame(height: 19)
+                                .background((selDone == 5 ? t.accent : t.secondaryInk).opacity(0.12), in: Capsule())
+
+                            Spacer(minLength: 6)
+
+                            Text(store.hijriDateString(date: activeDayStart))
+                                .font(.system(size: 11.5).monospacedDigit())
+                                .foregroundStyle(t.secondaryInk)
+                                .lineLimit(1)
+                        }
+
+                        HStack(spacing: 6) {
+                            ForEach(Self.obligatoryPrayerKinds, id: \.rawValue) { kind in
+                                let pid = kind.rawValue
+                                let isDone = selEntry.completedPrayers.contains(pid)
+                                let canLog = isDone || store.canLogWorshipPrayer(pid, for: activeDayStart, now: now)
+
+                                Button {
+                                    guard canLog else { return }
+                                    withAnimation(QuranLiquidSpring.morph) {
+                                        store.toggleWorshipPrayer(pid, for: activeDayStart)
+                                    }
+                                } label: {
+                                    VStack(spacing: 3.5) {
+                                        Image(systemName: isDone ? "checkmark.circle.fill" : kind.systemIcon)
+                                            .font(.system(size: 12, weight: .semibold))
+                                        Text(kind.title(for: lang))
+                                            .font(.system(size: 10.5, weight: isDone ? .semibold : .medium))
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.75)
+                                    }
+                                    .foregroundStyle(
+                                        isDone
+                                            ? t.primaryButtonLabel
+                                            : (canLog ? t.primaryInk : t.secondaryInk.opacity(0.38))
+                                    )
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8.5)
+                                    .background(
+                                        isDone ? t.accent : t.insetSurface.opacity(canLog ? 1.0 : 0.55),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(!canLog)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .quranEditorialSurface(cornerRadius: 20)
+
+            // 3. Logged Prayer History List (Matching Fasting's `Riwayat` Card!)
+            if !historyRows.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(L.m(lang, en: "History", id: "Riwayat", ms: "Sejarah"))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(t.secondaryInk)
+
+                        Spacer()
+
+                        if store.dailyWorshipByDate.count > 7 {
+                            Button {
+                                QuranHaptics.selection()
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    showExtendedPrayerHistory.toggle()
+                                }
+                            } label: {
+                                Text(
+                                    showExtendedPrayerHistory
+                                        ? L.m(lang, en: "Show Less", id: "Ringkas", ms: "Ringkas")
+                                        : L.m(lang, en: "See All", id: "Lihat Semua", ms: "Lihat Semua")
+                                )
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(t.accent)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+
+                    VStack(spacing: 0) {
+                        ForEach(Array(historyRows.enumerated()), id: \.element.key) { idx, row in
+                            Button {
+                                QuranHaptics.selection()
+                                let dayDiff = cal.dateComponents([.day], from: todayStart, to: cal.startOfDay(for: row.date)).day ?? 0
+                                withAnimation(QuranLiquidSpring.morph) {
+                                    prayerWeekOffset = Int(floor(Double(dayDiff) / 7.0))
+                                    selectedPrayerHistoryDay = cal.startOfDay(for: row.date)
+                                }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 1.5) {
+                                        Text(row.gregorianText)
+                                            .font(.system(size: 13.5, weight: .medium))
+                                            .foregroundStyle(t.primaryInk)
+                                        Text(row.hijriText)
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(t.secondaryInk)
+                                    }
+
+                                    Spacer(minLength: 6)
+
+                                    HStack(spacing: 3.5) {
+                                        ForEach(Self.obligatoryPrayerKinds, id: \.rawValue) { kind in
+                                            Circle()
+                                                .fill(row.completed.contains(kind.rawValue) ? t.accent : t.strongHairline.opacity(0.45))
+                                                .frame(width: 6, height: 6)
+                                        }
+                                    }
+
+                                    Text("\(row.count)/5")
+                                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                        .foregroundStyle(row.count == 5 ? t.accent : t.secondaryInk)
+                                        .frame(minWidth: 26, alignment: .trailing)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 11)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            if idx < historyRows.count - 1 {
+                                Divider().overlay(t.hairline).padding(.leading, 16)
+                            }
+                        }
+                    }
+                    .quranEditorialSurface(cornerRadius: 18)
+                }
             }
         }
     }

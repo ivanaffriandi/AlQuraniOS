@@ -94,40 +94,150 @@ struct WatchAppLogoGlyph: View {
     }
 }
 
+/// Bespoke SF-Symbols-grade Subhah / Tasbih prayer-beads garland icon (9 spherical beads + top Imame headpiece & delicate finial tassel — zero moon!).
+struct WatchTasbihBeadsGlyph: View {
+    var size: CGFloat = 16
+    var color: Color = .white
+
+    var body: some View {
+        Canvas { ctx, sz in
+            let w = sz.width
+            let h = sz.height
+            let cx = w * 0.5
+            let cy = h * 0.56
+            let rx = w * 0.34
+            let ry = h * 0.33
+
+            // Subtle connecting silk thread loop
+            var loop = Path()
+            for step in 0...32 {
+                let frac = Double(step) / 32.0
+                let ang = -Double.pi * 0.5 + frac * 2.0 * Double.pi
+                let px = cx + CGFloat(cos(ang)) * rx
+                let py = cy + CGFloat(sin(ang)) * ry - (abs(cos(ang)) < 0.35 && sin(ang) < 0 ? h * 0.035 : 0)
+                if step == 0 { loop.move(to: CGPoint(x: px, y: py)) }
+                else { loop.addLine(to: CGPoint(x: px, y: py)) }
+            }
+            loop.closeSubpath()
+            ctx.stroke(loop, with: .color(color.opacity(0.32)), lineWidth: max(0.75, size * 0.048))
+
+            // 9 evenly-spaced spherical prayer beads around the garland
+            let beadCount = 9
+            let beadR = max(1.35, size * 0.092)
+            for i in 1...beadCount {
+                let frac = Double(i) / Double(beadCount + 1)
+                let ang = -Double.pi * 0.5 + frac * 2.0 * Double.pi
+                let bx = cx + CGFloat(cos(ang)) * rx
+                let by = cy + CGFloat(sin(ang)) * ry
+                let rect = CGRect(x: bx - beadR, y: by - beadR, width: beadR * 2, height: beadR * 2)
+                ctx.fill(Path(ellipseIn: rect), with: .color(color))
+            }
+
+            // Top 12-o'clock elongated Imame head-bead + delicate 2-strand tassel finial
+            let imameW = max(2.2, size * 0.145)
+            let imameH = max(3.6, size * 0.23)
+            let imameY = cy - ry - imameH * 0.42
+            let imameRect = CGRect(x: cx - imameW * 0.5, y: imameY, width: imameW, height: imameH)
+            ctx.fill(Path(roundedRect: imameRect, cornerRadius: imameW * 0.5), with: .color(color))
+
+            var tassel = Path()
+            let tasselTop = CGPoint(x: cx, y: imameY)
+            tassel.move(to: tasselTop)
+            tassel.addLine(to: CGPoint(x: cx - size * 0.10, y: max(0.5, imameY - size * 0.13)))
+            tassel.move(to: tasselTop)
+            tassel.addLine(to: CGPoint(x: cx + size * 0.10, y: max(0.5, imameY - size * 0.13)))
+            ctx.stroke(
+                tassel,
+                with: .color(color),
+                style: StrokeStyle(lineWidth: max(1.0, size * 0.068), lineCap: .round)
+            )
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Native watchOS 26/27 progressive top feathered blur veil so scrolling Quran verses remain visible edge-to-edge
+/// while softly blurring as they pass behind floating Liquid Glass top buttons!
+struct WatchTopProgressiveBlurVeil: View {
+    let isLightCanvas: Bool
+    var height: CGFloat = 46
+
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .environment(\.colorScheme, isLightCanvas ? .light : .dark)
+
+            LinearGradient(
+                colors: [
+                    (isLightCanvas ? Color.white : Color.black).opacity(isLightCanvas ? 0.42 : 0.28),
+                    .clear
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .black, location: 0.0),
+                    .init(color: .black.opacity(0.88), location: 0.48),
+                    .init(color: .black.opacity(0.32), location: 0.78),
+                    .init(color: .clear, location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+    }
+}
+
 enum WatchSelenographicRasterCache {
     private static let lock = NSLock()
     private static var cache: [Int: CGImage] = [:]
 
+    private static let totalRotationSlots = 48
+
     @inline(__always)
-    private static func hash2D(_ ix: Int, _ iy: Int) -> Double {
-        var n = ix &* 374761393 &+ iy &* 668265263
+    private static func hash3D(_ ix: Int, _ iy: Int, _ iz: Int) -> Double {
+        var n = ix &* 374761393 &+ iy &* 668265263 &+ iz &* 1442695041
         n = (n ^ (n >> 13)) &* 1274126177
         let u = UInt32(bitPattern: Int32(truncatingIfNeeded: n ^ (n >> 16)))
         return Double(u & 0xFFFF) / 65535.0
     }
 
-    private static func valueNoise(_ x: Double, _ y: Double) -> Double {
-        let ix = Int(floor(x))
-        let iy = Int(floor(y))
-        let fx = x - floor(x)
-        let fy = y - floor(y)
+    private static func valueNoise3D(_ x: Double, _ y: Double, _ z: Double) -> Double {
+        let ix = Int(floor(x)), iy = Int(floor(y)), iz = Int(floor(z))
+        let fx = x - floor(x), fy = y - floor(y), fz = z - floor(z)
         let ux = fx * fx * (3.0 - 2.0 * fx)
         let uy = fy * fy * (3.0 - 2.0 * fy)
+        let uz = fz * fz * (3.0 - 2.0 * fz)
 
-        let a = hash2D(ix, iy)
-        let b = hash2D(ix + 1, iy)
-        let c = hash2D(ix, iy + 1)
-        let d = hash2D(ix + 1, iy + 1)
-        return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy
+        let c000 = hash3D(ix, iy, iz), c100 = hash3D(ix + 1, iy, iz)
+        let c010 = hash3D(ix, iy + 1, iz), c110 = hash3D(ix + 1, iy + 1, iz)
+        let c001 = hash3D(ix, iy, iz + 1), c101 = hash3D(ix + 1, iy, iz + 1)
+        let c011 = hash3D(ix, iy + 1, iz + 1), c111 = hash3D(ix + 1, iy + 1, iz + 1)
+
+        let x00 = c000 + (c100 - c000) * ux
+        let x10 = c010 + (c110 - c010) * ux
+        let x01 = c001 + (c101 - c001) * ux
+        let x11 = c011 + (c111 - c011) * ux
+        let y0 = x00 + (x10 - x00) * uy
+        let y1 = x01 + (x11 - x01) * uy
+        return y0 + (y1 - y0) * uz
     }
 
-    private static func fbm(_ x: Double, _ y: Double) -> Double {
+    private static func fbm3D(_ x: Double, _ y: Double, _ z: Double) -> Double {
         var sum = 0.0
         var amp = 0.52
         var freq = 1.0
         for _ in 0..<4 {
-            sum += amp * valueNoise(x * freq, y * freq)
-            freq *= 2.08
+            sum += amp * valueNoise3D(x * freq, y * freq, z * freq)
+            freq *= 2.06
             amp *= 0.48
         }
         return sum
@@ -135,8 +245,9 @@ enum WatchSelenographicRasterCache {
 
     static func moonImage(illumination rawIllum: Double, isWaxing: Bool, rotationPhase: Int = 0) -> CGImage? {
         let clamped = min(1.0, max(0.08, rawIllum))
-        let rotSlot = ((rotationPhase % 16) + 16) % 16
-        let bucket = (Int((clamped * 24.0).rounded()) * 2 + (isWaxing ? 1 : 0)) * 16 + rotSlot
+        let slots = totalRotationSlots
+        let rotSlot = ((rotationPhase % slots) + slots) % slots
+        let bucket = (Int((clamped * 24.0).rounded()) * 2 + (isWaxing ? 1 : 0)) * slots + rotSlot
 
         lock.lock()
         if let existing = cache[bucket] {
@@ -145,7 +256,7 @@ enum WatchSelenographicRasterCache {
         }
         lock.unlock()
 
-        let dim = 112
+        let dim = 152
         var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
         let r = Double(dim) * 0.5
         let phaseAngle = acos(1.0 - 2.0 * clamped)
@@ -156,14 +267,23 @@ enum WatchSelenographicRasterCache {
         let lx = sunX / sunLen
         let ly = sunY / sunLen
         let lz = sunZ / sunLen
-        let lonShift = (Double(rotSlot) / 16.0) * 0.42
 
-        let mariaCenters: [(x: Double, y: Double, rad: Double, depth: Double)] = [
-            (-0.22, -0.18, 0.34, 0.34),
-            (0.16, -0.06, 0.24, 0.32),
-            (0.32, 0.04, 0.16, 0.28),
-            (-0.14, 0.22, 0.22, 0.25),
-            (0.20, 0.20, 0.17, 0.22)
+        // True 360° (2π) spherical Y-axis lunar rotation so every Dzikir count visibly revolves real 3D maria & craters!
+        let yaw = (Double(rotSlot) / Double(slots)) * 2.0 * .pi
+        let cosYaw = cos(yaw)
+        let sinYaw = sin(yaw)
+
+        // Real 3D unit-sphere lunar maria basins (Oceanus Procellarum, Imbrium, Serenitatis, Tranquillitatis, Crisium, Fecunditatis, Humorum, Far-Side Moscoviense)
+        let maria3D: [(mx: Double, my: Double, mz: Double, rad: Double, depth: Double)] = [
+            (-0.42, -0.26,  0.87, 0.44, 0.35),
+            (-0.18, -0.34,  0.92, 0.34, 0.33),
+            ( 0.19, -0.22,  0.95, 0.30, 0.32),
+            ( 0.34,  0.04,  0.94, 0.31, 0.30),
+            ( 0.62, -0.18,  0.76, 0.21, 0.29),
+            ( 0.48,  0.22,  0.85, 0.24, 0.25),
+            (-0.36,  0.28,  0.89, 0.25, 0.26),
+            ( 0.28, -0.30, -0.91, 0.30, 0.24),
+            (-0.44,  0.18, -0.88, 0.28, 0.22)
         ]
 
         for py in 0..<dim {
@@ -174,24 +294,27 @@ enum WatchSelenographicRasterCache {
                 guard d2 <= 1.0 else { continue }
 
                 let nz = sqrt(max(0.0, 1.0 - d2))
-                let edgeAA = min(1.0, (1.0 - sqrt(d2)) * 26.0)
+                let edgeAA = min(1.0, (1.0 - sqrt(d2)) * 28.0)
 
-                let u = (atan2(nx, nz) + lonShift) * 2.2 + 3.4
-                let v = asin(max(-1.0, min(1.0, ny))) * 2.2 + 3.4
-                let highland = fbm(u * 1.8, v * 1.8)
-                let microCrater = fbm(u * 6.4 + 9.1, v * 6.4 + 4.7)
+                // Rotate surface normal into selenographic body coordinates (seamless 360° wrap!)
+                let bx = nx * cosYaw + nz * sinYaw
+                let by = ny
+                let bz = -nx * sinYaw + nz * cosYaw
 
-                let rotX = nx * cos(lonShift * 0.5) - nz * sin(lonShift * 0.5) * 0.25
+                let highland = fbm3D(bx * 2.5 + 4.1, by * 2.5 + 4.1, bz * 2.5 + 4.1)
+                let microCrater = fbm3D(bx * 8.2 + 9.3, by * 8.2 + 5.7, bz * 8.2 + 2.9)
+
                 var mariaMask = 0.0
-                for m in mariaCenters {
-                    let md2 = (rotX - m.x) * (rotX - m.x) + (ny - m.y) * (ny - m.y)
-                    let falloff = max(0.0, 1.0 - md2 / (m.rad * m.rad))
+                for m in maria3D {
+                    let dx = bx - m.mx, dy = by - m.my, dz = bz - m.mz
+                    let chord2 = dx * dx + dy * dy + dz * dz
+                    let falloff = max(0.0, 1.0 - chord2 / (m.rad * m.rad))
                     mariaMask += falloff * falloff * m.depth
                 }
                 mariaMask = min(0.46, mariaMask * (0.72 + 0.52 * highland))
 
-                let bumpX = (microCrater - 0.5) * 0.16
-                let bumpY = (highland - 0.5) * 0.14
+                let bumpX = (microCrater - 0.5) * 0.17
+                let bumpY = (highland - 0.5) * 0.15
                 var snx = nx + bumpX
                 var sny = ny + bumpY
                 var snz = nz
@@ -202,7 +325,7 @@ enum WatchSelenographicRasterCache {
                 let terminator = min(1.0, max(0.0, (ndotl + 0.06) / 0.17))
                 let lambert = pow(max(0.0, ndotl), 0.72)
 
-                let baseAlbedo = max(0.30, 0.89 - mariaMask + (highland - 0.5) * 0.18 + (microCrater - 0.5) * 0.11)
+                let baseAlbedo = max(0.28, 0.90 - mariaMask + (highland - 0.5) * 0.19 + (microCrater - 0.5) * 0.12)
                 let limbLift = 0.86 + 0.18 * (1.0 - nz)
                 let litRadiance = baseAlbedo * (0.16 + 0.88 * lambert) * limbLift
                 let earthshine = baseAlbedo * 0.13 * (0.65 + 0.35 * nz)
@@ -234,7 +357,7 @@ enum WatchSelenographicRasterCache {
         }
 
         lock.lock()
-        if cache.count > 96 { cache.removeAll(keepingCapacity: true) }
+        if cache.count > 128 { cache.removeAll(keepingCapacity: true) }
         cache[bucket] = cgImg
         lock.unlock()
         return cgImg
@@ -245,63 +368,73 @@ struct WatchSelenographicMoonView: View {
     var hijriDay: Int = 14
     var diameter: CGFloat = 24
     var isLightSurface: Bool = false
-    /// Optional explicit illumination (`0.08...1.0`) & step rotation so Dzikir mode ties lunar waxing & crater rotation directly to live Dzikir count!
+    /// Explicit illumination (`0.08...1.0`) & step rotation so Dzikir mode rotates the central 3D Moon directly with every Dzikir count!
     var customIllumination: Double? = nil
     var customRotationStep: Int? = nil
     var isFullMoonMilestone: Bool = false
 
     private var illumination: Double {
         if let customIllumination {
-            return min(1.0, max(0.08, customIllumination))
+            return min(1.0, max(0.10, customIllumination))
         }
         let phase = Double(max(1, min(30, hijriDay)) - 1) / 29.53
         return max(0.10, 0.5 * (1.0 - cos(2.0 * .pi * phase)))
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.6)) { context in
-            let ambientSlot = Int(context.date.timeIntervalSinceReferenceDate / 1.6) % 16
-            let slot = customRotationStep.map { (($0 % 16) + 16) % 16 } ?? ambientSlot
-            let waxing = customIllumination != nil ? true : (hijriDay <= 15)
-
-            ZStack {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                isFullMoonMilestone
-                                    ? Color(red: 1.0, green: 0.90, blue: 0.58).opacity(isLightSurface ? 0.34 : 0.46)
-                                    : (isLightSurface
-                                        ? Color.black.opacity(0.09)
-                                        : Color(red: 1.0, green: 0.96, blue: 0.85).opacity(0.24)),
-                                .clear
-                            ],
-                            center: .center,
-                            startRadius: diameter * 0.22,
-                            endRadius: diameter * (isFullMoonMilestone ? 0.95 : 0.78)
-                        )
-                    )
-                    .frame(width: diameter * 1.45, height: diameter * 1.45)
-
-                if let cg = WatchSelenographicRasterCache.moonImage(
-                    illumination: illumination,
-                    isWaxing: waxing,
-                    rotationPhase: slot
-                ) {
-                    Image(decorative: cg, scale: 2.0)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .frame(width: diameter, height: diameter)
-                        .shadow(color: Color.black.opacity(isLightSurface ? 0.16 : 0.28), radius: 2.2, x: 0, y: 1)
-                } else {
-                    Circle()
-                        .fill(Color(white: 0.85))
-                        .frame(width: diameter, height: diameter)
+        Group {
+            if let explicitStep = customRotationStep {
+                moonCanvasBody(slot: explicitStep)
+            } else {
+                TimelineView(.periodic(from: .now, by: 1.4)) { context in
+                    let ambientSlot = Int(context.date.timeIntervalSinceReferenceDate / 1.4) % 48
+                    moonCanvasBody(slot: ambientSlot)
                 }
             }
-            .frame(width: diameter, height: diameter)
         }
+    }
+
+    @ViewBuilder
+    private func moonCanvasBody(slot: Int) -> some View {
+        let waxing = customIllumination != nil ? true : (hijriDay <= 15)
+
+        ZStack {
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            isFullMoonMilestone
+                                ? Color(red: 1.0, green: 0.90, blue: 0.58).opacity(isLightSurface ? 0.36 : 0.48)
+                                : (isLightSurface
+                                    ? Color.black.opacity(0.08)
+                                    : Color(red: 1.0, green: 0.96, blue: 0.85).opacity(0.24)),
+                            .clear
+                        ],
+                        center: .center,
+                        startRadius: diameter * 0.24,
+                        endRadius: diameter * (isFullMoonMilestone ? 0.92 : 0.76)
+                    )
+                )
+                .frame(width: diameter * 1.42, height: diameter * 1.42)
+
+            if let cg = WatchSelenographicRasterCache.moonImage(
+                illumination: illumination,
+                isWaxing: waxing,
+                rotationPhase: slot
+            ) {
+                Image(decorative: cg, scale: 2.0)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: diameter, height: diameter)
+                    .shadow(color: Color.black.opacity(isLightSurface ? 0.16 : 0.32), radius: diameter > 50 ? 6 : 2.2, x: 0, y: diameter > 50 ? 3 : 1)
+            } else {
+                Circle()
+                    .fill(Color(white: 0.85))
+                    .frame(width: diameter, height: diameter)
+            }
+        }
+        .frame(width: diameter, height: diameter)
     }
 }
 
@@ -606,11 +739,17 @@ extension View {
     private func watchLightGlassShape<S: InsettableShape>(_ shape: S, prominent: Bool) -> some View {
         self
             .background {
-                shape.fill(
-                    prominent
-                        ? Color.black.opacity(0.065)
-                        : Color.black.opacity(0.036)
-                )
+                ZStack {
+                    if prominent {
+                        shape.fill(.ultraThinMaterial)
+                            .environment(\.colorScheme, .light)
+                    }
+                    shape.fill(
+                        prominent
+                            ? Color.white.opacity(0.72)
+                            : Color.black.opacity(0.036)
+                    )
+                }
             }
             .overlay(
                 shape.strokeBorder(
@@ -654,172 +793,7 @@ extension View {
     }
 }
 
-// MARK: - Dzikir Water-Wave Ripple Field & Lunar Tidal Orb (Matching iPhone Tasbih Water Waves!)
-
-struct WatchWaterWaveImpulse: Identifiable, Equatable {
-    let id = UUID()
-    let startTime: TimeInterval
-}
-
-struct WatchDzikirWaterRippleField: View {
-    let impulses: [WatchWaterWaveImpulse]
-    let tint: Color
-    let isLightCanvas: Bool
-
-    static let lifetime: Double = 1.75
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 45.0, paused: impulses.isEmpty)) { timeline in
-            let now = timeline.date.timeIntervalSinceReferenceDate
-            let active = impulses
-
-            Canvas { ctx, size in
-                let center = CGPoint(x: size.width * 0.5, y: size.height * 0.48)
-                let startR: CGFloat = min(size.width, size.height) * 0.28
-                let maxTravel: CGFloat = max(size.width, size.height) * 0.56
-
-                for imp in active {
-                    let age = now - imp.startTime
-                    guard age >= 0 && age < Self.lifetime else { continue }
-                    let u = age / Self.lifetime
-                    let birth = min(1.0, u / 0.14)
-                    let birthSmooth = birth * birth * (3.0 - 2.0 * birth)
-                    let fade = pow(max(0.0, 1.0 - u), 1.65)
-                    let strength = birthSmooth * fade
-                    guard strength > 0.004 else { continue }
-
-                    // 1. Primary liquid water swell
-                    let r1 = startR + maxTravel * CGFloat(pow(u, 0.72))
-                    let hw1 = CGFloat(15.0 + 16.0 * u)
-                    drawWaterSwell(ctx: &ctx, center: center, radius: r1, halfWidth: hw1, strength: strength)
-
-                    // 2. Trailing harmonic wake
-                    if u > 0.14 {
-                        let u2 = (u - 0.14) / 0.86
-                        let r2 = startR + maxTravel * 0.70 * CGFloat(pow(u2, 0.76))
-                        let hw2 = CGFloat(11.0 + 12.0 * u2)
-                        let s2 = birthSmooth * pow(max(0.0, 1.0 - u2), 1.75) * 0.68
-                        drawWaterSwell(ctx: &ctx, center: center, radius: r2, halfWidth: hw2, strength: s2)
-                    }
-                }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    private func drawWaterSwell(
-        ctx: inout GraphicsContext,
-        center: CGPoint,
-        radius: CGFloat,
-        halfWidth: CGFloat,
-        strength: Double
-    ) {
-        let innerR = max(2.0, radius - halfWidth)
-        let outerR = radius + halfWidth * 1.15
-        guard outerR > innerR + 2.0 else { return }
-        let rect = CGRect(x: center.x - outerR, y: center.y - outerR, width: outerR * 2, height: outerR * 2)
-        let troughAlpha = (isLightCanvas ? 0.10 : 0.18) * strength
-        let crestAlpha = (isLightCanvas ? 0.24 : 0.30) * strength
-        let glintAlpha = (isLightCanvas ? 0.34 : 0.22) * strength
-
-        ctx.fill(
-            Path(ellipseIn: rect),
-            with: .radialGradient(
-                Gradient(stops: [
-                    .init(color: .clear, location: 0.0),
-                    .init(color: Color.black.opacity(troughAlpha), location: 0.26),
-                    .init(color: tint.opacity(crestAlpha), location: 0.56),
-                    .init(color: Color.white.opacity(glintAlpha), location: 0.64),
-                    .init(color: tint.opacity(crestAlpha * 0.45), location: 0.82),
-                    .init(color: .clear, location: 1.0)
-                ]),
-                center: center,
-                startRadius: innerR,
-                endRadius: outerR
-            )
-        )
-    }
-}
-
-/// Dual-sine continuous liquid water fill inside the Dzikir counter orb — level rises with Dzikir progress (`0...1`)
-/// as the 3D Moon above it waxes from thin crescent (`hilal`) to Full Moon (`purnama`)!
-struct WatchLiquidTideOrbFill: View {
-    let progress: Double // 0.0 ... 1.0
-    let waveEnergy: Double // boosted briefly on each tap
-    let waterTint: Color
-    let isLightCanvas: Bool
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 36.0)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            let clamped = min(1.0, max(0.06, progress))
-
-            Canvas { ctx, size in
-                let w = size.width
-                let h = size.height
-                let baseY = h * (1.0 - CGFloat(clamped) * 0.88 - 0.05)
-                let amp1: CGFloat = CGFloat(2.4 + 2.8 * waveEnergy)
-                let amp2: CGFloat = CGFloat(1.7 + 2.0 * waveEnergy)
-
-                // Back harmonic water wave
-                var backPath = Path()
-                backPath.move(to: CGPoint(x: 0, y: h))
-                let steps = 28
-                for i in 0...steps {
-                    let u = CGFloat(i) / CGFloat(steps)
-                    let x = u * w
-                    let y = baseY
-                        + sin(u * .pi * 2.4 - CGFloat(t * 2.1)) * amp2
-                        + cos(u * .pi * 4.0 + CGFloat(t * 1.4)) * (amp2 * 0.4)
-                    backPath.addLine(to: CGPoint(x: x, y: y))
-                }
-                backPath.addLine(to: CGPoint(x: w, y: h))
-                backPath.closeSubpath()
-                ctx.fill(backPath, with: .color(waterTint.opacity(isLightCanvas ? 0.16 : 0.24)))
-
-                // Front translucent water crest + specular rim
-                var frontPath = Path()
-                var crestLine = Path()
-                frontPath.move(to: CGPoint(x: 0, y: h))
-                for i in 0...steps {
-                    let u = CGFloat(i) / CGFloat(steps)
-                    let x = u * w
-                    let y = baseY + 1.5
-                        + sin(u * .pi * 2.2 + CGFloat(t * 2.8)) * amp1
-                        + sin(u * .pi * 4.6 - CGFloat(t * 1.9)) * (amp1 * 0.35)
-                    frontPath.addLine(to: CGPoint(x: x, y: y))
-                    if i == 0 {
-                        crestLine.move(to: CGPoint(x: x, y: y))
-                    } else {
-                        crestLine.addLine(to: CGPoint(x: x, y: y))
-                    }
-                }
-                frontPath.addLine(to: CGPoint(x: w, y: h))
-                frontPath.closeSubpath()
-
-                ctx.fill(
-                    frontPath,
-                    with: .linearGradient(
-                        Gradient(colors: [
-                            waterTint.opacity(isLightCanvas ? 0.30 : 0.42),
-                            waterTint.opacity(isLightCanvas ? 0.14 : 0.20)
-                        ]),
-                        startPoint: CGPoint(x: w * 0.5, y: baseY - 4),
-                        endPoint: CGPoint(x: w * 0.5, y: h)
-                    )
-                )
-                ctx.stroke(
-                    crestLine,
-                    with: .color(Color.white.opacity(isLightCanvas ? 0.55 : 0.42)),
-                    lineWidth: 1.0
-                )
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-// MARK: - Zero-Truncation Horizontal Marquee Text & Horizontal Dhikr WheelPicker for Apple Watch
+// MARK: - Zero-Truncation Horizontal Marquee Text for Long Dhikr Phrases
 
 /// Centers text calmly when it fits; when longer than the container (`kalimatnya ga muat`),
 /// smoothly glides horizontally (`berjalan horizontally`) in a seamless marquee loop — NEVER truncated!
@@ -903,143 +877,5 @@ struct WatchOverflowMarqueeText: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .environment(\.layoutDirection, .leftToRight)
-    }
-}
-
-/// Sleek horizontal drum wheelpicker on Apple Watch to switch Dhikr phrases by swiping left/right,
-/// automatically marquee-scrolling any selected phrase that exceeds the center pill width!
-struct WatchHorizontalDhikrWheelPicker: View {
-    let phrases: [WatchDhikrPhrase]
-    let selectedIndex: Int
-    let palette: WatchThemePalette
-    let hapticsEnabled: Bool
-    let onSelect: (Int) -> Void
-
-    @State private var dragTranslation: CGFloat = 0
-    @State private var dragBaseIndex: Int = 0
-    @State private var isDragging: Bool = false
-
-    private let pointsPerSlot: CGFloat = 46.0
-
-    var body: some View {
-        let count = max(1, phrases.count)
-        let clampedSelected = max(0, min(count - 1, selectedIndex))
-        let livePos: CGFloat = isDragging
-            ? min(CGFloat(count - 1) + 0.35, max(-0.35, CGFloat(dragBaseIndex) - dragTranslation / pointsPerSlot))
-            : CGFloat(clampedSelected)
-
-        GeometryReader { geo in
-            let w = max(90, geo.size.width)
-            let lensW = min(w - 22, max(102, w * 0.72))
-
-            ZStack {
-                Capsule(style: .continuous)
-                    .fill(palette.isLightCanvas ? Color.black.opacity(0.04) : Color.white.opacity(0.08))
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .strokeBorder(palette.hairline, lineWidth: 0.7)
-                    )
-
-                // Center selection pill
-                Capsule(style: .continuous)
-                    .fill(palette.isLightCanvas ? Color.white.opacity(0.92) : Color.white.opacity(0.16))
-                    .frame(width: lensW, height: 24)
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .strokeBorder(palette.hairline, lineWidth: 0.75)
-                    )
-
-                if !isDragging, clampedSelected < phrases.count {
-                    // Active settled phrase -> auto-marquee horizontally if too long to fit!
-                    ZStack {
-                        // Subtle left/right neighbor peek cues
-                        if clampedSelected > 0 {
-                            HStack {
-                                Image(systemName: "chevron.compact.left")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(palette.secondaryInk.opacity(0.55))
-                                    .padding(.leading, 5)
-                                Spacer()
-                            }
-                        }
-                        if clampedSelected < count - 1 {
-                            HStack {
-                                Spacer()
-                                Image(systemName: "chevron.compact.right")
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(palette.secondaryInk.opacity(0.55))
-                                    .padding(.trailing, 5)
-                            }
-                        }
-
-                        WatchOverflowMarqueeText(
-                            text: phrases[clampedSelected].latin,
-                            font: .system(size: 11, weight: .semibold),
-                            color: palette.primaryInk,
-                            speed: 20.0,
-                            gap: 24.0,
-                            height: 22
-                        )
-                        .frame(width: lensW - 14)
-                    }
-                } else {
-                    // Live horizontal cylindrical wheel drum while swiping!
-                    ForEach(phrases) { item in
-                        let delta = CGFloat(item.index) - livePos
-                        if abs(delta) < 1.8 {
-                            let theta = delta * 0.76
-                            let depth = max(0, cos(theta))
-                            let xOff = sin(theta) * (w * 0.44)
-                            Text(item.latin)
-                                .font(.system(size: 10.8, weight: abs(delta) < 0.45 ? .semibold : .medium))
-                                .foregroundStyle(abs(delta) < 0.45 ? palette.primaryInk : palette.secondaryInk)
-                                .lineLimit(1)
-                                .frame(width: lensW - 16)
-                                .scaleEffect(0.78 + 0.22 * depth)
-                                .opacity(Double(0.25 + 0.75 * depth))
-                                .offset(x: xOff)
-                        }
-                    }
-                }
-            }
-            .contentShape(Capsule(style: .continuous))
-            .gesture(
-                DragGesture(minimumDistance: 5)
-                    .onChanged { val in
-                        if !isDragging {
-                            isDragging = true
-                            dragBaseIndex = clampedSelected
-                        }
-                        dragTranslation = val.translation.width
-                        let candidate = max(0, min(count - 1, Int((CGFloat(dragBaseIndex) - dragTranslation / pointsPerSlot).rounded())))
-                        if candidate != selectedIndex {
-                            onSelect(candidate)
-                        }
-                    }
-                    .onEnded { val in
-                        let projected = val.predictedEndTranslation.width
-                        let finalIdx = max(0, min(count - 1, Int((CGFloat(dragBaseIndex) - projected / pointsPerSlot).rounded())))
-                        withAnimation(.spring(duration: 0.24, bounce: 0.05)) {
-                            isDragging = false
-                            dragTranslation = 0
-                        }
-                        if finalIdx != selectedIndex {
-                            onSelect(finalIdx)
-                        }
-                    }
-            )
-            .simultaneousGesture(
-                SpatialTapGesture()
-                    .onEnded { tap in
-                        let relX = tap.location.x - w * 0.5
-                        if relX < -(lensW * 0.36) && clampedSelected > 0 {
-                            onSelect(clampedSelected - 1)
-                        } else if relX > (lensW * 0.36) && clampedSelected < count - 1 {
-                            onSelect(clampedSelected + 1)
-                        }
-                    }
-            )
-        }
-        .frame(height: 29)
     }
 }

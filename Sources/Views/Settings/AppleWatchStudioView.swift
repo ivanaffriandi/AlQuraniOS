@@ -903,19 +903,48 @@ struct AppleWatchSettingsStudioView: View {
     }
 
     @ViewBuilder
-    private func simMoonOrb(illumination: Double) -> some View {
+    private func simMoonOrb(illumination: Double, diameter: CGFloat = 21, rotationProgress: Double? = nil) -> some View {
         let nocturnal = store.effectiveTheme.previewTokens(isDark: true)
-        let clamped = max(0.10, min(1.0, illumination))
+        let clamped = max(0.12, min(1.0, illumination))
         ManazilSphericalMoonOrbView(
             illumination: clamped,
-            orbitalArc: clamped,
+            orbitalArc: rotationProgress ?? clamped,
             isTodayActive: true,
             haloPulse: clamped > 0.96,
             tokens: nocturnal,
             isDark: true,
             isPaused: false
         )
-        .frame(width: 21, height: 21)
+        .frame(width: diameter, height: diameter)
+    }
+
+    @ViewBuilder
+    private func simTopProgressiveBlur(isLight: Bool, height: CGFloat = 38) -> some View {
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .environment(\.colorScheme, isLight ? .light : .dark)
+            LinearGradient(
+                colors: [(isLight ? Color.white : Color.black).opacity(isLight ? 0.38 : 0.24), .clear],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .black, location: 0.0),
+                    .init(color: .black.opacity(0.86), location: 0.50),
+                    .init(color: .black.opacity(0.28), location: 0.80),
+                    .init(color: .clear, location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder
@@ -924,118 +953,122 @@ struct AppleWatchSettingsStudioView: View {
         let canonical = QuranWidgetSharedBridge.canonicalSurahNames(for: lastNum)
         let lastTitle = repository.surah(lastNum)?.name ?? canonical.latin
         let lastArabic = repository.surah(lastNum)?.arabicName ?? canonical.arabic
-        let pillFill = spec.isLight ? Color.black.opacity(0.055) : Color.white.opacity(0.15)
+        let pillFill = spec.isLight ? Color.white.opacity(0.76) : Color.white.opacity(0.16)
         let cardFill = spec.isLight ? Color.black.opacity(0.036) : Color.white.opacity(0.095)
         let streakCount = store.streakDays
         let streakIllum = min(1.0, max(0.18, Double(max(1, streakCount % 30 == 0 && streakCount > 0 ? 30 : streakCount % 30)) / 30.0))
 
-        ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 5.5) {
-                // Ultra-Minimal Header: 3D Reading-Streak Moon + Single 1-Tap Dzikir Button (Zero Hijri Text, Zero Search!)
-                HStack(spacing: 5) {
-                    simMoonOrb(illumination: streakIllum)
+        ZStack(alignment: .top) {
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 5.5) {
+                    Color.clear.frame(height: 33)
 
-                    if streakCount > 0 {
-                        Text("\(streakCount)")
-                            .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(spec.secondaryInk)
-                    }
-
-                    Spacer(minLength: 2)
-
+                    // Clean Hero Last-Read Capsule with Official App Logo
                     Button {
                         QuranHaptics.selection()
-                        withAnimation(.spring(duration: 0.26)) {
-                            simIsDzikirMode = true
+                        withAnimation(.spring(duration: 0.30, bounce: 0.10)) {
+                            simOpenedSurah = lastNum
                         }
                     } label: {
-                        Image(systemName: "circle.dotted")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(spec.primaryInk)
-                            .frame(width: 26, height: 26)
-                            .background(pillFill, in: Circle())
-                            .overlay(Circle().strokeBorder(spec.hairline, lineWidth: 0.7))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 4)
+                        HStack(spacing: 5.5) {
+                            Image("ThuluthCalligraphyMark")
+                                .renderingMode(.template)
+                                .resizable()
+                                .interpolation(.high)
+                                .scaledToFit()
+                                .foregroundStyle(spec.isLight ? spec.accent : spec.primaryInk)
+                                .frame(width: 13, height: 13)
 
-                // Clean Hero Last-Read Capsule with Official App Logo
-                Button {
-                    QuranHaptics.selection()
-                    withAnimation(.spring(duration: 0.25)) {
-                        simOpenedSurah = lastNum
-                    }
-                } label: {
-                    HStack(spacing: 5.5) {
-                        Image("ThuluthCalligraphyMark")
-                            .renderingMode(.template)
-                            .resizable()
-                            .interpolation(.high)
-                            .scaledToFit()
-                            .foregroundStyle(spec.isLight ? spec.accent : spec.primaryInk)
-                            .frame(width: 13, height: 13)
-
-                        Text(lastTitle)
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(spec.primaryInk)
-                            .lineLimit(1)
-
-                        Spacer(minLength: 2)
-
-                        Text("\u{200F}\(lastArabic)")
-                            .font(watchSwiftUIFont(choice: store.watchConfig.arabicFont, size: 12))
-                            .foregroundStyle(spec.secondaryInk)
-                            .environment(\.layoutDirection, .leftToRight)
-
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(spec.secondaryInk)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .background(pillFill, in: Capsule())
-                    .overlay(Capsule().strokeBorder(spec.hairline, lineWidth: 0.7))
-                }
-                .buttonStyle(.plain)
-
-                // Pure Minimalist 114 Surah List
-                ForEach(repository.surahs) { s in
-                    Button {
-                        QuranHaptics.selection()
-                        withAnimation(.spring(duration: 0.25)) {
-                            simOpenedSurah = s.number
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text("\(s.number)")
-                                .font(.system(size: 9, weight: .semibold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(spec.secondaryInk)
-                                .frame(minWidth: 14, alignment: .leading)
-
-                            Text(s.name)
-                                .font(.system(size: 10.5, weight: .medium))
+                            Text(lastTitle)
+                                .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundStyle(spec.primaryInk)
                                 .lineLimit(1)
 
-                            Spacer(minLength: 3)
+                            Spacer(minLength: 2)
 
-                            Text("\u{200F}\(s.arabicName)")
-                                .font(watchSwiftUIFont(choice: store.watchConfig.arabicFont, size: 12.5))
-                                .foregroundStyle(spec.primaryInk.opacity(0.88))
+                            Text("\u{200F}\(lastArabic)")
+                                .font(watchSwiftUIFont(choice: store.watchConfig.arabicFont, size: 12))
+                                .foregroundStyle(spec.secondaryInk)
                                 .environment(\.layoutDirection, .leftToRight)
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(spec.secondaryInk)
                         }
-                        .padding(.horizontal, 9.5)
+                        .padding(.horizontal, 10)
                         .frame(height: 28)
-                        .background(cardFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(spec.hairline, lineWidth: 0.6))
+                        .background(pillFill, in: Capsule())
+                        .overlay(Capsule().strokeBorder(spec.hairline, lineWidth: 0.7))
                     }
                     .buttonStyle(.plain)
+
+                    ForEach(repository.surahs) { s in
+                        Button {
+                            QuranHaptics.selection()
+                            withAnimation(.spring(duration: 0.30, bounce: 0.10)) {
+                                simOpenedSurah = s.number
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("\(s.number)")
+                                    .font(.system(size: 9, weight: .semibold, design: .rounded).monospacedDigit())
+                                    .foregroundStyle(spec.secondaryInk)
+                                    .frame(minWidth: 14, alignment: .leading)
+
+                                Text(s.name)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(spec.primaryInk)
+                                    .lineLimit(1)
+
+                                Spacer(minLength: 3)
+
+                                Text("\u{200F}\(s.arabicName)")
+                                    .font(watchSwiftUIFont(choice: store.watchConfig.arabicFont, size: 12.5))
+                                    .foregroundStyle(spec.primaryInk.opacity(0.88))
+                                    .environment(\.layoutDirection, .leftToRight)
+                            }
+                            .padding(.horizontal, 9.5)
+                            .frame(height: 28)
+                            .background(cardFill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(spec.hairline, lineWidth: 0.6))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                .padding(.horizontal, 11)
+                .padding(.bottom, 14)
             }
-            .padding(.horizontal, 11)
-            .padding(.top, 11)
-            .padding(.bottom, 14)
+
+            simTopProgressiveBlur(isLight: spec.isLight, height: 42)
+
+            // Floating Header: 3D Streak Moon + Bespoke Tasbih Prayer-Beads Button!
+            HStack(spacing: 5) {
+                simMoonOrb(illumination: streakIllum)
+
+                if streakCount > 0 {
+                    Text("\(streakCount)")
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(spec.secondaryInk)
+                }
+
+                Spacer(minLength: 2)
+
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(.spring(duration: 0.30, bounce: 0.10)) {
+                        simIsDzikirMode = true
+                    }
+                } label: {
+                    SimWatchTasbihBeadsGlyph(size: 13.5, color: spec.primaryInk)
+                        .frame(width: 25, height: 25)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .background(pillFill, in: Circle())
+                        .overlay(Circle().strokeBorder(spec.hairline, lineWidth: 0.7))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 9)
         }
     }
 
@@ -1047,68 +1080,15 @@ struct AppleWatchSettingsStudioView: View {
         let previewArabSize = max(13.5, min(22.0, CGFloat(cfg.arabicFontSize) * 0.78))
         let previewTransSize = max(9.5, min(13.5, CGFloat(cfg.translationFontSize) * 0.84))
         let verses = Array((surahObj?.ayahs ?? []).prefix(14))
-        let pillFill = spec.isLight ? Color.black.opacity(0.055) : Color.white.opacity(0.15)
+        let pillFill = spec.isLight ? Color.white.opacity(0.76) : Color.white.opacity(0.16)
         let isContinuousMushaf = (cfg.contentMode == .arabicOnly)
 
-        VStack(spacing: 6) {
-            HStack(spacing: 4) {
-                Button {
-                    QuranHaptics.selection()
-                    withAnimation(.spring(duration: 0.25)) {
-                        simOpenedSurah = nil
-                    }
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(spec.primaryInk)
-                        .frame(width: 24, height: 24)
-                        .background(pillFill, in: Circle())
-                        .overlay(Circle().strokeBorder(spec.hairline, lineWidth: 0.7))
-                }
-                .buttonStyle(.plain)
-
-                Spacer(minLength: 2)
-
-                // Pure Center Surah Name Pillbar — ZERO Icons Inside!
-                Button {
-                    QuranHaptics.selection()
-                    withAnimation(.spring(duration: 0.25)) {
-                        simOpenedSurah = nil
-                    }
-                } label: {
-                    Text(titleText)
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(spec.primaryInk)
-                        .lineLimit(1)
-                        .padding(.horizontal, 11)
-                        .frame(height: 23)
-                        .background(pillFill, in: Capsule())
-                        .overlay(Capsule().strokeBorder(spec.hairline, lineWidth: 0.6))
-                }
-                .buttonStyle(.plain)
-
-                Spacer(minLength: 2)
-
-                Button {
-                    QuranHaptics.selection()
-                    withAnimation(QuranLiquidSpring.morph) {
-                        store.watchConfig.contentMode = store.watchConfig.contentMode.nextMode
-                    }
-                } label: {
-                    Image(systemName: cfg.contentMode.modeSymbolName)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(spec.primaryInk)
-                        .frame(width: 24, height: 24)
-                        .background(pillFill, in: Circle())
-                        .overlay(Circle().strokeBorder(spec.hairline, lineWidth: 0.7))
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 15)
-            .padding(.top, 12)
-
+        // Full-Screen Edge-to-Edge ZStack — Verses Scroll All the Way Behind the Blurred Floating Top Controls!
+        ZStack(alignment: .top) {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 7) {
+                    Color.clear.frame(height: 33)
+
                     if surahNumber != 1 && surahNumber != 9 && cfg.contentMode != .translationOnly {
                         Text("\u{200F}بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ")
                             .font(watchSwiftUIFont(choice: cfg.arabicFont, size: max(12.0, previewArabSize - 2.5)))
@@ -1119,7 +1099,6 @@ struct AppleWatchSettingsStudioView: View {
                     }
 
                     if isContinuousMushaf {
-                        // Continuous Flowing Mushaf Paragraph (`berkelanjutan`!)
                         Text(
                             attributedPreviewContinuousPassage(
                                 ayahs: verses,
@@ -1168,8 +1147,70 @@ struct AppleWatchSettingsStudioView: View {
                     }
                 }
                 .padding(.horizontal, 11)
-                .padding(.bottom, 12)
+                .padding(.bottom, 16)
             }
+
+            simTopProgressiveBlur(isLight: spec.isLight, height: 43)
+
+            // Floating Frosted Liquid Glass Controls: [ < ] · [ Icon-Free Surah Name ] · [ Mode ]
+            HStack(spacing: 4) {
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(.spring(duration: 0.30, bounce: 0.10)) {
+                        simOpenedSurah = nil
+                    }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(spec.primaryInk)
+                        .frame(width: 24, height: 24)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .background(pillFill, in: Circle())
+                        .overlay(Circle().strokeBorder(spec.hairline, lineWidth: 0.7))
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 2)
+
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(.spring(duration: 0.30, bounce: 0.10)) {
+                        simOpenedSurah = nil
+                    }
+                } label: {
+                    Text(titleText)
+                        .font(.system(size: 10.2, weight: .semibold))
+                        .foregroundStyle(spec.primaryInk)
+                        .lineLimit(1)
+                        .padding(.horizontal, 11)
+                        .frame(height: 23)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .background(pillFill, in: Capsule())
+                        .overlay(Capsule().strokeBorder(spec.hairline, lineWidth: 0.6))
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 2)
+
+                Button {
+                    QuranHaptics.selection()
+                    withAnimation(QuranLiquidSpring.morph) {
+                        store.watchConfig.contentMode = store.watchConfig.contentMode.nextMode
+                    }
+                } label: {
+                    Image(systemName: cfg.contentMode.modeSymbolName)
+                        .font(.system(size: 9.8, weight: .semibold))
+                        .foregroundStyle(spec.primaryInk)
+                        .frame(width: 24, height: 24)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .background(pillFill, in: Capsule())
+                        .overlay(Circle().strokeBorder(spec.hairline, lineWidth: 0.7))
+                }
+                .buttonStyle(.plain)
+            }
+            .environment(\.colorScheme, spec.isLight ? .light : .dark)
+            .padding(.horizontal, 14)
+            .padding(.top, 9)
         }
     }
 
@@ -1183,26 +1224,33 @@ struct AppleWatchSettingsStudioView: View {
         let displayWithin = completedJustNow ? cycle : within
         let progress = Double(displayWithin) / Double(cycle)
         let completedRounds = store.tasbihCount / cycle
-        let dzikirLunarIllumination = 0.10 + 0.90 * progress
-        let pillFill = spec.isLight ? Color.black.opacity(0.055) : Color.white.opacity(0.15)
-        let waterTint = spec.isLight ? spec.accent : (completedJustNow ? spec.gold : spec.accent)
+        let centralLunarIllum = 0.28 + 0.72 * progress
+        let rotProgress = Double(store.tasbihCount % 48) / 48.0
+        let pillFill = spec.isLight ? Color.white.opacity(0.76) : Color.white.opacity(0.16)
 
         VStack(spacing: 4) {
-            // Minimal Header: Dzikir-Driven 3D Waxing Moon + Single Official App Logo Button!
-            HStack(spacing: 5) {
-                simMoonOrb(illumination: dzikirLunarIllumination)
-
-                if completedRounds > 0 {
-                    Text("\(completedRounds)×")
-                        .font(.system(size: 9, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(completedJustNow ? spec.gold : spec.secondaryInk)
+            // Top Minimal Row: Crisp Count on Left + Single Official App Logo Button on Right (ZERO Corner Moon!)
+            HStack(alignment: .center, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("\(displayWithin)")
+                        .font(.system(size: 14.5, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(spec.primaryInk)
+                        .contentTransition(.numericText())
+                    Text("/\(cycle)")
+                        .font(.system(size: 9.2, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(spec.secondaryInk)
+                    if completedRounds > 0 {
+                        Text("· \(completedRounds)×")
+                            .font(.system(size: 8.8, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(spec.gold)
+                    }
                 }
 
                 Spacer(minLength: 2)
 
                 Button {
                     QuranHaptics.selection()
-                    withAnimation(.spring(duration: 0.26)) {
+                    withAnimation(.spring(duration: 0.30, bounce: 0.10)) {
                         simIsDzikirMode = false
                     }
                 } label: {
@@ -1212,62 +1260,41 @@ struct AppleWatchSettingsStudioView: View {
                         .interpolation(.high)
                         .scaledToFit()
                         .foregroundStyle(spec.primaryInk)
-                        .frame(width: 14.5, height: 14.5)
-                        .frame(width: 26, height: 26)
+                        .frame(width: 14, height: 14)
+                        .frame(width: 25, height: 25)
+                        .background(.ultraThinMaterial, in: Circle())
                         .background(pillFill, in: Circle())
                         .overlay(Circle().strokeBorder(spec.hairline, lineWidth: 0.7))
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 15)
-            .padding(.top, 11)
-
-            // Arabic Dhikr Line (Marquee-safe single line)
-            SimWatchAutoMarqueeText(
-                text: dhikr.arabic,
-                font: watchSwiftUIFont(choice: store.watchConfig.arabicFont, size: 13.5),
-                color: spec.primaryInk,
-                isRTL: true,
-                height: 19
-            )
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 14)
+            .padding(.top, 9)
 
             Spacer(minLength: 0)
 
-            // Central Liquid Water-Wave Dzikir Orb (Tap to Recite; Long-Press to Reset!)
+            // CENTER HERO: Big Unobstructed 3D Rotating Moon Revolving With Every Dzikir Count!
             ZStack {
-                SimWatchLiquidWaveFill(
-                    progress: progress,
-                    waterTint: waterTint,
-                    isLight: spec.isLight
-                )
-                .clipShape(Circle())
-
                 Circle()
-                    .strokeBorder(spec.hairline, lineWidth: 0.8)
+                    .stroke(spec.hairline.opacity(0.65), lineWidth: 1.3)
+                    .frame(width: 84, height: 84)
 
                 Circle()
                     .trim(from: 0, to: max(0.015, CGFloat(progress)))
                     .stroke(
-                        completedJustNow ? spec.gold : waterTint,
-                        style: StrokeStyle(lineWidth: 2.3, lineCap: .round)
+                        completedJustNow ? spec.gold : (spec.isLight ? spec.accent : spec.primaryInk.opacity(0.85)),
+                        style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
-                    .padding(1.5)
+                    .frame(width: 84, height: 84)
                     .animation(.spring(duration: 0.28), value: progress)
 
-                VStack(spacing: 0.5) {
-                    Text("\(displayWithin)")
-                        .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(spec.primaryInk)
-                        .contentTransition(.numericText())
-                    Text("/ \(cycle)")
-                        .font(.system(size: 8.8, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(spec.secondaryInk)
-                }
+                simMoonOrb(
+                    illumination: centralLunarIllum,
+                    diameter: 73,
+                    rotationProgress: rotProgress
+                )
             }
-            .frame(width: 82, height: 82)
-            .background(pillFill.opacity(0.6), in: Circle())
             .contentShape(Circle())
             .onTapGesture {
                 QuranHaptics.light()
@@ -1285,92 +1312,89 @@ struct AppleWatchSettingsStudioView: View {
 
             Spacer(minLength: 0)
 
-            // Horizontal WheelPicker for Dhikr Phrases (Tap left/right or swipe; auto-marquee when long!)
-            HStack(spacing: 4) {
-                Button {
-                    QuranHaptics.selection()
-                    store.tasbihPhraseIndex = (dhikrIdx - 1 + Self.dhikrCatalog.count) % Self.dhikrCatalog.count
-                } label: {
-                    Image(systemName: "chevron.compact.left")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(spec.secondaryInk)
-                        .frame(width: 16, height: 24)
-                }
-                .buttonStyle(.plain)
-
-                SimWatchAutoMarqueeText(
-                    text: dhikr.latin,
-                    font: .system(size: 9.8, weight: .semibold),
-                    color: spec.primaryInk,
-                    isRTL: false,
-                    height: 20
-                )
-                .padding(.horizontal, 6)
-                .frame(maxWidth: .infinity)
-                .frame(height: 22)
-                .background(spec.isLight ? Color.white.opacity(0.92) : Color.white.opacity(0.16), in: Capsule())
-                .overlay(Capsule().strokeBorder(spec.hairline, lineWidth: 0.65))
-
-                Button {
-                    QuranHaptics.selection()
+            // Native watchOS 26 / 27 Liquid Glass Dhikr Phrase Button
+            Button {
+                QuranHaptics.selection()
+                withAnimation(.spring(duration: 0.25)) {
                     store.tasbihPhraseIndex = (dhikrIdx + 1) % Self.dhikrCatalog.count
-                } label: {
-                    Image(systemName: "chevron.compact.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(spec.secondaryInk)
-                        .frame(width: 16, height: 24)
                 }
-                .buttonStyle(.plain)
+            } label: {
+                HStack(spacing: 4) {
+                    SimWatchAutoMarqueeText(
+                        text: dhikr.latin,
+                        font: .system(size: 9.8, weight: .semibold),
+                        color: spec.primaryInk,
+                        isRTL: false,
+                        height: 20
+                    )
+                    .frame(maxWidth: .infinity)
+
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 8.2, weight: .bold))
+                        .foregroundStyle(spec.secondaryInk)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 25)
+                .background(.ultraThinMaterial, in: Capsule())
+                .background(pillFill, in: Capsule())
+                .overlay(Capsule().strokeBorder(spec.hairline, lineWidth: 0.65))
             }
-            .padding(.horizontal, 4)
-            .frame(height: 25)
-            .background(spec.isLight ? Color.black.opacity(0.04) : Color.white.opacity(0.08), in: Capsule())
-            .overlay(Capsule().strokeBorder(spec.hairline, lineWidth: 0.65))
+            .buttonStyle(.plain)
+            .environment(\.colorScheme, spec.isLight ? .light : .dark)
             .padding(.horizontal, 12)
             .padding(.bottom, 10)
         }
     }
 }
 
-private struct SimWatchLiquidWaveFill: View {
-    let progress: Double
-    let waterTint: Color
-    let isLight: Bool
+private struct SimWatchTasbihBeadsGlyph: View {
+    let size: CGFloat
+    let color: Color
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            let clamped = min(1.0, max(0.08, progress))
+        Canvas { ctx, sz in
+            let w = sz.width
+            let h = sz.height
+            let cx = w * 0.5
+            let cy = h * 0.56
+            let rx = w * 0.34
+            let ry = h * 0.33
 
-            Canvas { ctx, size in
-                let w = size.width
-                let h = size.height
-                let baseY = h * (1.0 - CGFloat(clamped) * 0.86 - 0.06)
-
-                var back = Path()
-                back.move(to: CGPoint(x: 0, y: h))
-                for i in 0...24 {
-                    let u = CGFloat(i) / 24.0
-                    let y = baseY + sin(u * .pi * 2.4 - CGFloat(t * 2.1)) * 2.3
-                    back.addLine(to: CGPoint(x: u * w, y: y))
-                }
-                back.addLine(to: CGPoint(x: w, y: h))
-                back.closeSubpath()
-                ctx.fill(back, with: .color(waterTint.opacity(isLight ? 0.16 : 0.24)))
-
-                var front = Path()
-                front.move(to: CGPoint(x: 0, y: h))
-                for i in 0...24 {
-                    let u = CGFloat(i) / 24.0
-                    let y = baseY + 1.2 + sin(u * .pi * 2.2 + CGFloat(t * 2.7)) * 2.8
-                    front.addLine(to: CGPoint(x: u * w, y: y))
-                }
-                front.addLine(to: CGPoint(x: w, y: h))
-                front.closeSubpath()
-                ctx.fill(front, with: .color(waterTint.opacity(isLight ? 0.28 : 0.40)))
+            var loop = Path()
+            for step in 0...28 {
+                let frac = Double(step) / 28.0
+                let ang = -Double.pi * 0.5 + frac * 2.0 * Double.pi
+                let px = cx + CGFloat(cos(ang)) * rx
+                let py = cy + CGFloat(sin(ang)) * ry
+                if step == 0 { loop.move(to: CGPoint(x: px, y: py)) }
+                else { loop.addLine(to: CGPoint(x: px, y: py)) }
             }
+            loop.closeSubpath()
+            ctx.stroke(loop, with: .color(color.opacity(0.32)), lineWidth: max(0.7, size * 0.05))
+
+            let beadCount = 9
+            let beadR = max(1.2, size * 0.092)
+            for i in 1...beadCount {
+                let frac = Double(i) / Double(beadCount + 1)
+                let ang = -Double.pi * 0.5 + frac * 2.0 * Double.pi
+                let bx = cx + CGFloat(cos(ang)) * rx
+                let by = cy + CGFloat(sin(ang)) * ry
+                ctx.fill(Path(ellipseIn: CGRect(x: bx - beadR, y: by - beadR, width: beadR * 2, height: beadR * 2)), with: .color(color))
+            }
+
+            let imameW = max(2.0, size * 0.145)
+            let imameH = max(3.2, size * 0.23)
+            let imameY = cy - ry - imameH * 0.42
+            ctx.fill(Path(roundedRect: CGRect(x: cx - imameW * 0.5, y: imameY, width: imameW, height: imameH), cornerRadius: imameW * 0.5), with: .color(color))
+
+            var tassel = Path()
+            tassel.move(to: CGPoint(x: cx, y: imameY))
+            tassel.addLine(to: CGPoint(x: cx - size * 0.10, y: max(0.4, imameY - size * 0.13)))
+            tassel.move(to: CGPoint(x: cx, y: imameY))
+            tassel.addLine(to: CGPoint(x: cx + size * 0.10, y: max(0.4, imameY - size * 0.13)))
+            ctx.stroke(tassel, with: .color(color), style: StrokeStyle(lineWidth: max(0.9, size * 0.068), lineCap: .round))
         }
-        .allowsHitTesting(false)
+        .frame(width: size, height: size)
     }
 }
 

@@ -1060,17 +1060,40 @@ struct QuranLiveInAppQiblaWidgetView: View {
                 .overlay(Circle().strokeBorder(activeColor, lineWidth: 1.6))
         }
         .frame(width: size, height: size)
+        .background {
+            // 100.00% Sub-Pixel Concentric Horological Azimuth Rings & Radial Glow Locked Directly to the Compass Center Pivot!
+            ZStack {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            stops: [
+                                .init(color: tokens.softGold.opacity((isDark ? 0.22 : 0.17) + 0.05 * pulse), location: 0.0),
+                                .init(color: tokens.accent.opacity(isDark ? 0.12 : 0.08), location: 0.48),
+                                .init(color: .clear, location: 1.0)
+                            ],
+                            center: .center,
+                            startRadius: 6,
+                            endRadius: size * 2.25
+                        )
+                    )
+                    .frame(width: size * 4.5, height: size * 4.5)
+
+                ForEach(0..<3, id: \.self) { idx in
+                    let ringDiameter = size * CGFloat(1.62 + Double(idx) * 0.72) + CGFloat(pulse) * 2.6
+                    let alpha = (isDark ? 0.14 : 0.115) * (1.0 - Double(idx) * 0.26)
+                    Circle()
+                        .stroke(tokens.accent.opacity(alpha), lineWidth: 0.75)
+                        .frame(width: ringDiameter, height: ringDiameter)
+                }
+            }
+            .allowsHitTesting(false)
+        }
     }
 }
 
-// MARK: - 6. Bespoke Optical Qibla Widget Backdrop (Living Azimuth Shimmer + Tactile Mineral Grain)
+// MARK: - 6. Bespoke Optical Qibla Widget Backdrop (Tactile Mineral Surface — Concentric Rings Anchored Directly to Dial Pivot!)
 
 struct QuranInAppQiblaAtmosphericBackdrop: View {
-    @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var perfPolicy = PerformancePolicyManager.shared
-    @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
-    @ObservedObject private var chrome = QuranChromeOrchestrator.shared
-
     let tokens: QuranThemeTokens
     let isDark: Bool
     let isSquare: Bool
@@ -1093,11 +1116,6 @@ struct QuranInAppQiblaAtmosphericBackdrop: View {
     }
 
     var body: some View {
-        let shouldAnimate = !isPaused
-            && !scrollSignal.isScrolling
-            && chrome.activeDrawerCount == 0
-            && scenePhase == .active
-            && perfPolicy.allowsContinuousAmbientShaders
         let topLead = Self.mix(tokens.elevatedSurface, tokens.accent, t: isDark ? 0.14 : 0.085, isDark: isDark)
         let midTone = Self.mix(tokens.elevatedSurface, tokens.insetSurface, t: isDark ? 0.34 : 0.26, isDark: isDark)
         let botTrail = Self.mix(tokens.elevatedSurface, tokens.softGold, t: isDark ? 0.16 : 0.11, isDark: isDark)
@@ -1108,43 +1126,6 @@ struct QuranInAppQiblaAtmosphericBackdrop: View {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
-
-            TimelineView(.animation(minimumInterval: 1.0 / 16.0, paused: !shouldAnimate)) { timeline in
-                let phase = shouldAnimate ? timeline.date.timeIntervalSinceReferenceDate : 4.2
-                let breath = 0.5 + 0.5 * sin(phase * 0.65)
-                let dialAnchorX = isSquare ? 0.74 : 0.80
-                let dialAnchorY = isSquare ? 0.70 : 0.52
-
-                ZStack {
-                    RadialGradient(
-                        stops: [
-                            .init(color: tokens.softGold.opacity((isDark ? 0.22 : 0.17) + 0.05 * breath), location: 0.0),
-                            .init(color: tokens.accent.opacity(isDark ? 0.12 : 0.08), location: 0.48),
-                            .init(color: .clear, location: 1.0)
-                        ],
-                        center: UnitPoint(x: dialAnchorX, y: dialAnchorY),
-                        startRadius: 6,
-                        endRadius: isSquare ? 132 : 176
-                    )
-
-                    // Subtle horological azimuth rings centered cleanly behind the compass instrument
-                    Canvas { ctx, sz in
-                        let cx = sz.width * CGFloat(dialAnchorX)
-                        let cy = sz.height * CGFloat(dialAnchorY)
-                        let baseR = min(sz.width, sz.height)
-                        for idx in 0..<3 {
-                            let r = baseR * CGFloat(0.36 + Double(idx) * 0.22) + CGFloat(breath) * 1.4
-                            let rect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
-                            let alpha = (isDark ? 0.13 : 0.11) * (1.0 - Double(idx) * 0.26)
-                            ctx.stroke(
-                                Path(ellipseIn: rect),
-                                with: .color(tokens.accent.opacity(alpha)),
-                                style: StrokeStyle(lineWidth: 0.7)
-                            )
-                        }
-                    }
-                }
-            }
 
             QuranTactileGrainOverlay(
                 isDark: isDark,
@@ -1347,7 +1328,7 @@ struct QuranMoodSummaryOpticalBackdrop: View {
                         )
                     )
 
-                    // 2. Breathing Horizon Light Source & Slanting Crepuscular Morning Sunbeams Across the Upper Card!
+                    // 2. Breathing Horizon Light Source (Clean Radial Horizon Bloom — Zero Diagonal Light Shaft Stripes!)
                     let breath = 0.5 + 0.5 * sin(phase * 0.48)
                     let lightU = 0.76 + 0.018 * sin(phase * 0.24)
                     let lightCenter = CGPoint(x: w * CGFloat(lightU), y: horizonY - h * 0.14)
@@ -1366,34 +1347,6 @@ struct QuranMoodSummaryOpticalBackdrop: View {
                             endRadius: max(bloomRX, bloomRY)
                         )
                     )
-
-                    // Volumetric slanting crepuscular light shafts visible right behind the upper Mood header!
-                    for ray in 0..<4 {
-                        let fr = Double(ray)
-                        let originX = lightCenter.x + w * CGFloat(-0.08 + fr * 0.05)
-                        let originY = h * -0.08
-                        let spreadLeft = originX - w * CGFloat(0.24 + fr * 0.07)
-                        let spreadRight = originX - w * CGFloat(0.11 + fr * 0.05)
-                        var beam = Path()
-                        beam.move(to: CGPoint(x: originX - 8, y: originY))
-                        beam.addLine(to: CGPoint(x: originX + 10, y: originY))
-                        beam.addLine(to: CGPoint(x: spreadRight, y: h * 0.78))
-                        beam.addLine(to: CGPoint(x: spreadLeft, y: h * 0.78))
-                        beam.closeSubpath()
-                        let rayShimmer = 0.72 + 0.28 * sin(phase * 0.55 + fr * 1.4)
-                        ctx.fill(
-                            beam,
-                            with: .linearGradient(
-                                Gradient(stops: [
-                                    .init(color: p.mistTint.opacity((isDark ? 0.13 : 0.28) * rayShimmer), location: 0.0),
-                                    .init(color: p.horizonGlow.opacity((isDark ? 0.07 : 0.15) * rayShimmer), location: 0.55),
-                                    .init(color: .clear, location: 1.0)
-                                ]),
-                                startPoint: CGPoint(x: originX, y: 0),
-                                endPoint: CGPoint(x: spreadLeft, y: h * 0.78)
-                            )
-                        )
-                    }
 
                     // 3. Sculpted Sunlit Cumulus & Troposphere Cloud Banks Drifting Across the Upper Sky (y: 0.14h ... 0.38h)
                     for band in 0..<3 {
