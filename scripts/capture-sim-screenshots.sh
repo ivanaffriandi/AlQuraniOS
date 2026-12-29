@@ -49,7 +49,6 @@ xcodebuild build \
   -project AlQuran.xcodeproj \
   -scheme AlQuran \
   -configuration Debug \
-  -sdk iphonesimulator \
   -destination "id=$IPAD_UDID" \
   -derivedDataPath "$ROOT_DIR/build/DerivedDataSim" \
   COMPILER_INDEX_STORE_ENABLE=NO \
@@ -65,7 +64,15 @@ fi
 
 echo "=== 5. Ensuring iPad Simulator Ready, Installing App & Pre-Accepting ALL Permissions ==="
 xcrun simctl bootstatus "$IPAD_UDID" -b
-xcrun simctl install "$IPAD_UDID" "$APP_BUNDLE"
+if [ -d "$APP_BUNDLE/Watch/AlQuranWatch.app" ]; then
+  mkdir -p "$ROOT_DIR/build/ExtractedWatchSim"
+  cp -R "$APP_BUNDLE/Watch/AlQuranWatch.app" "$ROOT_DIR/build/ExtractedWatchSim/AlQuranWatch.app" || true
+fi
+if ! xcrun simctl install "$IPAD_UDID" "$APP_BUNDLE"; then
+  echo "Retrying iPad Simulator install without embedded Watch bundle..."
+  rm -rf "$APP_BUNDLE/Watch"
+  xcrun simctl install "$IPAD_UDID" "$APP_BUNDLE"
+fi
 
 for svc in all location location-always microphone speech-recognition photos photos-add calendar reminders media-library contacts; do
   xcrun simctl privacy "$IPAD_UDID" grant "$svc" com.ivanaffriandi.alquran 2>/dev/null || true
@@ -187,6 +194,9 @@ echo "Using Apple Watch Simulator: $WATCH_LINE (UDID=$WATCH_UDID)"
 xcrun simctl boot "$WATCH_UDID" 2>/dev/null || true
 
 WATCH_APP_BUNDLE="$ROOT_DIR/build/DerivedDataSim/Build/Products/Debug-watchsimulator/AlQuranWatch.app"
+if [ ! -d "$WATCH_APP_BUNDLE" ] && [ -d "$ROOT_DIR/build/ExtractedWatchSim/AlQuranWatch.app" ]; then
+  WATCH_APP_BUNDLE="$ROOT_DIR/build/ExtractedWatchSim/AlQuranWatch.app"
+fi
 if [ ! -d "$WATCH_APP_BUNDLE" ]; then
   echo "=== Building AlQuranWatch Target for watchOS Simulator ==="
   xcodebuild build \

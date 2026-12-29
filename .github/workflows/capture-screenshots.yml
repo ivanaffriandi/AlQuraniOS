@@ -31,6 +31,7 @@ jobs:
       - name: Capture Raw iPadOS 26 & watchOS 26 Screens
         timeout-minutes: 40
         run: |
+          set -euo pipefail
           chmod +x scripts/capture-sim-screenshots.sh
           bash scripts/capture-sim-screenshots.sh 2>&1 | tee capture-run.log
 
