@@ -913,30 +913,17 @@ struct SurahReaderView: View {
                 syncLiveReaderSpot()
                 #if targetEnvironment(simulator)
                 if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"] {
-                    if scene.contains("split_tafsir") {
-                        tafsirStudyAyahNumber = 1
-                        isInSurahTafsirMode = true
-                    } else if scene.contains("display_font_drawer") {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
-                            showReadingSettings = true
-                        }
-                    } else if scene.contains("droplet") || scene == "ipad_10_reader_ayah_tajwid_light" {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
-                            let isArRahman = (route.surahNumber == 55)
-                            let anchorX = max(205, QuranDeviceMetrics.windowBounds.width * 0.62)
-                            activeTajwidInfo = TajwidTapInfo(
-                                rule: isArRahman ? .tafkhim : .idghamBighunnah,
-                                snippet: isArRahman ? "ٱلرَّحْمَـٰنُ" : "مَن يَقُولُ",
-                                surahNumber: route.surahNumber,
-                                ayahNumber: 1,
-                                anchorGlobal: CGPoint(x: anchorX, y: 316),
-                                anchorRectGlobal: CGRect(x: anchorX - 43, y: 296, width: 86, height: 36)
-                            )
-                        }
-                    }
+                    applyReaderSimulatorScene(scene)
                 }
                 #endif
             }
+            #if targetEnvironment(simulator)
+            .onReceive(NotificationCenter.default.publisher(for: .quranSimulatorSceneChanged)) { note in
+                if let scene = note.object as? String {
+                    applyReaderSimulatorScene(scene)
+                }
+            }
+            #endif
             .onDisappear {
                 store.isInsideSurahReader = false
                 hifzVoice.stopListening()
@@ -1012,6 +999,37 @@ struct SurahReaderView: View {
                 }
             }
     }
+
+    #if targetEnvironment(simulator)
+    private func applyReaderSimulatorScene(_ scene: String) {
+        activeTajwidInfo = nil
+        showReadingSettings = false
+        if scene.contains("split_tafsir") {
+            tafsirStudyAyahNumber = 1
+            isInSurahTafsirMode = true
+        } else {
+            isInSurahTafsirMode = false
+            if scene.contains("display_font_drawer") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showReadingSettings = true
+                }
+            } else if scene.contains("droplet") || scene == "ipad_10_reader_ayah_tajwid_light" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    let isArRahman = (currentSurahNumber == 55)
+                    let anchorX = max(205, QuranDeviceMetrics.windowBounds.width * 0.76)
+                    activeTajwidInfo = TajwidTapInfo(
+                        rule: isArRahman ? .tafkhim : .idghamBighunnah,
+                        snippet: isArRahman ? "ٱلرَّحْمَـٰنُ" : "مَن يَقُولُ",
+                        surahNumber: currentSurahNumber,
+                        ayahNumber: 1,
+                        anchorGlobal: CGPoint(x: anchorX, y: 292),
+                        anchorRectGlobal: CGRect(x: anchorX - 43, y: 272, width: 86, height: 36)
+                    )
+                }
+            }
+        }
+    }
+    #endif
 
     private func handleRouteChange(_ nextRoute: ReaderRoute) {
         isHighlightNoteFocused = false

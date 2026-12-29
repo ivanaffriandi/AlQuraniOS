@@ -1,5 +1,11 @@
 import SwiftUI
 
+#if targetEnvironment(simulator)
+extension Notification.Name {
+    static let watchSimulatorSceneChanged = Notification.Name("watchSimulatorSceneChanged")
+}
+#endif
+
 // MARK: - Al-Qur'an for Apple Watch (Native watchOS 26 / 27 Full-Bleed Liquid Glass Sanctuary)
 // - Full-screen edge-to-edge Surah scrolling behind progressive native feathered top blur & Liquid Glass buttons
 // - Center Hero 3D Rotating Selenographic Moon in Dzikir rotating 360° with every Dzikir count (ZERO water waves, ZERO corner moon!)
@@ -30,11 +36,54 @@ struct WatchRootShellView: View {
     @State private var didApplySimulatorScene: Bool = false
 
     #if targetEnvironment(simulator)
+    private func startWatchSimulatorCaptureDaemonIfNeeded() {
+        guard ProcessInfo.processInfo.environment["WATCH_CAPTURE_DAEMON"] == "1" else { return }
+        Task { @MainActor in
+            while !repository.isLoaded && !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            guard let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+                return
+            }
+            let readyURL = docsDir.appendingPathComponent("sim_ready.txt")
+            let sceneURL = docsDir.appendingPathComponent("sim_scene.txt")
+            let ackURL = docsDir.appendingPathComponent("sim_ack.txt")
+
+            applyWatchSimulatorCaptureScene("watch_01_home_emerald_rawdah")
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            try? "READY".write(to: readyURL, atomically: true, encoding: .utf8)
+
+            var lastProcessedScene = ""
+            while !Task.isCancelled {
+                if let raw = try? String(contentsOf: sceneURL, encoding: .utf8) {
+                    let nextScene = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !nextScene.isEmpty && nextScene != lastProcessedScene {
+                        lastProcessedScene = nextScene
+                        applyWatchSimulatorCaptureScene(nextScene)
+                        NotificationCenter.default.post(name: .watchSimulatorSceneChanged, object: nextScene)
+                        try? await Task.sleep(nanoseconds: 1_150_000_000)
+                        try? nextScene.write(to: ackURL, atomically: true, encoding: .utf8)
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
+    }
+
     private func applyWatchSimulatorCaptureSceneIfNeeded() {
-        guard !didApplySimulatorScene,
-              let scene = ProcessInfo.processInfo.environment["WATCH_CAPTURE_SCENE"],
+        guard !didApplySimulatorScene else { return }
+        if ProcessInfo.processInfo.environment["WATCH_CAPTURE_DAEMON"] == "1" {
+            didApplySimulatorScene = true
+            startWatchSimulatorCaptureDaemonIfNeeded()
+            return
+        }
+        guard let scene = ProcessInfo.processInfo.environment["WATCH_CAPTURE_SCENE"],
               !scene.isEmpty else { return }
         didApplySimulatorScene = true
+        applyWatchSimulatorCaptureScene(scene)
+    }
+
+    private func applyWatchSimulatorCaptureScene(_ scene: String) {
         store.language = .english
         store.streakDays = 28
         store.isTodayStreakActive = true
@@ -232,8 +281,8 @@ struct WatchQuranHomePage: View {
                 LazyVStack(alignment: .leading, spacing: 7) {
                     WatchScrollTopBlurProbe(spaceName: "watchHomeScrollSpace")
 
-                    // Top clearance so initial cards sit neatly below the floating blurred header while scrolling glides behind it!
-                    Color.clear.frame(height: 40)
+                    // Top clearance so initial cards sit neatly below the watchOS top-right clock & floating blurred header!
+                    Color.clear.frame(height: 52)
 
                     // Clean Hero Resume Last-Read Surah Capsule
                     Button {
@@ -296,7 +345,7 @@ struct WatchQuranHomePage: View {
             WatchTopProgressiveBlurVeil(
                 palette: p,
                 scrollProgress: CGFloat(topBlurStep) / 24.0,
-                height: 50
+                height: 62
             )
 
             // Floating Top Header: 3D Reading-Streak Moon on Left + Bespoke Tasbih Beads Button on Right!
@@ -324,9 +373,10 @@ struct WatchQuranHomePage: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 15)
-            .padding(.top, 9)
+            .padding(.horizontal, 13)
+            .padding(.top, 22)
         }
+        .toolbar(.hidden, for: .navigationBar)
         .ignoresSafeArea()
     }
 
@@ -530,6 +580,26 @@ struct WatchSurahReaderView: View {
         return groups
     }
 
+    #if targetEnvironment(simulator)
+    private func applyReaderWatchSceneFlags(_ scene: String, proxy: ScrollViewProxy? = nil) {
+        if scene == "watch_10_reader_scrolled_top_blur" {
+            showSurahQuickPicker = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                proxy?.scrollTo(6, anchor: .top)
+                topBlurStep = 24
+            }
+        } else if scene == "watch_11_reader_surah_picker_sheet" {
+            topBlurStep = 0
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                showSurahQuickPicker = true
+            }
+        } else {
+            showSurahQuickPicker = false
+            topBlurStep = 0
+        }
+    }
+    #endif
+
     private func modeTitle(_ mode: QuranWatchContentMode, lang: AppLanguage) -> String {
         switch mode {
         case .arabicAndTranslation:
@@ -558,7 +628,7 @@ struct WatchSurahReaderView: View {
                             WatchScrollTopBlurProbe(spaceName: "watchReaderScrollSpace")
 
                             Color.clear
-                                .frame(height: 40)
+                                .frame(height: 53)
                                 .id("watch-surah-top")
 
                             // Standard Mushaf Bismillah Header (Automatically shown except Surah 1 & Surah 9)
@@ -668,18 +738,17 @@ struct WatchSurahReaderView: View {
                         }
                         #if targetEnvironment(simulator)
                         if let scene = ProcessInfo.processInfo.environment["WATCH_CAPTURE_SCENE"] {
-                            if scene == "watch_10_reader_scrolled_top_blur" {
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
-                                    topBlurStep = 24
-                                }
-                            } else if scene == "watch_11_reader_surah_picker_sheet" {
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                                    showSurahQuickPicker = true
-                                }
-                            }
+                            applyReaderWatchSceneFlags(scene)
                         }
                         #endif
                     }
+                    #if targetEnvironment(simulator)
+                    .onReceive(NotificationCenter.default.publisher(for: .watchSimulatorSceneChanged)) { note in
+                        if let scene = note.object as? String {
+                            applyReaderWatchSceneFlags(scene, proxy: proxy)
+                        }
+                    }
+                    #endif
                     .onDisappear {
                         if let ay = repository.ayah(surah: surah.number, ayah: latestVisibleAyahNumber) {
                             store.flushReadingSpotImmediately(surah: surah, ayah: ay)
@@ -695,7 +764,7 @@ struct WatchSurahReaderView: View {
             WatchTopProgressiveBlurVeil(
                 palette: p,
                 scrollProgress: CGFloat(topBlurStep) / 24.0,
-                height: 52
+                height: 64
             )
 
             // Floating watchOS 26 / 27 Liquid Glass Controls: [ < ] · [ Pure Icon-Free Surah Title ] · [ Mode ]
@@ -710,8 +779,6 @@ struct WatchSurahReaderView: View {
                     }
                     .buttonStyle(.plain)
 
-                    Spacer(minLength: 2)
-
                     Button {
                         WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
                         showSurahQuickPicker = true
@@ -720,14 +787,13 @@ struct WatchSurahReaderView: View {
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(p.primaryInk)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.82)
-                            .padding(.horizontal, 13)
+                            .minimumScaleFactor(0.74)
+                            .padding(.horizontal, 9)
+                            .frame(maxWidth: .infinity)
                             .frame(height: 28)
                             .watchGlassCapsule(prominent: true, isLight: p.isLightCanvas)
                     }
                     .buttonStyle(.plain)
-
-                    Spacer(minLength: 2)
 
                     Button {
                         let next = withAnimation(.spring(duration: 0.32, bounce: 0.10)) {
@@ -754,8 +820,8 @@ struct WatchSurahReaderView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 9)
+            .padding(.horizontal, 11)
+            .padding(.top, 22)
 
             if let banner = modeBannerText {
                 Text(banner)
@@ -764,11 +830,12 @@ struct WatchSurahReaderView: View {
                     .padding(.horizontal, 12)
                     .frame(height: 25)
                     .watchGlassCapsule(prominent: true, isLight: p.isLightCanvas)
-                    .padding(.top, 42)
+                    .padding(.top, 55)
                     .transition(.opacity.combined(with: .scale(scale: 0.92)))
                     .allowsHitTesting(false)
             }
         }
+        .toolbar(.hidden, for: .navigationBar)
         .ignoresSafeArea()
         .gesture(
             DragGesture(minimumDistance: 24)
@@ -879,9 +946,9 @@ struct WatchDzikirSanctuaryPage: View {
 
             // 2. Main Meditative Dzikir Space (Side-by-Side 3D Animated Moon + Counter & Pure Bottom Arabic Calligraphy!)
             VStack(spacing: 0) {
-                // Top clearance for the floating symmetric circular buttons (Top-Left Phrase Orb & Top-Right Al-Qur'an Orb)
+                // Top clearance for the watchOS top-right clock & floating symmetric circular buttons
                 Color.clear
-                    .frame(height: 41)
+                    .frame(height: 52)
 
                 // Center Hero Tap Zone: 3D Animated Crater-Terminator Moon & Counter Numbers Side-by-Side (`Sebelah-sebelahan`)!
                 GeometryReader { geo in
@@ -1069,20 +1136,24 @@ struct WatchDzikirSanctuaryPage: View {
                         }
                     }
                 }
-                .padding(.horizontal, 15)
-                .padding(.top, 9)
+                .padding(.horizontal, 13)
+                .padding(.top, 22)
 
                 Spacer(minLength: 0)
             }
             .zIndex(20)
         }
+        .toolbar(.hidden, for: .navigationBar)
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea()
         #if targetEnvironment(simulator)
         .onAppear {
-            if ProcessInfo.processInfo.environment["WATCH_CAPTURE_SCENE"] == "watch_14_dzikir_phrase_picker_overlay" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
-                    showGlassPhraseOverlay = true
+            showGlassPhraseOverlay = (ProcessInfo.processInfo.environment["WATCH_CAPTURE_SCENE"] == "watch_14_dzikir_phrase_picker_overlay")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .watchSimulatorSceneChanged)) { note in
+            if let scene = note.object as? String {
+                withAnimation(.spring(duration: 0.26, bounce: 0.08)) {
+                    showGlassPhraseOverlay = (scene == "watch_14_dzikir_phrase_picker_overlay")
                 }
             }
         }
@@ -1125,7 +1196,7 @@ private struct WatchInlineLiquidGlassPhraseOverlay: View {
                 ScrollView {
                     LazyVStack(spacing: 6) {
                         // Top clearance so phrase cards glide cleanly below the floating top-left close orb & 33/99 pill!
-                        Color.clear.frame(height: 41)
+                        Color.clear.frame(height: 55)
 
                         ForEach(WatchDhikrPhrase.catalog) { item in
                             let isSelected = (item.index == selectedIndex)

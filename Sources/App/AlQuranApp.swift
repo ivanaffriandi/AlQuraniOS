@@ -1,6 +1,12 @@
 import SwiftUI
 import CoreSpotlight
 
+#if targetEnvironment(simulator)
+extension Notification.Name {
+    static let quranSimulatorSceneChanged = Notification.Name("quranSimulatorSceneChanged")
+}
+#endif
+
 @main
 struct AlQuranApp: App {
     @StateObject private var repository = QuranRepository()
@@ -48,7 +54,11 @@ struct AlQuranApp: App {
                         useTranslatedNames: store.isTranslationOnlyActive
                     )
                     #if targetEnvironment(simulator)
-                    let isMockupCapture = await applyMockupCaptureSceneIfNeeded()
+                    let isDaemonCapture = (ProcessInfo.processInfo.environment["QURAN_CAPTURE_DAEMON"] == "1")
+                    let isMockupCapture = isDaemonCapture || (await applyMockupCaptureSceneIfNeeded())
+                    if isDaemonCapture {
+                        startSimulatorCaptureDaemon()
+                    }
                     #else
                     let isMockupCapture = false
                     #endif
@@ -80,10 +90,44 @@ struct AlQuranApp: App {
 
     #if targetEnvironment(simulator)
     @MainActor
-    private func applyMockupCaptureSceneIfNeeded() async -> Bool {
-        guard let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"], !scene.isEmpty else {
+    private func startSimulatorCaptureDaemon() {
+        Task { @MainActor in
+            guard let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+                return
+            }
+            let readyURL = docsDir.appendingPathComponent("sim_ready.txt")
+            let sceneURL = docsDir.appendingPathComponent("sim_scene.txt")
+            let ackURL = docsDir.appendingPathComponent("sim_ack.txt")
+
+            _ = await applyMockupCaptureSceneIfNeeded(sceneOverride: "ipad_03_home_clean_surah_light")
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            try? "READY".write(to: readyURL, atomically: true, encoding: .utf8)
+
+            var lastProcessedScene = ""
+            while !Task.isCancelled {
+                if let raw = try? String(contentsOf: sceneURL, encoding: .utf8) {
+                    let nextScene = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !nextScene.isEmpty && nextScene != lastProcessedScene {
+                        lastProcessedScene = nextScene
+                        _ = await applyMockupCaptureSceneIfNeeded(sceneOverride: nextScene)
+                        NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: nextScene)
+                        let settleNs: UInt64 = nextScene.contains("_start_") ? 2_200_000_000 : 1_550_000_000
+                        try? await Task.sleep(nanoseconds: settleNs)
+                        try? nextScene.write(to: ackURL, atomically: true, encoding: .utf8)
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 120_000_000)
+            }
+        }
+    }
+
+    @MainActor
+    private func applyMockupCaptureSceneIfNeeded(sceneOverride: String? = nil) async -> Bool {
+        let resolvedScene = sceneOverride ?? ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"] ?? ""
+        guard !resolvedScene.isEmpty else {
             return false
         }
+        let scene = resolvedScene
         store.prayerNotificationsEnabled = false
         store.autoSpecialDayThemeEnabled = false
         store.activeSpecialOccasionOverlay = nil
@@ -226,7 +270,7 @@ struct AlQuranApp: App {
                 deletedAt: Date().addingTimeInterval(-86_400)
             )
         ]
-        store.textHighlights = [
+        store.textHighlights = scene.contains("_hifz_") ? [] : [
             QuranTextHighlight(
                 surahNumber: 55,
                 ayahNumber: 13,
@@ -605,6 +649,7 @@ struct AlQuranApp: App {
             store.appearanceMode = resolvedDark ? .dark : .light
             store.lastRead = resolvedDark ? alMulkPos : arRahmanPos
             store.selectedTab = .settings
+            store.pendingSettingsSubpageRaw = "__root__"
         case "ipad_31_settings_overview_light":
             store.selectedTheme = .mist
             store.appearanceMode = .light

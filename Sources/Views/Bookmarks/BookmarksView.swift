@@ -1561,6 +1561,27 @@ struct BookmarksView: View {
         (appearance.preferredColorScheme ?? systemScheme) == .dark
     }
 
+    #if targetEnvironment(simulator)
+    private func applyBookmarksSimulatorScene(_ scene: String) {
+        if scene.contains("_highlights_") {
+            store.isEditingJournalNote = false
+            notesNavPath = [.highlights]
+            store.isInsideHighlightsSubpage = true
+            store.isInsideJournalTrashSubpage = false
+        } else if scene.contains("_trash_") {
+            store.isEditingJournalNote = false
+            notesNavPath = [.recentlyDeleted]
+            store.isInsideJournalTrashSubpage = true
+            store.isInsideHighlightsSubpage = false
+        } else if scene.contains("_timeline_") || scene.contains("_journal_") {
+            store.isEditingJournalNote = false
+            notesNavPath = []
+            store.isInsideHighlightsSubpage = false
+            store.isInsideJournalTrashSubpage = false
+        }
+    }
+    #endif
+
     private var trimmedSearch: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -1839,6 +1860,13 @@ struct BookmarksView: View {
             notesNavPath.append(.editor(NoteEditorRoute(note: draft)))
             store.isEditingJournalNote = true
         }
+        #if targetEnvironment(simulator)
+        .onReceive(NotificationCenter.default.publisher(for: .quranSimulatorSceneChanged)) { note in
+            if let scene = note.object as? String {
+                applyBookmarksSimulatorScene(scene)
+            }
+        }
+        #endif
         .onChange(of: store.pendingOpenNoteID) { _, targetID in
             guard let targetID else { return }
             store.pendingOpenNoteID = nil
@@ -1864,11 +1892,7 @@ struct BookmarksView: View {
             store.purgeExpiredTrashedJournalNotes()
             #if targetEnvironment(simulator)
             if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"] {
-                if scene.contains("_highlights_") && !notesNavPath.contains(.highlights) {
-                    notesNavPath = [.highlights]
-                } else if scene.contains("_trash_") && !notesNavPath.contains(.recentlyDeleted) {
-                    notesNavPath = [.recentlyDeleted]
-                }
+                applyBookmarksSimulatorScene(scene)
             }
             #endif
             if let targetID = store.pendingOpenNoteID {

@@ -87,39 +87,49 @@ xcrun simctl status_bar "$IPAD_UDID" override \
   --batteryState charged \
   --batteryLevel 100 || true
 
-# Warm-up launch so binary qpack mmap, fonts, and Metal shaders initialize cleanly
-SIMCTL_CHILD_QURAN_MOCKUP_SCENE="ipad_03_home_clean_surah_light" xcrun simctl launch "$IPAD_UDID" com.ivanaffriandi.alquran >/dev/null || true
-sleep 3.2
-xcrun simctl terminate "$IPAD_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
-sleep 0.4
+IPAD_DATA_DIR=$(xcrun simctl get_app_container "$IPAD_UDID" com.ivanaffriandi.alquran data)
+mkdir -p "$IPAD_DATA_DIR/Documents"
+rm -f "$IPAD_DATA_DIR/Documents/sim_ready.txt" "$IPAD_DATA_DIR/Documents/sim_scene.txt" "$IPAD_DATA_DIR/Documents/sim_ack.txt"
+
+echo "=== Launching Persistent In-Process iPad Capture Daemon (Zero Launch Splash!) ==="
+xcrun simctl ui "$IPAD_UDID" appearance "light" || true
+SIMCTL_CHILD_QURAN_CAPTURE_DAEMON="1" xcrun simctl launch "$IPAD_UDID" com.ivanaffriandi.alquran >/dev/null
+
+for _ in $(seq 1 120); do
+  [ -f "$IPAD_DATA_DIR/Documents/sim_ready.txt" ] && break
+  sleep 0.25
+done
+if [ ! -f "$IPAD_DATA_DIR/Documents/sim_ready.txt" ]; then
+  echo "ERROR: iPad capture daemon did not report READY within 30s!"
+  exit 1
+fi
+echo "iPad Capture Daemon READY!"
 
 capture_ipad_batch() {
   local appearance="$1"
   shift
   echo "=== Switching iPad Simulator Appearance to: $appearance ==="
   xcrun simctl ui "$IPAD_UDID" appearance "$appearance" || true
-  sleep 0.6
+  sleep 0.5
 
   for scene in "$@"; do
     local out_file="$IPAD_OUT_DIR/${scene}.png"
     echo "--- Capturing iPad Raw Screen: ${scene}.png ($appearance) ---"
-    xcrun simctl terminate "$IPAD_UDID" com.ivanaffriandi.alquran 2>/dev/null || true
-    sleep 0.35
-    SIMCTL_CHILD_QURAN_MOCKUP_SCENE="$scene" xcrun simctl launch "$IPAD_UDID" com.ivanaffriandi.alquran >/dev/null
-    case "$scene" in
-      *drawer*|*droplet*|*tajwid*|*search*|*qibla*|*split_tafsir*)
-        sleep 3.1
-        ;;
-      *)
-        sleep 2.6
-        ;;
-    esac
+    rm -f "$IPAD_DATA_DIR/Documents/sim_ack.txt"
+    printf "%s" "$scene" > "$IPAD_DATA_DIR/Documents/sim_scene.txt"
+    for _ in $(seq 1 100); do
+      if [ "$(cat "$IPAD_DATA_DIR/Documents/sim_ack.txt" 2>/dev/null || true)" = "$scene" ]; then
+        break
+      fi
+      sleep 0.15
+    done
+    sleep 0.25
     xcrun simctl io "$IPAD_UDID" screenshot --type=png "$out_file"
     ls -lh "$out_file"
   done
 }
 
-# All 26 Light Mode iPadOS 26 Raw Sections
+# All 25 Light Mode iPadOS 26 Raw Sections
 capture_ipad_batch "light" \
   "ipad_01_start_bismillah_light" \
   "ipad_03_home_clean_surah_light" \
@@ -147,7 +157,7 @@ capture_ipad_batch "light" \
   "ipad_34_settings_tajwid_guide_light" \
   "ipad_35_settings_audio_qari_light"
 
-# All 10 Dark Mode iPadOS 26 Raw Sections
+# All 11 Dark Mode iPadOS 26 Raw Sections
 capture_ipad_batch "dark" \
   "ipad_02_start_bismillah_dark" \
   "ipad_05_home_bento_widgets_dark" \
@@ -183,8 +193,6 @@ fi
 
 if [ -z "$WATCH_LINE" ]; then
   echo "ERROR: No Apple Watch simulator runtime available!"
-  xcrun simctl list runtimes
-  xcrun simctl list devices available
   exit 1
 fi
 
@@ -228,11 +236,22 @@ for svc in all location location-always microphone calendar reminders; do
 done
 xcrun simctl location "$WATCH_UDID" set -6.2088,106.8456 || true
 
-# Warm-up launch for Watch binary pack & 3D selenographic lunar LUT
-SIMCTL_CHILD_WATCH_CAPTURE_SCENE="watch_01_home_emerald_rawdah" xcrun simctl launch "$WATCH_UDID" com.ivanaffriandi.alquran.watchkitapp >/dev/null || true
-sleep 3.0
-xcrun simctl terminate "$WATCH_UDID" com.ivanaffriandi.alquran.watchkitapp 2>/dev/null || true
-sleep 0.4
+WATCH_DATA_DIR=$(xcrun simctl get_app_container "$WATCH_UDID" com.ivanaffriandi.alquran.watchkitapp data)
+mkdir -p "$WATCH_DATA_DIR/Documents"
+rm -f "$WATCH_DATA_DIR/Documents/sim_ready.txt" "$WATCH_DATA_DIR/Documents/sim_scene.txt" "$WATCH_DATA_DIR/Documents/sim_ack.txt"
+
+echo "=== Launching Persistent In-Process Apple Watch Capture Daemon (Zero Launch Spinner!) ==="
+SIMCTL_CHILD_WATCH_CAPTURE_DAEMON="1" xcrun simctl launch "$WATCH_UDID" com.ivanaffriandi.alquran.watchkitapp >/dev/null
+
+for _ in $(seq 1 120); do
+  [ -f "$WATCH_DATA_DIR/Documents/sim_ready.txt" ] && break
+  sleep 0.25
+done
+if [ ! -f "$WATCH_DATA_DIR/Documents/sim_ready.txt" ]; then
+  echo "ERROR: Apple Watch capture daemon did not report READY within 30s!"
+  exit 1
+fi
+echo "Apple Watch Capture Daemon READY!"
 
 WATCH_SCENES=(
   "watch_01_home_emerald_rawdah"
@@ -254,10 +273,15 @@ WATCH_SCENES=(
 for wscene in "${WATCH_SCENES[@]}"; do
   wout="$WATCH_OUT_DIR/${wscene}.png"
   echo "--- Capturing Apple Watch Raw Screen: ${wscene}.png ---"
-  xcrun simctl terminate "$WATCH_UDID" com.ivanaffriandi.alquran.watchkitapp 2>/dev/null || true
-  sleep 0.35
-  SIMCTL_CHILD_WATCH_CAPTURE_SCENE="$wscene" xcrun simctl launch "$WATCH_UDID" com.ivanaffriandi.alquran.watchkitapp >/dev/null
-  sleep 2.6
+  rm -f "$WATCH_DATA_DIR/Documents/sim_ack.txt"
+  printf "%s" "$wscene" > "$WATCH_DATA_DIR/Documents/sim_scene.txt"
+  for _ in $(seq 1 80); do
+    if [ "$(cat "$WATCH_DATA_DIR/Documents/sim_ack.txt" 2>/dev/null || true)" = "$wscene" ]; then
+      break
+    fi
+    sleep 0.12
+  done
+  sleep 0.20
   xcrun simctl io "$WATCH_UDID" screenshot --type=png "$wout"
   ls -lh "$wout"
 done

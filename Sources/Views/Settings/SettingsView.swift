@@ -864,9 +864,14 @@ struct SettingsView: View {
         .onChange(of: store.pendingSettingsSubpageRaw) { _, raw in
             guard let raw else { return }
             store.pendingSettingsSubpageRaw = nil
-            if let target = SettingsSubpage(rawValue: raw), settingsPath.last != target {
+            if raw == "__root__" {
+                settingsPath = []
+                store.isInsideSettingsSubpage = false
+                return
+            }
+            if let target = SettingsSubpage(rawValue: raw) {
                 store.isInsideSettingsSubpage = true
-                settingsPath.append(target)
+                settingsPath = [target]
             }
         }
         .onAppear {

@@ -527,20 +527,17 @@ struct QuranHomeView: View {
                 }
                 #if targetEnvironment(simulator)
                 if let scene = ProcessInfo.processInfo.environment["QURAN_MOCKUP_SCENE"] {
-                    if scene.contains("_juz_") {
-                        browseMode = .juz
-                        pillVisualBrowseMode = .juz
-                    } else if scene.contains("_smart_search_") {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            if !isSearchExpanded {
-                                isSearchExpanded = true
-                                searchQuery = "2:255"
-                            }
-                        }
-                    }
+                    applyHomeSimulatorScene(scene)
                 }
                 #endif
             }
+            #if targetEnvironment(simulator)
+            .onReceive(NotificationCenter.default.publisher(for: .quranSimulatorSceneChanged)) { note in
+                if let scene = note.object as? String {
+                    applyHomeSimulatorScene(scene)
+                }
+            }
+            #endif
             .onChange(of: store.selectedTab) { _, tab in
                 if tab != .read && isEditingWidgets {
                     jiggleInactivityTask?.cancel()
@@ -790,6 +787,31 @@ struct QuranHomeView: View {
         content()
         #endif
     }
+
+    #if targetEnvironment(simulator)
+    private func applyHomeSimulatorScene(_ scene: String) {
+        if scene.contains("_juz_") {
+            if isSearchExpanded {
+                isSearchExpanded = false
+                searchQuery = ""
+            }
+            browseMode = .juz
+            pillVisualBrowseMode = .juz
+        } else if scene.contains("_smart_search_") {
+            browseMode = .surah
+            pillVisualBrowseMode = .surah
+            isSearchExpanded = true
+            searchQuery = "2:255"
+        } else {
+            if isSearchExpanded {
+                isSearchExpanded = false
+                searchQuery = ""
+            }
+            browseMode = .surah
+            pillVisualBrowseMode = .surah
+        }
+    }
+    #endif
 
     private func openInlineSearch() {
         QuranHaptics.selection()
