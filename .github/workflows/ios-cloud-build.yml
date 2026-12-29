@@ -84,7 +84,7 @@ jobs:
           VER=$(grep 'MARKETING_VERSION:' project.yml | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
           TAG="v${VER:-4.9.63}"
           TITLE="Al-Qur'an ${TAG}"
-          NOTES=$(printf "iOS release package:\n\n- \`AlQuran.ipa\` — full app with Home Screen & Lock Screen widgets (iOS 18+, Liquid Glass on iOS 26+)\n")
+          NOTES=$(printf "iOS & watchOS release package:\n\n- \`AlQuran.ipa\` — full app with Embedded Offline Apple Watch App (114 Surahs / 6,236 Ayahs Reader, 3D Lunar Prayer Dial, Digital Crown Tasbih, Wrist Qibla), iOS 26/27 Liquid Glass Control Center Controls, Action Button shortcuts & Home/Lock Screen widgets\n")
           if gh release view "$TAG" >/dev/null 2>&1; then
             for OLD_ASSET in AlQuran-Android.apk AlQuran-NoWidgets.ipa AlQuran-iOS8.ipa AlQuran-iOS6.ipa; do
               gh release delete-asset "$TAG" "$OLD_ASSET" --yes 2>/dev/null || true

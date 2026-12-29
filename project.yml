@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.9.68"
-    CURRENT_PROJECT_VERSION: "118"
+    MARKETING_VERSION: "4.9.69"
+    CURRENT_PROJECT_VERSION: "119"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -39,6 +39,8 @@ targets:
           - AlQuran.entitlements
     dependencies:
       - target: AlQuranWidgets
+        embed: true
+      - target: AlQuranWatch
         embed: true
     settings:
       base:
@@ -114,6 +116,7 @@ targets:
           - AlQuranWidgets.entitlements
       - path: Resources/Assets.xcassets
       - path: Sources/Services/QuranPrayerTimes.swift
+      - path: Sources/Services/QuranControlIntents.swift
       - path: Sources/Models/QuranLiveActivityAttributes.swift
       - path: Resources/Fonts/AmiriQuran-Regular.ttf
         buildPhase: resources
@@ -150,4 +153,60 @@ targets:
           - AmiriQuran-Regular.ttf
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+  AlQuranWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: Watch
+        excludes:
+          - Info.plist
+          - AlQuranWatch.entitlements
+      - path: Resources/Assets.xcassets
+      - path: Sources/Services/QuranPrayerTimes.swift
+      - path: Resources/Data/quran.qpack
+        buildPhase: resources
+      - path: Resources/Fonts/AmiriQuran-Regular.ttf
+        buildPhase: resources
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ivanaffriandi.alquran.watchkitapp
+        PRODUCT_NAME: AlQuranWatch
+        SDKROOT: watchos
+        TARGETED_DEVICE_FAMILY: "4"
+        WATCHOS_DEPLOYMENT_TARGET: "10.0"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        SKIP_INSTALL: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: NO
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: NO
+        INFOPLIST_KEY_UILaunchScreen_Generation: NO
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.ivanaffriandi.alquran
+    entitlements:
+      path: Watch/AlQuranWatch.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.ivanaffriandi.alquran
+        keychain-access-groups:
+          - "$(AppIdentifierPrefix)com.ivanaffriandi.alquran"
+          - "$(AppIdentifierPrefix)com.ivanaffriandi.alquran.shared"
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: "Al-Qur'an"
+        CFBundleIconName: AppIcon
+        CFBundleLocalizations:
+          - id
+          - ms
+          - en
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.ivanaffriandi.alquran
+        ITSAppUsesNonExemptEncryption: false
+        UIAppFonts:
+          - AmiriQuran-Regular.ttf
+        NSLocationWhenInUseUsageDescription: "Allow Al-Qur'an on Apple Watch to find Qibla direction and local prayer times."
 

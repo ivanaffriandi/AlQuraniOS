@@ -9,6 +9,11 @@ fi
 xcodebuild -version
 swift --version
 
+if ! xcrun --sdk watchos --show-sdk-path >/dev/null 2>&1; then
+  echo "=== Mounting watchOS SDK Platform for Embedded Apple Watch App ==="
+  xcodebuild -downloadPlatform watchOS || true
+fi
+
 echo "=== 2. Generating AlQuran.xcodeproj via XcodeGen ==="
 command -v xcodegen >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
 xcodegen generate
@@ -62,6 +67,14 @@ cat > "$APPGROUP_ENT" <<'EOF'
 </dict>
 </plist>
 EOF
+if [ -d "$ROOT_DIR/build/ipa-stage/Payload/AlQuran.app/Watch/AlQuranWatch.app" ]; then
+  if [ -d "$ROOT_DIR/build/ipa-stage/Payload/AlQuran.app/Watch/AlQuranWatch.app/PlugIns" ]; then
+    for wappex in "$ROOT_DIR/build/ipa-stage/Payload/AlQuran.app/Watch/AlQuranWatch.app/PlugIns/"*.appex; do
+      [ -d "$wappex" ] && codesign --force --sign - --entitlements "$APPGROUP_ENT" "$wappex"
+    done
+  fi
+  codesign --force --sign - --entitlements "$APPGROUP_ENT" "$ROOT_DIR/build/ipa-stage/Payload/AlQuran.app/Watch/AlQuranWatch.app"
+fi
 if [ -d "$ROOT_DIR/build/ipa-stage/Payload/AlQuran.app/PlugIns/AlQuranWidgets.appex" ]; then
   codesign --force --sign - --entitlements "$APPGROUP_ENT" "$ROOT_DIR/build/ipa-stage/Payload/AlQuran.app/PlugIns/AlQuranWidgets.appex"
 fi

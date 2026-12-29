@@ -5837,5 +5837,22 @@ struct AlQuranWidgetBundle: WidgetBundle {
         AlQuranReadingWidget()
         AlQuranNatureWidgetBundle().body
         AlQuranCompanionWidgetBundle().body
+        #if compiler(>=6.0)
+        AlQuranControlCenterBundle().body
+        #endif
     }
 }
+
+#if compiler(>=6.0)
+@available(iOSApplicationExtension 18.0, *)
+private struct AlQuranControlCenterBundle: WidgetBundle {
+    var body: some Widget {
+        AlQuranContinueReadingControl()
+        AlQuranPlayMurattalControl()
+        AlQuranQuickTasbihControl()
+        AlQuranLogPrayerControl()
+        AlQuranQiblaControl()
+        AlQuranHifzControl()
+    }
+}
+#endif

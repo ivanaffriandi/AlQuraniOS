@@ -406,6 +406,82 @@ struct NewJournalReflectionAppIntent: AppIntent {
     }
 }
 
+struct ActionButtonTasbihPulseAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Count Tasbih (+1 Bead)"
+    static var description = IntentDescription("Ideal for iPhone Action Button: counts +1 Tasbih bead with zero screen clutter and shows your progress in Dynamic Island.")
+    static var openAppWhenRun: Bool = false
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        var displayCount = 1
+        var displayCycle = 33
+        var phrase = "Subhanallah"
+        QuranWidgetSharedBridge.mutateSnapshot { snap in
+            let cycle = [33, 99].contains(snap.tasbihCycle) ? snap.tasbihCycle : 33
+            snap.tasbihCycle = cycle
+            snap.tasbihCount = (max(0, snap.tasbihCount) + 1) % (cycle * 3)
+            snap.tasbihDirty = true
+            if !snap.isTodayStreakActive {
+                snap.isTodayStreakActive = true
+                snap.streakDays = max(1, snap.streakDays + 1)
+            }
+            snap.todayHabitsDone = max(1, snap.todayHabitsDone)
+            let within = snap.tasbihCount % cycle
+            displayCount = within == 0 ? cycle : within
+            displayCycle = cycle
+            phrase = QuranControlHelpers.dhikrShortLatin(for: snap.tasbihPhraseIdx)
+        }
+        QuranControlHelpers.reloadWidgetsAndControls()
+        return .result(dialog: IntentDialog(stringLiteral: "\(phrase) · \(displayCount)/\(displayCycle)"))
+    }
+}
+
+struct ActionButtonLogPrayerAppIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log Active Prayer Now"
+    static var description = IntentDescription("Ideal for iPhone Action Button: logs the currently entered obligatory prayer without opening the app.")
+    static var openAppWhenRun: Bool = false
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let now = Date()
+        let today = QuranWidgetSharedBridge.todayKey()
+        var message = ""
+
+        QuranWidgetSharedBridge.mutateSnapshot { snap in
+            let lang = AppLanguage(rawValue: snap.languageRaw) ?? .english
+            let calcSnap = QuranPrayerCalculator.snapshot(now: now, presetID: snap.prayerCityPresetID)
+            guard let activeKind = QuranControlHelpers.currentEnteredObligatoryPrayer(in: calcSnap, at: now) else {
+                let nextName = calcSnap.nextPrayer.kind.title(for: lang)
+                let nextClock = calcSnap.formattedTime(calcSnap.nextPrayer.time)
+                message = L.m(
+                    lang,
+                    en: "Next prayer is \(nextName) at \(nextClock).",
+                    id: "Waktu sholat berikutnya \(nextName) pukul \(nextClock).",
+                    ms: "Waktu solat seterusnya \(nextName) jam \(nextClock)."
+                )
+                return
+            }
+            var set: Set<String> = (snap.completedPrayersDate == today) ? Set(snap.completedPrayers) : []
+            set.insert(activeKind.rawValue)
+            snap.completedPrayers = Array(set).sorted()
+            snap.completedPrayersDate = today
+            snap.prayersDirty = true
+            if !snap.isTodayStreakActive {
+                snap.isTodayStreakActive = true
+                snap.streakDays = max(1, snap.streakDays + 1)
+            }
+            snap.todayHabitsDone = max(1, snap.todayHabitsDone)
+            let pTitle = activeKind.title(for: lang)
+            message = L.m(
+                lang,
+                en: "Alhamdulillah · \(pTitle) logged (\(set.count)/5 today).",
+                id: "Alhamdulillah · Sholat \(pTitle) tercatat (\(set.count)/5 hari ini).",
+                ms: "Alhamdulillah · Solat \(pTitle) direkodkan (\(set.count)/5 hari ini)."
+            )
+        }
+        QuranControlHelpers.reloadWidgetsAndControls()
+        return .result(dialog: IntentDialog(stringLiteral: message))
+    }
+}
+
 // MARK: - App Shortcuts Provider (Surfaced Automatically in Siri, Spotlight & Apple Shortcuts!)
 
 struct QuranAppShortcutsProvider: AppShortcutsProvider {
@@ -481,6 +557,24 @@ struct QuranAppShortcutsProvider: AppShortcutsProvider {
             ],
             shortTitle: "New Journal Note",
             systemImageName: "square.and.pencil"
+        )
+        AppShortcut(
+            intent: ActionButtonTasbihPulseAppIntent(),
+            phrases: [
+                "Count Tasbih in \(.applicationName)",
+                "Next Tasbih bead in \(.applicationName)"
+            ],
+            shortTitle: "Tasbih +1",
+            systemImageName: "circle.dotted.circle"
+        )
+        AppShortcut(
+            intent: ActionButtonLogPrayerAppIntent(),
+            phrases: [
+                "Log prayer in \(.applicationName)",
+                "Mark prayer done in \(.applicationName)"
+            ],
+            shortTitle: "Log Active Prayer",
+            systemImageName: "checkmark.circle"
         )
     }
 }

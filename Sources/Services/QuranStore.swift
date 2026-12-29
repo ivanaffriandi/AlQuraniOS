@@ -1745,6 +1745,11 @@ final class QuranStore: ObservableObject {
             try? await Task.sleep(nanoseconds: 75_000_000)
             guard !Task.isCancelled, self != nil else { return }
             WidgetCenter.shared.reloadAllTimelines()
+            #if compiler(>=6.0)
+            if #available(iOS 18.0, *) {
+                ControlCenter.shared.reloadAllControls()
+            }
+            #endif
         }
     }
 
@@ -1758,7 +1763,7 @@ final class QuranStore: ObservableObject {
         let activeAppearanceRaw = appearanceMode.rawValue
         let effectiveSpot = activeReaderLiveSpot ?? lastRead
 
-        QuranWidgetSharedBridge.mutateSnapshot { snap in
+        let written = QuranWidgetSharedBridge.mutateSnapshot { snap in
             snap.languageRaw = language.rawValue
             snap.themeRaw = activeThemeRaw
             snap.appearanceRaw = activeAppearanceRaw
@@ -1810,12 +1815,38 @@ final class QuranStore: ObservableObject {
                 snap.lastSurahArabic = surahArabic ?? canonical.arabic
             }
         }
+        QuranWatchSyncService.shared.pushSnapshot(written)
     }
 
     func syncWidgetSharedDefaults(surahName: String? = nil, surahArabic: String? = nil) {
         widgetSyncTask?.cancel()
         writeWidgetSharedStateImmediately(surahName: surahName, surahArabic: surahArabic)
         WidgetCenter.shared.reloadAllTimelines()
+        #if compiler(>=6.0)
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
+        #endif
+    }
+
+    func applyIncomingWatchPayload(_ payload: QuranWatchIncomingPayload) {
+        if let sNum = payload.lastSurahNumber, let aNum = payload.lastAyahNumber {
+            let page = max(1, min(604, payload.lastPage ?? lastRead?.page ?? 1))
+            let juz = max(1, min(30, payload.lastJuz ?? lastRead?.juz ?? 1))
+            lastRead = QuranReadingPosition(
+                surahNumber: max(1, min(114, sNum)),
+                ayahNumber: max(1, aNum),
+                page: page,
+                juz: juz,
+                updatedAt: Date()
+            )
+            if let newlyRead = payload.newlyReadPage {
+                readPagesToday.insert(max(1, min(604, newlyRead)))
+                readPagesAllTime.insert(max(1, min(604, newlyRead)))
+                updateStreak(today: Self.todayKey())
+            }
+        }
+        ingestInteractiveWidgetUpdates(triggerReload: true)
     }
 
     /// Merges any interactive Home Screen widget mutations (Tasbih taps, Adhkar taps, prayer check-ins, fasting toggles, +1 page logs) back into live app state.

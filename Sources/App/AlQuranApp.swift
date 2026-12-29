@@ -558,6 +558,7 @@ private struct AlQuranRootView: View {
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
+                    QuranWatchSyncService.shared.activateIfNeeded()
                     store.ingestInteractiveWidgetUpdates()
                     store.checkSpecialOccasionOnOpen()
                     if store.hasCompletedOnboarding {
@@ -569,6 +570,7 @@ private struct AlQuranRootView: View {
                     store.syncWidgetSharedDefaults(surahName: sObj?.name, surahArabic: sObj?.arabicName)
                     store.syncPrayerLiveActivity()
                     consumePendingShortcutIfAny()
+                    consumePendingControlRouteIfAny()
                     if repository.isLoaded {
                         QuranSpotlightService.shared.indexCatalogIfNeeded(surahs: repository.surahs)
                         let lastPos = store.lastRead
@@ -620,6 +622,16 @@ private struct AlQuranRootView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .quranShortcutCommandTriggered)) { _ in
                 consumePendingShortcutIfAny()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .quranControlRouteTriggered)) { _ in
+                consumePendingControlRouteIfAny()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .quranWatchPayloadDidArrive)) { note in
+                if let payload = note.object as? QuranWatchIncomingPayload {
+                    store.applyIncomingWatchPayload(payload)
+                } else {
+                    store.ingestInteractiveWidgetUpdates()
+                }
             }
 
         let step4 = step3
@@ -1030,6 +1042,35 @@ private struct AlQuranRootView: View {
             }
         case .openFeature(let feat):
             routeToNamedFeature(feat)
+        }
+    }
+
+    private func consumePendingControlRouteIfAny() {
+        guard repository.isLoaded,
+              let route = QuranPendingControlRouteBridge.consumeFreshRoute() else { return }
+        if !store.hasCompletedOnboarding {
+            store.hasCompletedOnboarding = true
+        }
+        switch route {
+        case .continueLastRead:
+            store.openLastRead()
+        case .playRecitation:
+            let sNum = store.lastRead?.surahNumber ?? 1
+            let aNum = store.lastRead?.ayahNumber ?? 1
+            let p = repository.ayah(surah: sNum, ayah: aNum)?.page
+            store.openSurah(sNum, ayah: aNum, page: p)
+            audioRef?.play(surah: sNum, ayah: aNum)
+        case .openQibla:
+            store.showQiblaSheet = true
+        case .toggleHifz:
+            if !store.hifzBlurMode.isActive {
+                store.hifzBlurMode = .arabicOnly
+            }
+            store.openLastRead()
+        case .openAdhkar:
+            store.openAdhkar()
+        case .openPrayerSchedule:
+            store.openPrayerTimesPage()
         }
     }
 

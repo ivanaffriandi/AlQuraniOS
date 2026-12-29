@@ -1457,6 +1457,7 @@ private struct SettingsSubpageHostView: View {
                         hijriSettingsCard(lang: lang)
                     case .widgetsAndGoals:
                         khatamGoalCard(lang: lang)
+                        appleWatchAndSystemControlsCard(lang: lang)
                     case .iCloudSync:
                         iCloudSyncCard(lang: lang)
                     case .reportIssue:
@@ -3300,6 +3301,119 @@ private struct SettingsSubpageHostView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+            }
+            .padding(16)
+            .quranEditorialSurface(cornerRadius: 18)
+        }
+    }
+
+    private func appleWatchAndSystemControlsCard(lang: AppLanguage) -> some View {
+        let t = theme.tokens
+        let watchSync = QuranWatchSyncService.shared
+        let watchStatusText: String = {
+            if watchSync.isReachable {
+                return L.m(lang, en: "Connected · Live two-way sync active", id: "Terhubung · Sinkron dua arah aktif", ms: "Tersambung · Segerak dua hala aktif")
+            } else if watchSync.isPaired {
+                return L.m(lang, en: "Paired · Offline 114 Surahs ready on wrist", id: "Tersambung · 114 Surah offline siap di jam", ms: "Dipadankan · 114 Surah luar talian sedia di jam")
+            } else {
+                return L.m(lang, en: "114 Surahs Reader · Crown Tasbih · Wrist Qibla", id: "Baca 114 Surah · Tasbih Digital Crown · Kiblat", ms: "Baca 114 Surah · Tasbih Digital Crown · Kiblat")
+            }
+        }()
+
+        return VStack(alignment: .leading, spacing: 8) {
+            sectionTitle(
+                L.m(
+                    lang,
+                    en: "Control Center, Action Button & Watch",
+                    id: "Control Center, Action Button & Watch",
+                    ms: "Control Center, Action Button & Watch"
+                )
+            )
+
+            VStack(alignment: .leading, spacing: 13) {
+                HStack(spacing: 11) {
+                    Image(systemName: "applewatch")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                        .frame(width: 34, height: 34)
+                        .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Apple Watch")
+                            .font(.system(size: 14.5, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
+                        Text(watchStatusText)
+                            .font(.system(size: 12))
+                            .foregroundStyle(t.secondaryInk)
+                            .lineLimit(2)
+                    }
+
+                    Spacer(minLength: 6)
+
+                    QuranMicroPill(title: L.m(lang, en: "Sync", id: "Sinkron", ms: "Segerak")) {
+                        QuranHaptics.selection()
+                        QuranWatchSyncService.shared.activateIfNeeded()
+                        store.syncWidgetSharedDefaults()
+                        if let snap = QuranWidgetSharedBridge.readSnapshot() {
+                            QuranWatchSyncService.shared.pushSnapshot(snap, force: true)
+                        }
+                        store.showToast(L.m(lang, en: "Synced to Apple Watch", id: "Tersinkron ke Apple Watch", ms: "Disegerakkan ke Apple Watch"))
+                    }
+                }
+
+                Divider().overlay(t.hairline)
+
+                HStack(alignment: .top, spacing: 11) {
+                    Image(systemName: "switch.2")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                        .frame(width: 34, height: 34)
+                        .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(L.m(lang, en: "Control Center & Lock Screen", id: "Control Center & Layar Kunci", ms: "Control Center & Skrin Kunci"))
+                            .font(.system(size: 14.5, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
+                        Text(
+                            L.m(
+                                lang,
+                                en: "Add Last Read, Play Murattal, live Tasbih +1, Log Active Prayer, Qibla Bearing, and Hifz Mode in iOS Control Center or Lock Screen corners.",
+                                id: "Tambahkan Lanjut Baca, Putar Tilawah, Tasbih +1 langsung, Catat Sholat Aktif, Derajat Kiblat, dan Mode Hifz di Control Center atau sudut Layar Kunci.",
+                                ms: "Tambah Sambung Baca, Main Tilawah, Tasbih +1 langsung, Rekod Solat Aktif, Arah Kiblat, dan Mod Hifz di Control Center atau bucu Skrin Kunci."
+                            )
+                        )
+                        .font(.system(size: 12))
+                        .foregroundStyle(t.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                Divider().overlay(t.hairline)
+
+                HStack(alignment: .top, spacing: 11) {
+                    Image(systemName: "button.vertical.left.press")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(t.accent)
+                        .frame(width: 34, height: 34)
+                        .background(t.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Action Button")
+                            .font(.system(size: 14.5, weight: .medium))
+                            .foregroundStyle(t.primaryInk)
+                        Text(
+                            L.m(
+                                lang,
+                                en: "In iPhone Settings › Action Button, choose Controls or Shortcut › Al-Qur'an for eyes-free Tasbih +1, Log Prayer, Continue Reading, or Qibla.",
+                                id: "Di Pengaturan iPhone › Action Button, pilih Controls atau Pintasan › Al-Qur'an untuk Tasbih +1 tanpa buka layar, Catat Sholat, Lanjut Baca, atau Kiblat.",
+                                ms: "Dalam Tetapan iPhone › Action Button, pilih Controls atau Pintasan › Al-Qur'an untuk Tasbih +1, Rekod Solat, Sambung Baca, atau Kiblat."
+                            )
+                        )
+                        .font(.system(size: 12))
+                        .foregroundStyle(t.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
             .padding(16)
             .quranEditorialSurface(cornerRadius: 18)
