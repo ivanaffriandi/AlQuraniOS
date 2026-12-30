@@ -2,6 +2,11 @@ name: Capture Real iOS Simulator Screenshots
 
 on:
   workflow_dispatch:
+    inputs:
+      capture_mode:
+        description: 'Capture mode: watch_themes_all (9 Watch themes x 11 sections) or full'
+        required: false
+        default: 'watch_themes_all'
   push:
     branches: [main]
     paths:
@@ -30,19 +35,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Capture Raw iPadOS 26 & watchOS 26 Screens and Videos
+      - name: Capture Raw Simulator Screens
         timeout-minutes: 40
+        env:
+          CAPTURE_MODE: ${{ github.event.inputs.capture_mode || 'full' }}
         run: |
           set -euo pipefail
           chmod +x scripts/capture-sim-screenshots.sh
           bash scripts/capture-sim-screenshots.sh 2>&1 | tee capture-run.log
 
-      - name: Upload Raw iPad & Apple Watch Screenshots and Videos Artifact
+      - name: Upload Raw Screenshots and Videos Artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: raw-ipad-and-watch-screenshots
           path: |
+            mockups/raw-screens/apple-watch-themes/**/*.png
             mockups/raw-screens/ipad/*.png
             mockups/raw-screens/apple-watch/*.png
             mockups/raw-screens/videos/*.mp4
@@ -56,6 +64,6 @@ jobs:
           git checkout -- . || true
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f mockups/raw-screens/ipad/*.png mockups/raw-screens/apple-watch/*.png mockups/raw-screens/videos/*.mp4 capture-run.log 2>/dev/null || git add -f capture-run.log
-          git commit -m "chore(mockups): publish raw iPadOS 26 & watchOS 26 screenshots and usage videos [skip ci]" || true
+          git add -f mockups/raw-screens/apple-watch-themes/**/*.png mockups/raw-screens/ipad/*.png mockups/raw-screens/apple-watch/*.png mockups/raw-screens/videos/*.mp4 capture-run.log 2>/dev/null || git add -f mockups/raw-screens/apple-watch-themes/**/*.png capture-run.log 2>/dev/null || git add -f capture-run.log
+          git commit -m "chore(mockups): publish raw watchOS 26 all-theme screenshots [skip ci]" || true
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/wwdc-screens

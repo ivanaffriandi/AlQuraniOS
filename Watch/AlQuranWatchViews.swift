@@ -3,6 +3,7 @@ import SwiftUI
 #if targetEnvironment(simulator)
 extension Notification.Name {
     static let watchSimulatorSceneChanged = Notification.Name("watchSimulatorSceneChanged")
+    static let watchSimulatorDismissModals = Notification.Name("watchSimulatorDismissModals")
     static let watchSimulatorScrollHome = Notification.Name("watchSimulatorScrollHome")
     static let watchSimulatorScrollReader = Notification.Name("watchSimulatorScrollReader")
 }
@@ -60,14 +61,22 @@ struct WatchRootShellView: View {
                 if let raw = try? String(contentsOf: sceneURL, encoding: .utf8) {
                     let nextScene = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !nextScene.isEmpty && nextScene != lastProcessedScene {
+                        let prevScene = lastProcessedScene
                         lastProcessedScene = nextScene
                         if nextScene == "__RUN_WATCH_USAGE_TOUR__" {
                             await runInteractiveWatchUsageSimulationTour()
                             try? nextScene.write(to: ackURL, atomically: true, encoding: .utf8)
                         } else {
+                            let prevHadModalSheet = (prevSceneHadSurahSheet(prevScene))
+                            let nextHasModalSheet = (prevSceneHadSurahSheet(nextScene))
+                            if prevHadModalSheet && !nextHasModalSheet {
+                                NotificationCenter.default.post(name: .watchSimulatorDismissModals, object: nil)
+                                try? await Task.sleep(nanoseconds: 420_000_000)
+                            }
                             applyWatchSimulatorCaptureScene(nextScene)
                             NotificationCenter.default.post(name: .watchSimulatorSceneChanged, object: nextScene)
-                            try? await Task.sleep(nanoseconds: 1_150_000_000)
+                            let settleNs: UInt64 = nextHasModalSheet ? 1_100_000_000 : 850_000_000
+                            try? await Task.sleep(nanoseconds: settleNs)
                             try? nextScene.write(to: ackURL, atomically: true, encoding: .utf8)
                         }
                     }
@@ -179,6 +188,10 @@ struct WatchRootShellView: View {
         applyWatchSimulatorCaptureScene(scene)
     }
 
+    private func prevSceneHadSurahSheet(_ scene: String) -> Bool {
+        scene == "watch_11_reader_surah_picker_sheet" || scene.hasSuffix("__08_reader_surah_picker")
+    }
+
     private func applyWatchSimulatorCaptureScene(_ scene: String) {
         UserDefaults.standard.set(scene, forKey: "watch.simActiveScene")
         store.language = .english
@@ -199,6 +212,45 @@ struct WatchRootShellView: View {
         store.watchConfig.contentMode = .arabicAndTranslation
         store.activeReaderTarget = nil
         isDzikirMode = false
+
+        if scene.hasPrefix("theme__") {
+            let parts = scene.components(separatedBy: "__")
+            if parts.count >= 3, let style = QuranWatchBackdropStyle(rawValue: parts[1]) {
+                store.watchConfig.backdropStyle = style
+                let section = parts[2]
+                switch section {
+                case "01_home_top", "02_home_scrolled_blur":
+                    break
+                case "03_reader_full", "07_reader_mode_banner", "08_reader_surah_picker":
+                    store.watchConfig.contentMode = .arabicAndTranslation
+                    store.activeReaderTarget = WatchReaderTarget(surahNumber: 55, initialAyah: 1)
+                case "04_reader_scrolled_blur":
+                    store.watchConfig.contentMode = .arabicAndTranslation
+                    store.activeReaderTarget = WatchReaderTarget(surahNumber: 55, initialAyah: 6)
+                case "05_reader_mushaf":
+                    store.watchConfig.contentMode = .arabicOnly
+                    store.activeReaderTarget = WatchReaderTarget(surahNumber: 55, initialAyah: 1)
+                case "06_reader_meaning":
+                    store.watchConfig.contentMode = .translationOnly
+                    store.activeReaderTarget = WatchReaderTarget(surahNumber: 94, initialAyah: 1)
+                case "09_dzikir_moon_counter":
+                    store.tasbihCount = 21
+                    store.tasbihPhraseIdx = 0
+                    isDzikirMode = true
+                case "10_dzikir_full_moon_milestone":
+                    store.tasbihCount = 33
+                    store.tasbihPhraseIdx = 6
+                    isDzikirMode = true
+                case "11_dzikir_phrase_picker":
+                    store.tasbihCount = 21
+                    store.tasbihPhraseIdx = 2
+                    isDzikirMode = true
+                default:
+                    break
+                }
+                return
+            }
+        }
 
         switch scene {
         case "watch_01_home_emerald_rawdah":
@@ -441,6 +493,35 @@ struct WatchQuranHomePage: View {
             }
             .ignoresSafeArea()
             #if targetEnvironment(simulator)
+            .onAppear {
+                let activeScene = ProcessInfo.processInfo.environment["WATCH_CAPTURE_SCENE"] ?? UserDefaults.standard.string(forKey: "watch.simActiveScene") ?? ""
+                if activeScene.hasSuffix("__02_home_scrolled_blur") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                        homeProxy.scrollTo("home-surah-7", anchor: .top)
+                        topBlurStep = 24
+                    }
+                } else if activeScene.hasSuffix("__01_home_top") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        homeProxy.scrollTo("watch-home-top", anchor: .top)
+                        topBlurStep = 0
+                    }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .watchSimulatorSceneChanged)) { note in
+                if let scene = note.object as? String {
+                    if scene.hasSuffix("__02_home_scrolled_blur") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                            homeProxy.scrollTo("home-surah-7", anchor: .top)
+                            topBlurStep = 24
+                        }
+                    } else if scene.hasSuffix("__01_home_top") || scene.hasPrefix("watch_0") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                            homeProxy.scrollTo("watch-home-top", anchor: .top)
+                            topBlurStep = 0
+                        }
+                    }
+                }
+            }
             .onReceive(NotificationCenter.default.publisher(for: .watchSimulatorScrollHome)) { note in
                 if let targetNum = note.object as? Int {
                     withAnimation(.easeInOut(duration: 0.85)) {
@@ -698,20 +779,36 @@ struct WatchSurahReaderView: View {
 
     #if targetEnvironment(simulator)
     private func applyReaderWatchSceneFlags(_ scene: String, proxy: ScrollViewProxy? = nil) {
-        if scene == "watch_10_reader_scrolled_top_blur" {
+        modeBannerTask?.cancel()
+        if scene == "watch_10_reader_scrolled_top_blur" || scene.hasSuffix("__04_reader_scrolled_blur") {
             showSurahQuickPicker = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            modeBannerText = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
                 proxy?.scrollTo(6, anchor: .top)
                 topBlurStep = 24
             }
-        } else if scene == "watch_11_reader_surah_picker_sheet" {
+        } else if scene.hasSuffix("__07_reader_mode_banner") {
+            showSurahQuickPicker = false
             topBlurStep = 0
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                proxy?.scrollTo("watch-surah-top", anchor: .top)
+                modeBannerText = modeTitle(store.watchConfig.contentMode, lang: store.language)
+            }
+        } else if scene == "watch_11_reader_surah_picker_sheet" || scene.hasSuffix("__08_reader_surah_picker") {
+            modeBannerText = nil
+            topBlurStep = 0
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
                 showSurahQuickPicker = true
             }
         } else {
             showSurahQuickPicker = false
+            modeBannerText = nil
             topBlurStep = 0
+            if initialAyahNumber <= 1 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    proxy?.scrollTo("watch-surah-top", anchor: .top)
+                }
+            }
         }
     }
     #endif
@@ -864,6 +961,11 @@ struct WatchSurahReaderView: View {
                         if let scene = note.object as? String {
                             applyReaderWatchSceneFlags(scene, proxy: proxy)
                         }
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: .watchSimulatorDismissModals)) { _ in
+                        modeBannerTask?.cancel()
+                        modeBannerText = nil
+                        showSurahQuickPicker = false
                     }
                     .onReceive(NotificationCenter.default.publisher(for: .watchSimulatorScrollReader)) { note in
                         if let targetAyah = note.object as? Int {
@@ -1279,12 +1381,12 @@ struct WatchDzikirSanctuaryPage: View {
         #if targetEnvironment(simulator)
         .onAppear {
             let activeScene = ProcessInfo.processInfo.environment["WATCH_CAPTURE_SCENE"] ?? UserDefaults.standard.string(forKey: "watch.simActiveScene") ?? ""
-            showGlassPhraseOverlay = (activeScene == "watch_14_dzikir_phrase_picker_overlay")
+            showGlassPhraseOverlay = (activeScene == "watch_14_dzikir_phrase_picker_overlay" || activeScene.hasSuffix("__11_dzikir_phrase_picker"))
         }
         .onReceive(NotificationCenter.default.publisher(for: .watchSimulatorSceneChanged)) { note in
             if let scene = note.object as? String {
                 withAnimation(.spring(duration: 0.26, bounce: 0.08)) {
-                    showGlassPhraseOverlay = (scene == "watch_14_dzikir_phrase_picker_overlay")
+                    showGlassPhraseOverlay = (scene == "watch_14_dzikir_phrase_picker_overlay" || scene.hasSuffix("__11_dzikir_phrase_picker"))
                 }
             }
         }
