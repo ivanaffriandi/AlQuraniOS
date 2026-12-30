@@ -1041,16 +1041,30 @@ private struct MassiveLiveVoiceWaveformView: UIViewRepresentable {
         case .ivory:
             base = isDark
                 ? SiriThemeAdaptivePalette(
-                    core: SiriWaveRGB(r: 0.98, g: 0.96, b: 0.91),
-                    strandA: SiriWaveRGB(r: 0.90, g: 0.74, b: 0.44),
-                    strandB: SiriWaveRGB(r: 0.48, g: 0.68, b: 0.86),
-                    strandC: SiriWaveRGB(r: 0.84, g: 0.56, b: 0.42)
+                    core: SiriWaveRGB(r: 1.00, g: 1.00, b: 1.00),
+                    strandA: SiriWaveRGB(r: 0.86, g: 0.86, b: 0.89),
+                    strandB: SiriWaveRGB(r: 0.66, g: 0.66, b: 0.70),
+                    strandC: SiriWaveRGB(r: 0.78, g: 0.78, b: 0.82)
                 )
                 : SiriThemeAdaptivePalette(
-                    core: SiriWaveRGB(r: 0.18, g: 0.15, b: 0.12),
-                    strandA: SiriWaveRGB(r: 0.74, g: 0.54, b: 0.24),
-                    strandB: SiriWaveRGB(r: 0.36, g: 0.54, b: 0.48),
-                    strandC: SiriWaveRGB(r: 0.78, g: 0.44, b: 0.32)
+                    core: SiriWaveRGB(r: 0.06, g: 0.06, b: 0.08),
+                    strandA: SiriWaveRGB(r: 0.24, g: 0.24, b: 0.28),
+                    strandB: SiriWaveRGB(r: 0.46, g: 0.46, b: 0.50),
+                    strandC: SiriWaveRGB(r: 0.34, g: 0.34, b: 0.38)
+                )
+        case .orange:
+            base = isDark
+                ? SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 1.00, g: 0.95, b: 0.91),
+                    strandA: SiriWaveRGB(r: 0.96, g: 0.34, b: 0.18),
+                    strandB: SiriWaveRGB(r: 0.98, g: 0.62, b: 0.28),
+                    strandC: SiriWaveRGB(r: 0.90, g: 0.26, b: 0.22)
+                )
+                : SiriThemeAdaptivePalette(
+                    core: SiriWaveRGB(r: 0.16, g: 0.05, b: 0.02),
+                    strandA: SiriWaveRGB(r: 0.863, g: 0.278, b: 0.149),
+                    strandB: SiriWaveRGB(r: 0.92, g: 0.48, b: 0.16),
+                    strandC: SiriWaveRGB(r: 0.76, g: 0.20, b: 0.12)
                 )
         case .linen:
             base = isDark

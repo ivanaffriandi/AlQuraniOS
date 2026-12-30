@@ -1179,69 +1179,73 @@ struct QuranMoodSummaryOpticalBackdrop: View {
         )
     }
 
-    /// Bespoke natural atmospheric color signature tailored to each of the 15 `QuranAppTheme` editions!
+    /// Bespoke natural atmospheric color signature tailored to each of the 16 `QuranAppTheme` editions!
     private var themeAtmosphereSignature: (skyTint: UIColor, horizonTint: UIColor, ridgeTint: UIColor, seed: Double) {
         switch (edition, isDark) {
         case (.ivory, false):
-            return (UIColor(red: 0.84, green: 0.89, blue: 0.95, alpha: 1), UIColor(red: 0.98, green: 0.88, blue: 0.72, alpha: 1), UIColor(red: 0.56, green: 0.62, blue: 0.70, alpha: 1), 1.1)
+            return (UIColor(white: 0.90, alpha: 1), UIColor(white: 0.98, alpha: 1), UIColor(white: 0.46, alpha: 1), 1.1)
         case (.ivory, true):
-            return (UIColor(red: 0.11, green: 0.15, blue: 0.24, alpha: 1), UIColor(red: 0.34, green: 0.38, blue: 0.54, alpha: 1), UIColor(red: 0.07, green: 0.10, blue: 0.17, alpha: 1), 1.1)
+            return (UIColor(white: 0.08, alpha: 1), UIColor(white: 0.34, alpha: 1), UIColor(white: 0.04, alpha: 1), 1.1)
         case (.madinah, false):
-            return (UIColor(red: 0.78, green: 0.91, blue: 0.87, alpha: 1), UIColor(red: 0.95, green: 0.89, blue: 0.72, alpha: 1), UIColor(red: 0.26, green: 0.54, blue: 0.45, alpha: 1), 2.3)
+            return (UIColor(red: 0.74, green: 0.89, blue: 0.84, alpha: 1), UIColor(red: 0.95, green: 0.87, blue: 0.68, alpha: 1), UIColor(red: 0.22, green: 0.52, blue: 0.42, alpha: 1), 2.3)
         case (.madinah, true):
-            return (UIColor(red: 0.06, green: 0.17, blue: 0.15, alpha: 1), UIColor(red: 0.18, green: 0.46, blue: 0.38, alpha: 1), UIColor(red: 0.04, green: 0.11, blue: 0.10, alpha: 1), 2.3)
+            return (UIColor(red: 0.06, green: 0.19, blue: 0.16, alpha: 1), UIColor(red: 0.18, green: 0.50, blue: 0.40, alpha: 1), UIColor(red: 0.04, green: 0.12, blue: 0.10, alpha: 1), 2.3)
         case (.linen, false):
-            return (UIColor(red: 0.93, green: 0.86, blue: 0.78, alpha: 1), UIColor(red: 0.98, green: 0.80, blue: 0.62, alpha: 1), UIColor(red: 0.66, green: 0.50, blue: 0.39, alpha: 1), 3.7)
+            return (UIColor(red: 0.92, green: 0.83, blue: 0.74, alpha: 1), UIColor(red: 0.98, green: 0.77, blue: 0.57, alpha: 1), UIColor(red: 0.64, green: 0.46, blue: 0.34, alpha: 1), 3.7)
         case (.linen, true):
-            return (UIColor(red: 0.18, green: 0.14, blue: 0.12, alpha: 1), UIColor(red: 0.52, green: 0.35, blue: 0.24, alpha: 1), UIColor(red: 0.11, green: 0.08, blue: 0.07, alpha: 1), 3.7)
+            return (UIColor(red: 0.20, green: 0.14, blue: 0.11, alpha: 1), UIColor(red: 0.56, green: 0.36, blue: 0.24, alpha: 1), UIColor(red: 0.12, green: 0.08, blue: 0.06, alpha: 1), 3.7)
         case (.ink, false):
             return (UIColor(red: 0.84, green: 0.87, blue: 0.91, alpha: 1), UIColor(red: 0.93, green: 0.94, blue: 0.96, alpha: 1), UIColor(red: 0.45, green: 0.49, blue: 0.56, alpha: 1), 4.9)
         case (.ink, true):
             return (UIColor(red: 0.10, green: 0.12, blue: 0.16, alpha: 1), UIColor(red: 0.26, green: 0.30, blue: 0.38, alpha: 1), UIColor(red: 0.06, green: 0.07, blue: 0.10, alpha: 1), 4.9)
+        case (.orange, false):
+            return (UIColor(red: 0.95, green: 0.56, blue: 0.40, alpha: 1), UIColor(red: 1.00, green: 0.80, blue: 0.62, alpha: 1), UIColor(red: 0.78, green: 0.25, blue: 0.13, alpha: 1), 5.5)
+        case (.orange, true):
+            return (UIColor(red: 0.28, green: 0.09, blue: 0.05, alpha: 1), UIColor(red: 0.82, green: 0.28, blue: 0.15, alpha: 1), UIColor(red: 0.15, green: 0.05, blue: 0.03, alpha: 1), 5.5)
         case (.fuchsia, false):
-            return (UIColor(red: 0.98, green: 0.78, blue: 0.91, alpha: 1), UIColor(red: 1.00, green: 0.86, blue: 0.79, alpha: 1), UIColor(red: 0.76, green: 0.30, blue: 0.58, alpha: 1), 6.1)
+            return (UIColor(red: 0.98, green: 0.72, blue: 0.88, alpha: 1), UIColor(red: 1.00, green: 0.84, blue: 0.76, alpha: 1), UIColor(red: 0.78, green: 0.24, blue: 0.56, alpha: 1), 6.1)
         case (.fuchsia, true):
-            return (UIColor(red: 0.22, green: 0.07, blue: 0.18, alpha: 1), UIColor(red: 0.68, green: 0.18, blue: 0.48, alpha: 1), UIColor(red: 0.12, green: 0.04, blue: 0.10, alpha: 1), 6.1)
+            return (UIColor(red: 0.26, green: 0.07, blue: 0.20, alpha: 1), UIColor(red: 0.74, green: 0.16, blue: 0.52, alpha: 1), UIColor(red: 0.14, green: 0.04, blue: 0.11, alpha: 1), 6.1)
         case (.crimson, false):
-            return (UIColor(red: 0.98, green: 0.80, blue: 0.84, alpha: 1), UIColor(red: 1.00, green: 0.86, blue: 0.74, alpha: 1), UIColor(red: 0.72, green: 0.28, blue: 0.38, alpha: 1), 7.4)
+            return (UIColor(red: 0.98, green: 0.74, blue: 0.80, alpha: 1), UIColor(red: 1.00, green: 0.84, blue: 0.72, alpha: 1), UIColor(red: 0.74, green: 0.22, blue: 0.34, alpha: 1), 7.4)
         case (.crimson, true):
-            return (UIColor(red: 0.22, green: 0.07, blue: 0.11, alpha: 1), UIColor(red: 0.62, green: 0.18, blue: 0.28, alpha: 1), UIColor(red: 0.12, green: 0.04, blue: 0.06, alpha: 1), 7.4)
+            return (UIColor(red: 0.26, green: 0.07, blue: 0.12, alpha: 1), UIColor(red: 0.68, green: 0.16, blue: 0.28, alpha: 1), UIColor(red: 0.14, green: 0.04, blue: 0.06, alpha: 1), 7.4)
         case (.cobalt, false):
-            return (UIColor(red: 0.76, green: 0.86, blue: 0.99, alpha: 1), UIColor(red: 0.92, green: 0.93, blue: 1.00, alpha: 1), UIColor(red: 0.28, green: 0.47, blue: 0.82, alpha: 1), 8.6)
+            return (UIColor(red: 0.70, green: 0.82, blue: 0.99, alpha: 1), UIColor(red: 0.90, green: 0.92, blue: 1.00, alpha: 1), UIColor(red: 0.22, green: 0.42, blue: 0.84, alpha: 1), 8.6)
         case (.cobalt, true):
-            return (UIColor(red: 0.06, green: 0.13, blue: 0.28, alpha: 1), UIColor(red: 0.18, green: 0.36, blue: 0.74, alpha: 1), UIColor(red: 0.04, green: 0.08, blue: 0.18, alpha: 1), 8.6)
+            return (UIColor(red: 0.06, green: 0.15, blue: 0.34, alpha: 1), UIColor(red: 0.18, green: 0.38, blue: 0.80, alpha: 1), UIColor(red: 0.04, green: 0.08, blue: 0.20, alpha: 1), 8.6)
         case (.violet, false):
-            return (UIColor(red: 0.86, green: 0.80, blue: 0.99, alpha: 1), UIColor(red: 0.97, green: 0.86, blue: 0.94, alpha: 1), UIColor(red: 0.47, green: 0.35, blue: 0.78, alpha: 1), 9.8)
+            return (UIColor(red: 0.82, green: 0.74, blue: 0.99, alpha: 1), UIColor(red: 0.96, green: 0.84, blue: 0.94, alpha: 1), UIColor(red: 0.44, green: 0.29, blue: 0.80, alpha: 1), 9.8)
         case (.violet, true):
-            return (UIColor(red: 0.13, green: 0.09, blue: 0.26, alpha: 1), UIColor(red: 0.40, green: 0.24, blue: 0.72, alpha: 1), UIColor(red: 0.08, green: 0.05, blue: 0.16, alpha: 1), 9.8)
+            return (UIColor(red: 0.15, green: 0.09, blue: 0.30, alpha: 1), UIColor(red: 0.44, green: 0.24, blue: 0.78, alpha: 1), UIColor(red: 0.09, green: 0.05, blue: 0.18, alpha: 1), 9.8)
         case (.mist, false):
-            return (UIColor(red: 0.78, green: 0.90, blue: 0.97, alpha: 1), UIColor(red: 0.93, green: 0.96, blue: 0.99, alpha: 1), UIColor(red: 0.36, green: 0.58, blue: 0.76, alpha: 1), 11.2)
+            return (UIColor(red: 0.72, green: 0.87, blue: 0.97, alpha: 1), UIColor(red: 0.91, green: 0.95, blue: 0.99, alpha: 1), UIColor(red: 0.30, green: 0.54, blue: 0.76, alpha: 1), 11.2)
         case (.mist, true):
-            return (UIColor(red: 0.07, green: 0.15, blue: 0.23, alpha: 1), UIColor(red: 0.20, green: 0.42, blue: 0.62, alpha: 1), UIColor(red: 0.04, green: 0.09, blue: 0.15, alpha: 1), 11.2)
+            return (UIColor(red: 0.07, green: 0.17, blue: 0.27, alpha: 1), UIColor(red: 0.20, green: 0.46, blue: 0.68, alpha: 1), UIColor(red: 0.04, green: 0.10, blue: 0.17, alpha: 1), 11.2)
         case (.sage, false):
-            return (UIColor(red: 0.81, green: 0.91, blue: 0.84, alpha: 1), UIColor(red: 0.95, green: 0.94, blue: 0.82, alpha: 1), UIColor(red: 0.37, green: 0.58, blue: 0.45, alpha: 1), 12.5)
+            return (UIColor(red: 0.76, green: 0.89, blue: 0.80, alpha: 1), UIColor(red: 0.94, green: 0.93, blue: 0.79, alpha: 1), UIColor(red: 0.31, green: 0.55, blue: 0.41, alpha: 1), 12.5)
         case (.sage, true):
-            return (UIColor(red: 0.08, green: 0.16, blue: 0.12, alpha: 1), UIColor(red: 0.22, green: 0.44, blue: 0.32, alpha: 1), UIColor(red: 0.05, green: 0.10, blue: 0.07, alpha: 1), 12.5)
+            return (UIColor(red: 0.08, green: 0.18, blue: 0.14, alpha: 1), UIColor(red: 0.22, green: 0.48, blue: 0.34, alpha: 1), UIColor(red: 0.05, green: 0.11, blue: 0.08, alpha: 1), 12.5)
         case (.dusk, false):
-            return (UIColor(red: 0.84, green: 0.82, blue: 0.95, alpha: 1), UIColor(red: 0.97, green: 0.85, blue: 0.82, alpha: 1), UIColor(red: 0.46, green: 0.40, blue: 0.68, alpha: 1), 13.9)
+            return (UIColor(red: 0.80, green: 0.77, blue: 0.94, alpha: 1), UIColor(red: 0.96, green: 0.82, blue: 0.79, alpha: 1), UIColor(red: 0.42, green: 0.35, blue: 0.68, alpha: 1), 13.9)
         case (.dusk, true):
-            return (UIColor(red: 0.12, green: 0.10, blue: 0.22, alpha: 1), UIColor(red: 0.38, green: 0.28, blue: 0.60, alpha: 1), UIColor(red: 0.07, green: 0.06, blue: 0.14, alpha: 1), 13.9)
+            return (UIColor(red: 0.14, green: 0.11, blue: 0.26, alpha: 1), UIColor(red: 0.42, green: 0.30, blue: 0.66, alpha: 1), UIColor(red: 0.08, green: 0.06, blue: 0.16, alpha: 1), 13.9)
         case (.dune, false):
-            return (UIColor(red: 0.95, green: 0.87, blue: 0.75, alpha: 1), UIColor(red: 1.00, green: 0.84, blue: 0.58, alpha: 1), UIColor(red: 0.72, green: 0.52, blue: 0.32, alpha: 1), 15.1)
+            return (UIColor(red: 0.94, green: 0.84, blue: 0.69, alpha: 1), UIColor(red: 1.00, green: 0.80, blue: 0.52, alpha: 1), UIColor(red: 0.70, green: 0.48, blue: 0.26, alpha: 1), 15.1)
         case (.dune, true):
-            return (UIColor(red: 0.19, green: 0.13, blue: 0.08, alpha: 1), UIColor(red: 0.58, green: 0.38, blue: 0.18, alpha: 1), UIColor(red: 0.11, green: 0.07, blue: 0.04, alpha: 1), 15.1)
+            return (UIColor(red: 0.22, green: 0.14, blue: 0.08, alpha: 1), UIColor(red: 0.62, green: 0.40, blue: 0.18, alpha: 1), UIColor(red: 0.12, green: 0.08, blue: 0.04, alpha: 1), 15.1)
         case (.jumuah, false):
-            return (UIColor(red: 0.79, green: 0.92, blue: 0.86, alpha: 1), UIColor(red: 0.96, green: 0.91, blue: 0.74, alpha: 1), UIColor(red: 0.24, green: 0.54, blue: 0.41, alpha: 1), 16.4)
+            return (UIColor(red: 0.74, green: 0.90, blue: 0.83, alpha: 1), UIColor(red: 0.96, green: 0.89, blue: 0.70, alpha: 1), UIColor(red: 0.20, green: 0.52, blue: 0.38, alpha: 1), 16.4)
         case (.jumuah, true):
-            return (UIColor(red: 0.06, green: 0.16, blue: 0.13, alpha: 1), UIColor(red: 0.18, green: 0.45, blue: 0.34, alpha: 1), UIColor(red: 0.04, green: 0.10, blue: 0.08, alpha: 1), 16.4)
+            return (UIColor(red: 0.06, green: 0.18, blue: 0.14, alpha: 1), UIColor(red: 0.18, green: 0.48, blue: 0.36, alpha: 1), UIColor(red: 0.04, green: 0.11, blue: 0.08, alpha: 1), 16.4)
         case (.ramadan, false):
-            return (UIColor(red: 0.84, green: 0.86, blue: 0.96, alpha: 1), UIColor(red: 0.98, green: 0.86, blue: 0.64, alpha: 1), UIColor(red: 0.44, green: 0.46, blue: 0.68, alpha: 1), 17.8)
+            return (UIColor(red: 0.80, green: 0.83, blue: 0.95, alpha: 1), UIColor(red: 0.98, green: 0.84, blue: 0.58, alpha: 1), UIColor(red: 0.40, green: 0.43, blue: 0.68, alpha: 1), 17.8)
         case (.ramadan, true):
-            return (UIColor(red: 0.07, green: 0.10, blue: 0.22, alpha: 1), UIColor(red: 0.48, green: 0.38, blue: 0.22, alpha: 1), UIColor(red: 0.04, green: 0.06, blue: 0.14, alpha: 1), 17.8)
+            return (UIColor(red: 0.07, green: 0.11, blue: 0.25, alpha: 1), UIColor(red: 0.52, green: 0.40, blue: 0.22, alpha: 1), UIColor(red: 0.04, green: 0.07, blue: 0.16, alpha: 1), 17.8)
         case (.eid, false):
-            return (UIColor(red: 0.96, green: 0.85, blue: 0.87, alpha: 1), UIColor(red: 1.00, green: 0.90, blue: 0.76, alpha: 1), UIColor(red: 0.68, green: 0.42, blue: 0.49, alpha: 1), 19.2)
+            return (UIColor(red: 0.95, green: 0.81, blue: 0.84, alpha: 1), UIColor(red: 1.00, green: 0.88, blue: 0.72, alpha: 1), UIColor(red: 0.66, green: 0.37, blue: 0.45, alpha: 1), 19.2)
         case (.eid, true):
-            return (UIColor(red: 0.18, green: 0.10, blue: 0.14, alpha: 1), UIColor(red: 0.54, green: 0.30, blue: 0.36, alpha: 1), UIColor(red: 0.10, green: 0.05, blue: 0.08, alpha: 1), 19.2)
+            return (UIColor(red: 0.21, green: 0.10, blue: 0.15, alpha: 1), UIColor(red: 0.58, green: 0.30, blue: 0.38, alpha: 1), UIColor(red: 0.11, green: 0.05, blue: 0.08, alpha: 1), 19.2)
         }
     }
 

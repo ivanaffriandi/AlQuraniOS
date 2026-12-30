@@ -329,7 +329,7 @@ struct AppleWatchSettingsStudioView: View {
             case "fuchsia", "rose", "blossom": return themeSpec(.rosePink)
             case "dusk": return themeSpec(.softPink)
             case "crimson", "eid": return themeSpec(.crimsonDawn)
-            case "dune", "amber": return themeSpec(.amberSahara)
+            case "orange", "vermilion", "persimmon", "dune", "amber": return themeSpec(.amberSahara)
             case "ivory", "linen": return themeSpec(.pureWhite)
             case "ink": return themeSpec(.pureOLED)
             default: return themeSpec(.sapphireFajr)

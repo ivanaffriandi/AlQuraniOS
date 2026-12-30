@@ -4469,9 +4469,7 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
     let onInteractiveDragEnded: () -> Void
     @ViewBuilder let content: () -> Content
 
-    @State private var isPressing: Bool = false
-    @State private var isHoldSequenceActive: Bool = false
-    @GestureState private var isTouchGestureLive: Bool = false
+    @GestureState private var isEditDragGestureLive: Bool = false
 
     var body: some View {
         let t = theme.tokens
@@ -4480,7 +4478,7 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
         let slotH: CGFloat = isSquare ? squareSide : wideHeight
 
         let instantEditDragGesture = DragGesture(minimumDistance: 3, coordinateSpace: .named("widgetBentoSpace"))
-            .updating($isTouchGestureLive) { _, state, _ in
+            .updating($isEditDragGestureLive) { _, state, _ in
                 state = true
             }
             .onChanged { value in
@@ -4493,55 +4491,12 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
                 onInteractiveDragEnded()
             }
 
-        let holdThenDragGesture = LongPressGesture(minimumDuration: 0.32, maximumDistance: 22)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("widgetBentoSpace")))
-            .updating($isTouchGestureLive) { phase, state, _ in
-                switch phase {
-                case .first(true), .second(true, _):
-                    state = true
-                default:
-                    break
-                }
-            }
-            .onChanged { phase in
-                switch phase {
-                case .first(true):
-                    if !isPressing { isPressing = true }
-                case .first(false):
-                    if isPressing { isPressing = false }
-                case .second(true, let dragOpt):
-                    if isPressing { isPressing = false }
-                    if let drag = dragOpt {
-                        if !isHoldSequenceActive {
-                            isHoldSequenceActive = true
-                            onInteractiveDragBegan(drag.startLocation)
-                        }
-                        onInteractiveDragChanged(drag.location)
-                    } else if !isHoldSequenceActive {
-                        onEnterEditMode()
-                    }
-                case .second(false, _):
-                    isPressing = false
-                }
-            }
-            .onEnded { phase in
-                isPressing = false
-                if case .second(true, _) = phase {
-                    if isBeingDragged {
-                        onInteractiveDragEnded()
-                    } else if !isEditing {
-                        onEnterEditMode()
-                    }
-                }
-                isHoldSequenceActive = false
-            }
-
         TimelineView(.animation(paused: !isEditing || isBeingDragged)) { timeline in
             let now = (isEditing && !isBeingDragged) ? timeline.date.timeIntervalSinceReferenceDate : 0
             let angle = (isEditing && !isBeingDragged) ? sin(now * 21.5 + phaseSeed) * 1.25 : 0
             let dy = (isEditing && !isBeingDragged) ? cos(now * 17.5 + phaseSeed * 1.3) * 0.60 : 0
 
-            let cardSurface = Group {
+            let baseCardSurface = Group {
                 if isSquare {
                     content()
                         .padding(16)
@@ -4566,22 +4521,9 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
                 )
             )
             .frame(width: slotW, height: slotH)
-            .scaleEffect(isPressing && !isBeingDragged ? 0.972 : 1.0)
-            .animation(QuranLiquidSpring.cardSquish, value: isPressing)
             // Keep alpha >= 0.015 while dragged so UIKit never drops the active gesture recognizer mid-drag!
             .opacity(isBeingDragged ? 0.015 : 1.0)
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .onTapGesture {
-                onPrimaryTap()
-            }
-            .highPriorityGesture(
-                instantEditDragGesture,
-                including: (isEditing && !isHoldSequenceActive) ? .all : .subviews
-            )
-            .gesture(
-                holdThenDragGesture,
-                including: (!isEditing || isHoldSequenceActive) ? .all : .subviews
-            )
 
             ZStack(alignment: .topLeading) {
                 if isBeingDragged {
@@ -4600,7 +4542,22 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
                         .allowsHitTesting(false)
                 }
 
-                cardSurface
+                if isEditing {
+                    baseCardSurface
+                        .onTapGesture {
+                            onPrimaryTap()
+                        }
+                        .highPriorityGesture(instantEditDragGesture)
+                } else {
+                    // Zero DragGesture attached when not in jiggle/edit mode so UIScrollView vertical scrolling claims pans immediately at 120Hz!
+                    baseCardSurface
+                        .onTapGesture {
+                            onPrimaryTap()
+                        }
+                        .onLongPressGesture(minimumDuration: 0.38, maximumDistance: 12) {
+                            onEnterEditMode()
+                        }
+                }
 
                 // Authentic iOS Top-Leading `−` Remove Badge (Hidden cleanly while actively dragging!)
                 if isEditing && !isBeingDragged {
@@ -4631,13 +4588,9 @@ private struct IOSJiggleWidgetContainer<Content: View>: View {
         }
         .frame(width: slotW)
         .frame(maxWidth: isSquare ? nil : .infinity)
-        .onChange(of: isTouchGestureLive) { _, live in
-            if !live {
-                if isPressing { isPressing = false }
-                if isHoldSequenceActive { isHoldSequenceActive = false }
-                if isBeingDragged {
-                    onInteractiveDragEnded()
-                }
+        .onChange(of: isEditDragGestureLive) { _, live in
+            if !live && isBeingDragged {
+                onInteractiveDragEnded()
             }
         }
     }

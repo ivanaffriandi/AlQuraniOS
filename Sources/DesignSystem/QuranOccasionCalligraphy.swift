@@ -278,6 +278,22 @@ struct QuranSpecialTazhibPalette: Sendable {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
+        case .ivory:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color.white, Color(white: 0.92)]
+                    : [Color(white: 0.04), Color(white: 0.14)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .orange:
+            return LinearGradient(
+                colors: isDark
+                    ? [Color.white, Color(red: 1.00, green: 0.93, blue: 0.88), Color(red: 0.98, green: 0.76, blue: 0.48)]
+                    : [Color(red: 0.08, green: 0.03, blue: 0.01), Color(red: 0.22, green: 0.06, blue: 0.02)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
         case .fuchsia:
             return LinearGradient(
                 colors: isDark

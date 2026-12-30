@@ -494,128 +494,148 @@ struct QuranLiquidCanvas: View {
                         switch theme {
                         case .ivory:
                             RadialGradient(
-                                colors: [t.ambientGlow.opacity(isDark ? 0.85 : 0.72), Color.clear],
+                                colors: [Color.white.opacity(isDark ? 0.085 : 0.85), Color.clear],
                                 center: UnitPoint(x: 0.76, y: 0.08),
                                 startRadius: 8, endRadius: skyReach
                             )
                             RadialGradient(
-                                colors: [t.softGold.opacity(isDark ? 0.08 : 0.065), Color.clear],
+                                colors: [(isDark ? Color(white: 0.72) : Color(white: 0.14)).opacity(isDark ? 0.042 : 0.055), Color.clear],
                                 center: UnitPoint(x: 0.50, y: 0.94),
                                 startRadius: 10, endRadius: skyReach * 0.85
                             )
                         case .madinah:
                             RadialGradient(
-                                colors: [t.softGold.opacity(isDark ? 0.14 : 0.13), Color.clear],
+                                colors: [t.softGold.opacity(isDark ? 0.18 : 0.17), Color.clear],
                                 center: UnitPoint(x: 0.78, y: 0.10),
                                 startRadius: 10, endRadius: skyReach
                             )
                             RadialGradient(
-                                colors: [t.accent.opacity(isDark ? 0.15 : 0.10), Color.clear],
+                                colors: [t.accent.opacity(isDark ? 0.20 : 0.15), Color.clear],
                                 center: UnitPoint(x: 0.24, y: 0.90),
                                 startRadius: 10, endRadius: skyReach
                             )
                         case .linen:
                             RadialGradient(
-                                colors: [t.accent.opacity(isDark ? 0.14 : 0.09), Color.clear],
+                                colors: [t.accent.opacity(isDark ? 0.19 : 0.14), Color.clear],
                                 center: UnitPoint(x: 0.22, y: 0.10),
                                 startRadius: 10, endRadius: skyReach
                             )
                             RadialGradient(
-                                colors: [t.softGold.opacity(isDark ? 0.11 : 0.085), Color.clear],
+                                colors: [t.softGold.opacity(isDark ? 0.15 : 0.12), Color.clear],
                                 center: UnitPoint(x: 0.82, y: 0.88),
                                 startRadius: 10, endRadius: skyReach * 0.9
                             )
                         case .ink:
                             RadialGradient(
-                                colors: [(isDark ? Color.white : Color.black).opacity(isDark ? 0.05 : 0.025), Color.clear],
+                                colors: [(isDark ? Color.white : Color.black).opacity(isDark ? 0.055 : 0.032), Color.clear],
                                 center: UnitPoint(x: 0.50, y: 0.05),
                                 startRadius: 10, endRadius: skyReach * 0.85
                             )
+                        case .orange:
+                            RadialGradient(
+                                colors: [Color(red: 0.863, green: 0.278, blue: 0.149).opacity(isDark ? 0.36 : 0.38), Color.clear],
+                                center: UnitPoint(x: 0.80, y: 0.10),
+                                startRadius: 12, endRadius: skyReach
+                            )
+                            RadialGradient(
+                                colors: [Color(red: 0.78, green: 0.20, blue: 0.10).opacity(isDark ? 0.22 : 0.26), Color.clear],
+                                center: UnitPoint(x: 0.20, y: 0.88),
+                                startRadius: 10, endRadius: skyReach * 0.92
+                            )
+                            RadialGradient(
+                                colors: [
+                                    (isDark ? Color(red: 0.98, green: 0.52, blue: 0.22) : Color(red: 1.00, green: 0.84, blue: 0.70))
+                                        .opacity(isDark ? 0.14 : 0.36),
+                                    Color.clear
+                                ],
+                                center: UnitPoint(x: 0.46, y: 0.42),
+                                startRadius: 10, endRadius: skyReach * 0.72
+                            )
                         case .fuchsia:
                             RadialGradient(
-                                colors: [Color(red: 0.957, green: 0.000, blue: 0.631).opacity(isDark ? 0.25 : 0.18), Color.clear],
+                                colors: [Color(red: 0.957, green: 0.000, blue: 0.631).opacity(isDark ? 0.31 : 0.24), Color.clear],
                                 center: UnitPoint(x: 0.78, y: 0.08),
                                 startRadius: 12, endRadius: skyReach
                             )
                             RadialGradient(
-                                colors: [t.softGold.opacity(isDark ? 0.13 : 0.11), Color.clear],
+                                colors: [t.softGold.opacity(isDark ? 0.16 : 0.14), Color.clear],
                                 center: UnitPoint(x: 0.20, y: 0.90),
                                 startRadius: 10, endRadius: skyReach * 0.92
                             )
                         case .crimson:
                             RadialGradient(
-                                colors: [Color(red: 0.84, green: 0.05, blue: 0.24).opacity(isDark ? 0.25 : 0.17), Color.clear],
+                                colors: [Color(red: 0.84, green: 0.05, blue: 0.24).opacity(isDark ? 0.31 : 0.23), Color.clear],
                                 center: UnitPoint(x: 0.78, y: 0.08),
                                 startRadius: 12, endRadius: skyReach
                             )
                             RadialGradient(
-                                colors: [t.softGold.opacity(isDark ? 0.14 : 0.11), Color.clear],
+                                colors: [t.softGold.opacity(isDark ? 0.17 : 0.14), Color.clear],
                                 center: UnitPoint(x: 0.22, y: 0.90),
                                 startRadius: 10, endRadius: skyReach * 0.92
                             )
                         case .cobalt:
                             RadialGradient(
-                                colors: [Color(red: 0.08, green: 0.28, blue: 0.95).opacity(isDark ? 0.26 : 0.18), Color.clear],
+                                colors: [Color(red: 0.08, green: 0.28, blue: 0.95).opacity(isDark ? 0.32 : 0.24), Color.clear],
                                 center: UnitPoint(x: 0.76, y: 0.08),
                                 startRadius: 12, endRadius: skyReach
                             )
                             RadialGradient(
-                                colors: [Color(red: 0.30, green: 0.60, blue: 0.98).opacity(isDark ? 0.16 : 0.12), Color.clear],
+                                colors: [Color(red: 0.26, green: 0.56, blue: 0.98).opacity(isDark ? 0.21 : 0.17), Color.clear],
                                 center: UnitPoint(x: 0.24, y: 0.90),
                                 startRadius: 10, endRadius: skyReach * 0.92
                             )
                         case .violet:
                             RadialGradient(
-                                colors: [Color(red: 0.46, green: 0.14, blue: 0.94).opacity(isDark ? 0.26 : 0.18), Color.clear],
+                                colors: [Color(red: 0.46, green: 0.14, blue: 0.94).opacity(isDark ? 0.32 : 0.24), Color.clear],
                                 center: UnitPoint(x: 0.30, y: 0.08),
                                 startRadius: 12, endRadius: skyReach
                             )
                             RadialGradient(
-                                colors: [Color(red: 0.88, green: 0.44, blue: 0.74).opacity(isDark ? 0.16 : 0.12), Color.clear],
+                                colors: [Color(red: 0.88, green: 0.40, blue: 0.74).opacity(isDark ? 0.21 : 0.17), Color.clear],
                                 center: UnitPoint(x: 0.78, y: 0.90),
                                 startRadius: 10, endRadius: skyReach * 0.92
                             )
                         case .mist:
                             RadialGradient(
-                                colors: [t.accent.opacity(isDark ? 0.18 : 0.12), Color.clear],
+                                colors: [t.accent.opacity(isDark ? 0.23 : 0.17), Color.clear],
                                 center: UnitPoint(x: 0.50, y: 0.06),
                                 startRadius: 12, endRadius: skyReach
                             )
                             RadialGradient(
-                                colors: [Color(red: 0.42, green: 0.74, blue: 0.90).opacity(isDark ? 0.14 : 0.10), Color.clear],
+                                colors: [Color(red: 0.36, green: 0.70, blue: 0.92).opacity(isDark ? 0.19 : 0.15), Color.clear],
                                 center: UnitPoint(x: 0.72, y: 0.88),
                                 startRadius: 8, endRadius: skyReach * 0.92
                             )
                         case .sage:
                             RadialGradient(
-                                colors: [t.accent.opacity(isDark ? 0.18 : 0.12), Color.clear],
+                                colors: [t.accent.opacity(isDark ? 0.23 : 0.17), Color.clear],
                                 center: UnitPoint(x: 0.20, y: 0.12),
                                 startRadius: 10, endRadius: skyReach
                             )
                             RadialGradient(
-                                colors: [t.softGold.opacity(isDark ? 0.10 : 0.09), Color.clear],
+                                colors: [t.softGold.opacity(isDark ? 0.14 : 0.12), Color.clear],
                                 center: UnitPoint(x: 0.82, y: 0.86),
                                 startRadius: 10, endRadius: skyReach * 0.9
                             )
                         case .dusk:
                             RadialGradient(
-                                colors: [t.accent.opacity(isDark ? 0.20 : 0.12), Color.clear],
+                                colors: [t.accent.opacity(isDark ? 0.25 : 0.17), Color.clear],
                                 center: UnitPoint(x: 0.30, y: 0.08),
                                 startRadius: 12, endRadius: skyReach
                             )
                             RadialGradient(
-                                colors: [Color(red: 0.92, green: 0.56, blue: 0.48).opacity(isDark ? 0.14 : 0.11), Color.clear],
+                                colors: [Color(red: 0.92, green: 0.52, blue: 0.48).opacity(isDark ? 0.19 : 0.16), Color.clear],
                                 center: UnitPoint(x: 0.76, y: 0.90),
                                 startRadius: 10, endRadius: skyReach * 0.92
                             )
                         case .dune:
                             RadialGradient(
-                                colors: [t.softGold.opacity(isDark ? 0.20 : 0.16), Color.clear],
+                                colors: [t.softGold.opacity(isDark ? 0.25 : 0.21), Color.clear],
                                 center: UnitPoint(x: 0.80, y: 0.14),
                                 startRadius: 10, endRadius: skyReach
                             )
                             RadialGradient(
-                                colors: [t.accent.opacity(isDark ? 0.15 : 0.11), Color.clear],
+                                colors: [t.accent.opacity(isDark ? 0.20 : 0.16), Color.clear],
                                 center: UnitPoint(x: 0.22, y: 0.90),
                                 startRadius: 10, endRadius: skyReach * 0.92
                             )

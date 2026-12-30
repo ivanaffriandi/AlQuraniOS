@@ -1436,7 +1436,7 @@ struct WatchThemePalette: Equatable {
             return resolve(style: .softPink, appThemeRaw: raw)
         case "crimson", "eid":
             return resolve(style: .crimsonDawn, appThemeRaw: raw)
-        case "dune", "amber":
+        case "orange", "vermilion", "persimmon", "dune", "amber":
             return resolve(style: .amberSahara, appThemeRaw: raw)
         case "ivory", "linen":
             return resolve(style: .pureWhite, appThemeRaw: raw)

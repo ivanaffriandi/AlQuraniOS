@@ -590,71 +590,84 @@ private struct WidgetSurfacePalette {
         }
     }
 
+    private var isMonochromeIvory: Bool {
+        themeRaw == "ivory" || themeRaw == "minimal" || themeRaw.isEmpty
+    }
+
     var canvasPair: (top: Color, bottom: Color) {
         if isDark {
             switch themeRaw {
             case "madinah", "jumuah":
-                return (Color(red: 0.058, green: 0.092, blue: 0.080), Color(red: 0.036, green: 0.058, blue: 0.050))
+                return (Color(red: 0.052, green: 0.106, blue: 0.088), Color(red: 0.030, green: 0.064, blue: 0.052))
             case "linen":
-                return (Color(red: 0.104, green: 0.082, blue: 0.072), Color(red: 0.068, green: 0.054, blue: 0.046))
+                return (Color(red: 0.118, green: 0.086, blue: 0.070), Color(red: 0.074, green: 0.054, blue: 0.044))
             case "ink":
                 return (Color(red: 0.070, green: 0.072, blue: 0.076), Color(red: 0.042, green: 0.043, blue: 0.047))
+            case "orange", "vermilion", "persimmon":
+                return (Color(red: 0.215, green: 0.068, blue: 0.036), Color(red: 0.110, green: 0.034, blue: 0.018))
             case "fuchsia", "cerise":
-                return (Color(red: 0.135, green: 0.042, blue: 0.105), Color(red: 0.082, green: 0.024, blue: 0.065))
+                return (Color(red: 0.165, green: 0.042, blue: 0.125), Color(red: 0.096, green: 0.024, blue: 0.074))
             case "crimson":
-                return (Color(red: 0.140, green: 0.042, blue: 0.068), Color(red: 0.085, green: 0.024, blue: 0.042))
+                return (Color(red: 0.170, green: 0.042, blue: 0.074), Color(red: 0.098, green: 0.024, blue: 0.044))
             case "cobalt":
-                return (Color(red: 0.045, green: 0.086, blue: 0.195), Color(red: 0.026, green: 0.052, blue: 0.122))
+                return (Color(red: 0.042, green: 0.094, blue: 0.235), Color(red: 0.024, green: 0.056, blue: 0.145))
             case "violet":
-                return (Color(red: 0.092, green: 0.054, blue: 0.175), Color(red: 0.056, green: 0.032, blue: 0.108))
+                return (Color(red: 0.108, green: 0.054, blue: 0.215), Color(red: 0.064, green: 0.032, blue: 0.130))
             case "sage", "emerald":
-                return (Color(red: 0.060, green: 0.090, blue: 0.082), Color(red: 0.040, green: 0.060, blue: 0.055))
+                return (Color(red: 0.058, green: 0.106, blue: 0.088), Color(red: 0.036, green: 0.066, blue: 0.056))
             case "mist", "turquoise":
-                return (Color(red: 0.062, green: 0.088, blue: 0.122), Color(red: 0.040, green: 0.058, blue: 0.084))
+                return (Color(red: 0.058, green: 0.100, blue: 0.152), Color(red: 0.036, green: 0.062, blue: 0.098))
             case "dusk":
-                return (Color(red: 0.088, green: 0.074, blue: 0.128), Color(red: 0.056, green: 0.048, blue: 0.086))
+                return (Color(red: 0.102, green: 0.078, blue: 0.158), Color(red: 0.062, green: 0.048, blue: 0.102))
             case "dune", "ramadan", "tangerine", "citrine":
-                return (Color(red: 0.102, green: 0.082, blue: 0.060), Color(red: 0.062, green: 0.050, blue: 0.038))
+                return (Color(red: 0.122, green: 0.090, blue: 0.056), Color(red: 0.072, green: 0.052, blue: 0.034))
             case "eid":
-                return (Color(red: 0.060, green: 0.094, blue: 0.084), Color(red: 0.040, green: 0.062, blue: 0.054))
+                return (Color(red: 0.132, green: 0.046, blue: 0.078), Color(red: 0.078, green: 0.026, blue: 0.046))
             default:
-                return (Color(red: 0.076, green: 0.088, blue: 0.116), Color(red: 0.048, green: 0.054, blue: 0.072))
+                // Pure Apple Pro OLED Monochrome Black & Carbon
+                return (Color(white: 0.072), Color(white: 0.022))
             }
         } else {
             switch themeRaw {
             case "madinah", "jumuah":
-                return (Color(red: 0.968, green: 0.978, blue: 0.962), Color(red: 0.930, green: 0.946, blue: 0.920))
+                return (Color(red: 0.946, green: 0.972, blue: 0.946), Color(red: 0.892, green: 0.932, blue: 0.892))
             case "linen":
-                return (Color(red: 0.986, green: 0.972, blue: 0.954), Color(red: 0.952, green: 0.928, blue: 0.902))
+                return (Color(red: 0.976, green: 0.952, blue: 0.922), Color(red: 0.934, green: 0.894, blue: 0.852))
             case "ink":
-                return (Color(red: 0.980, green: 0.980, blue: 0.982), Color(red: 0.944, green: 0.944, blue: 0.948))
+                return (Color(red: 0.972, green: 0.970, blue: 0.964), Color(red: 0.932, green: 0.930, blue: 0.922))
+            case "orange", "vermilion", "persimmon":
+                return (Color(red: 0.972, green: 0.725, blue: 0.625), Color(red: 0.925, green: 0.520, blue: 0.385))
             case "fuchsia", "cerise":
-                return (Color(red: 0.992, green: 0.942, blue: 0.974), Color(red: 0.972, green: 0.896, blue: 0.948))
+                return (Color(red: 0.988, green: 0.910, blue: 0.960), Color(red: 0.962, green: 0.846, blue: 0.928))
             case "crimson":
-                return (Color(red: 0.994, green: 0.946, blue: 0.958), Color(red: 0.976, green: 0.902, blue: 0.922))
+                return (Color(red: 0.990, green: 0.916, blue: 0.936), Color(red: 0.968, green: 0.858, blue: 0.890))
             case "cobalt":
-                return (Color(red: 0.944, green: 0.962, blue: 0.996), Color(red: 0.898, green: 0.928, blue: 0.988))
+                return (Color(red: 0.916, green: 0.946, blue: 0.996), Color(red: 0.854, green: 0.902, blue: 0.988))
             case "violet":
-                return (Color(red: 0.962, green: 0.948, blue: 0.996), Color(red: 0.928, green: 0.904, blue: 0.986))
+                return (Color(red: 0.944, green: 0.922, blue: 0.996), Color(red: 0.896, green: 0.862, blue: 0.984))
             case "sage", "emerald":
-                return (Color(red: 0.958, green: 0.976, blue: 0.964), Color(red: 0.918, green: 0.944, blue: 0.926))
+                return (Color(red: 0.932, green: 0.968, blue: 0.944), Color(red: 0.878, green: 0.930, blue: 0.896))
             case "mist", "turquoise":
-                return (Color(red: 0.958, green: 0.974, blue: 0.990), Color(red: 0.916, green: 0.942, blue: 0.970))
+                return (Color(red: 0.928, green: 0.958, blue: 0.990), Color(red: 0.874, green: 0.922, blue: 0.972))
             case "dusk":
-                return (Color(red: 0.972, green: 0.966, blue: 0.990), Color(red: 0.936, green: 0.926, blue: 0.968))
+                return (Color(red: 0.952, green: 0.940, blue: 0.988), Color(red: 0.904, green: 0.886, blue: 0.962))
             case "dune", "ramadan", "tangerine", "citrine":
-                return (Color(red: 0.990, green: 0.976, blue: 0.948), Color(red: 0.956, green: 0.932, blue: 0.890))
+                return (Color(red: 0.982, green: 0.956, blue: 0.908), Color(red: 0.942, green: 0.898, blue: 0.824))
             case "eid":
-                return (Color(red: 0.978, green: 0.984, blue: 0.970), Color(red: 0.940, green: 0.950, blue: 0.928))
+                return (Color(red: 0.982, green: 0.946, blue: 0.938), Color(red: 0.952, green: 0.896, blue: 0.884))
             default:
-                return (Color(red: 0.990, green: 0.985, blue: 0.973), Color(red: 0.952, green: 0.944, blue: 0.926))
+                // Pure Apple Gallery White & Platinum Alabaster
+                return (Color(white: 0.992), Color(white: 0.948))
             }
         }
     }
 
     /// Pure flat matte paper/ink surface for Minimalist widget variations (zero gradients, zero light flares).
     var minimalistMatteCanvas: Color {
-        isDark
+        if isMonochromeIvory {
+            return isDark ? Color(white: 0.035) : Color(white: 0.980)
+        }
+        return isDark
             ? Color(red: 0.055, green: 0.058, blue: 0.066)
             : Color(red: 0.982, green: 0.978, blue: 0.968)
     }
@@ -675,8 +688,16 @@ private struct WidgetSurfacePalette {
             ? CGFloat(0.46 - 0.32 * sin(dayPhase * .pi))
             : CGFloat(0.22 + 0.12 * cos(hourFloat * 0.42))
 
-        // Diurnal celestial light tint (Fajr rose-indigo -> Shuruq warm amber -> Zenith clear sky -> Maghrib apricot-violet -> Isha lunar silver-blue)
+        // Diurnal celestial light tint (Pure monochrome specular studio key-light for Ivory; diurnal sky shift for colored themes)
         let celestialGlow: Color = {
+            if isMonochromeIvory {
+                return isDark ? Color(white: 0.82) : Color(white: 0.48)
+            }
+            if themeRaw == "orange" || themeRaw == "vermilion" || themeRaw == "persimmon" {
+                return isDark
+                    ? Color(red: 0.94, green: 0.34, blue: 0.18)
+                    : Color(red: 0.863, green: 0.278, blue: 0.149)
+            }
             if hourFloat >= 4.2 && hourFloat < 6.4 {
                 return isDark
                     ? Color(red: 0.56, green: 0.42, blue: 0.68)
@@ -711,8 +732,8 @@ private struct WidgetSurfacePalette {
                 // Soft drifting solar/lunar optical bloom
                 RadialGradient(
                     colors: [
-                        celestialGlow.opacity(isDark ? 0.24 : 0.16),
-                        celestialGlow.opacity(isDark ? 0.08 : 0.05),
+                        celestialGlow.opacity(isMonochromeIvory ? (isDark ? 0.10 : 0.08) : (isDark ? 0.28 : 0.22)),
+                        celestialGlow.opacity(isMonochromeIvory ? (isDark ? 0.03 : 0.025) : (isDark ? 0.10 : 0.07)),
                         .clear
                     ],
                     center: UnitPoint(x: driftX, y: driftY),
@@ -723,7 +744,7 @@ private struct WidgetSurfacePalette {
                 // Counter-balanced horizon veil
                 EllipticalGradient(
                     colors: [
-                        accent.opacity(isDark ? 0.14 : 0.08),
+                        accent.opacity(isMonochromeIvory ? (isDark ? 0.06 : 0.04) : (isDark ? 0.18 : 0.12)),
                         .clear
                     ],
                     center: UnitPoint(x: 1.0 - driftX * 0.65, y: 0.96),
@@ -735,7 +756,7 @@ private struct WidgetSurfacePalette {
                 LinearGradient(
                     colors: [
                         Color.white.opacity(isDark ? 0.05 : 0.46),
-                        Color.clear
+                        .clear
                     ],
                     startPoint: .top,
                     endPoint: UnitPoint(x: 0.5, y: 0.42)
@@ -754,179 +775,208 @@ private struct WidgetSurfacePalette {
     var lockScreenPrimaryInk: Color {
         isDark
             ? Color.white
-            : Color(red: 0.06, green: 0.075, blue: 0.10)
+            : Color(red: 0.05, green: 0.055, blue: 0.065)
     }
 
     var lockScreenSecondaryInk: Color {
         isDark
             ? Color.white.opacity(0.66)
-            : Color(red: 0.24, green: 0.27, blue: 0.32)
+            : Color(red: 0.24, green: 0.25, blue: 0.28)
     }
 
     var lockScreenAccent: Color {
         switch (themeRaw, isDark) {
-        case ("madinah", false), ("jumuah", false), ("eid", false):
-            return Color(red: 0.05, green: 0.44, blue: 0.32)
-        case ("madinah", true), ("jumuah", true), ("eid", true):
-            return Color(red: 0.44, green: 0.90, blue: 0.68)
+        case ("madinah", false), ("jumuah", false):
+            return Color(red: 0.04, green: 0.42, blue: 0.30)
+        case ("madinah", true), ("jumuah", true):
+            return Color(red: 0.38, green: 0.90, blue: 0.68)
+        case ("eid", false):
+            return Color(red: 0.54, green: 0.12, blue: 0.25)
+        case ("eid", true):
+            return Color(red: 0.96, green: 0.76, blue: 0.48)
         case ("linen", false):
-            return Color(red: 0.60, green: 0.26, blue: 0.16)
+            return Color(red: 0.58, green: 0.25, blue: 0.12)
         case ("linen", true):
-            return Color(red: 0.96, green: 0.70, blue: 0.54)
+            return Color(red: 0.96, green: 0.66, blue: 0.46)
         case ("ink", false):
-            return Color(red: 0.12, green: 0.32, blue: 0.56)
+            return Color(red: 0.10, green: 0.10, blue: 0.12)
         case ("ink", true):
-            return Color(red: 0.72, green: 0.86, blue: 1.0)
+            return Color(red: 0.92, green: 0.92, blue: 0.94)
+        case ("orange", false), ("vermilion", false), ("persimmon", false):
+            return Color(red: 0.80, green: 0.22, blue: 0.10)
+        case ("orange", true), ("vermilion", true), ("persimmon", true):
+            return Color(red: 1.00, green: 0.42, blue: 0.25)
         case ("fuchsia", false), ("cerise", false):
-            return Color(red: 0.85, green: 0.00, blue: 0.56)
+            return Color(red: 0.84, green: 0.00, blue: 0.55)
         case ("fuchsia", true), ("cerise", true):
-            return Color(red: 1.00, green: 0.36, blue: 0.78)
+            return Color(red: 1.00, green: 0.34, blue: 0.76)
         case ("crimson", false):
-            return Color(red: 0.74, green: 0.04, blue: 0.20)
+            return Color(red: 0.72, green: 0.02, blue: 0.18)
         case ("crimson", true):
-            return Color(red: 1.00, green: 0.40, blue: 0.52)
+            return Color(red: 1.00, green: 0.38, blue: 0.50)
         case ("cobalt", false):
-            return Color(red: 0.06, green: 0.24, blue: 0.86)
+            return Color(red: 0.05, green: 0.22, blue: 0.86)
         case ("cobalt", true):
-            return Color(red: 0.46, green: 0.64, blue: 1.00)
+            return Color(red: 0.44, green: 0.62, blue: 1.00)
         case ("violet", false):
-            return Color(red: 0.40, green: 0.09, blue: 0.84)
+            return Color(red: 0.38, green: 0.07, blue: 0.84)
         case ("violet", true):
-            return Color(red: 0.76, green: 0.54, blue: 1.00)
+            return Color(red: 0.74, green: 0.52, blue: 1.00)
         case ("sage", false), ("emerald", false):
-            return Color(red: 0.09, green: 0.44, blue: 0.34)
+            return Color(red: 0.09, green: 0.42, blue: 0.28)
         case ("sage", true), ("emerald", true):
-            return Color(red: 0.50, green: 0.88, blue: 0.70)
+            return Color(red: 0.46, green: 0.88, blue: 0.66)
         case ("mist", false), ("turquoise", false):
-            return Color(red: 0.08, green: 0.38, blue: 0.62)
+            return Color(red: 0.07, green: 0.36, blue: 0.76)
         case ("mist", true), ("turquoise", true):
-            return Color(red: 0.54, green: 0.82, blue: 0.99)
+            return Color(red: 0.48, green: 0.76, blue: 1.00)
         case ("dusk", false):
-            return Color(red: 0.36, green: 0.22, blue: 0.58)
+            return Color(red: 0.34, green: 0.22, blue: 0.66)
         case ("dusk", true):
-            return Color(red: 0.78, green: 0.68, blue: 0.99)
+            return Color(red: 0.74, green: 0.64, blue: 1.00)
         case ("dune", false), ("ramadan", false), ("tangerine", false), ("citrine", false):
-            return Color(red: 0.56, green: 0.34, blue: 0.06)
+            return Color(red: 0.62, green: 0.35, blue: 0.06)
         case ("dune", true), ("ramadan", true), ("tangerine", true), ("citrine", true):
-            return Color(red: 0.98, green: 0.80, blue: 0.42)
+            return Color(red: 0.98, green: 0.78, blue: 0.38)
         case (_, true):
-            return Color(red: 0.56, green: 0.79, blue: 0.99)
+            return Color(white: 0.96)
         default:
-            return Color(red: 0.10, green: 0.33, blue: 0.58)
+            return Color(white: 0.06)
         }
     }
 
     var elevatedFill: Color {
-        isDark ? Color.white.opacity(0.075) : Color.black.opacity(0.036)
+        isDark ? Color.white.opacity(0.075) : Color.black.opacity(0.038)
     }
 
     var subtlePillFill: Color {
-        isDark ? Color.white.opacity(0.068) : Color.black.opacity(0.042)
+        isDark ? Color.white.opacity(0.072) : Color.black.opacity(0.045)
     }
 
     var onAccentInk: Color {
-        isDark ? Color(red: 0.06, green: 0.08, blue: 0.10) : Color.white
+        isDark ? Color(red: 0.05, green: 0.05, blue: 0.06) : Color.white
     }
 
     var primaryInk: Color {
-        isDark
+        if isMonochromeIvory {
+            return isDark ? Color(white: 0.985) : Color(white: 0.045)
+        }
+        return isDark
             ? Color(red: 0.965, green: 0.960, blue: 0.948)
-            : Color(red: 0.085, green: 0.098, blue: 0.120)
+            : Color(red: 0.075, green: 0.085, blue: 0.105)
     }
 
     var secondaryInk: Color {
-        isDark
+        if isMonochromeIvory {
+            return isDark ? Color(white: 0.64) : Color(white: 0.36)
+        }
+        return isDark
             ? Color(red: 0.68, green: 0.70, blue: 0.74)
-            : Color(red: 0.36, green: 0.39, blue: 0.43)
+            : Color(red: 0.35, green: 0.38, blue: 0.42)
     }
 
     var accent: Color {
         switch (themeRaw, isDark) {
-        case ("madinah", false), ("jumuah", false), ("eid", false):
-            return Color(red: 0.08, green: 0.46, blue: 0.36)
-        case ("madinah", true), ("jumuah", true), ("eid", true):
-            return Color(red: 0.36, green: 0.84, blue: 0.64)
+        case ("madinah", false), ("jumuah", false):
+            return Color(red: 0.05, green: 0.42, blue: 0.30)
+        case ("madinah", true), ("jumuah", true):
+            return Color(red: 0.34, green: 0.88, blue: 0.66)
+        case ("eid", false):
+            return Color(red: 0.54, green: 0.12, blue: 0.25)
+        case ("eid", true):
+            return Color(red: 0.96, green: 0.76, blue: 0.48)
         case ("linen", false):
-            return Color(red: 0.64, green: 0.31, blue: 0.21)
+            return Color(red: 0.58, green: 0.26, blue: 0.12)
         case ("linen", true):
-            return Color(red: 0.92, green: 0.64, blue: 0.50)
+            return Color(red: 0.95, green: 0.64, blue: 0.44)
         case ("ink", false):
-            return Color(red: 0.15, green: 0.17, blue: 0.21)
+            return Color(red: 0.12, green: 0.12, blue: 0.14)
         case ("ink", true):
-            return Color(red: 0.88, green: 0.88, blue: 0.90)
+            return Color(red: 0.92, green: 0.92, blue: 0.94)
+        case ("orange", false), ("vermilion", false), ("persimmon", false):
+            return Color(red: 0.80, green: 0.22, blue: 0.10)
+        case ("orange", true), ("vermilion", true), ("persimmon", true):
+            return Color(red: 1.00, green: 0.42, blue: 0.25)
         case ("fuchsia", false), ("cerise", false):
-            return Color(red: 0.88, green: 0.00, blue: 0.58)
+            return Color(red: 0.84, green: 0.00, blue: 0.55)
         case ("fuchsia", true), ("cerise", true):
-            return Color(red: 1.00, green: 0.34, blue: 0.78)
+            return Color(red: 1.00, green: 0.34, blue: 0.76)
         case ("crimson", false):
-            return Color(red: 0.75, green: 0.03, blue: 0.20)
+            return Color(red: 0.71, green: 0.02, blue: 0.18)
         case ("crimson", true):
             return Color(red: 1.00, green: 0.38, blue: 0.50)
         case ("cobalt", false):
-            return Color(red: 0.06, green: 0.23, blue: 0.86)
+            return Color(red: 0.04, green: 0.21, blue: 0.84)
         case ("cobalt", true):
             return Color(red: 0.44, green: 0.62, blue: 1.00)
         case ("violet", false):
-            return Color(red: 0.39, green: 0.08, blue: 0.84)
+            return Color(red: 0.36, green: 0.06, blue: 0.82)
         case ("violet", true):
             return Color(red: 0.74, green: 0.52, blue: 1.00)
         case ("sage", false), ("emerald", false):
-            return Color(red: 0.14, green: 0.48, blue: 0.38)
+            return Color(red: 0.11, green: 0.42, blue: 0.28)
         case ("sage", true), ("emerald", true):
-            return Color(red: 0.46, green: 0.82, blue: 0.66)
+            return Color(red: 0.44, green: 0.86, blue: 0.64)
         case ("mist", false), ("turquoise", false):
-            return Color(red: 0.12, green: 0.44, blue: 0.68)
+            return Color(red: 0.08, green: 0.36, blue: 0.76)
         case ("mist", true), ("turquoise", true):
-            return Color(red: 0.48, green: 0.77, blue: 0.98)
+            return Color(red: 0.44, green: 0.72, blue: 1.00)
         case ("dusk", false):
-            return Color(red: 0.39, green: 0.27, blue: 0.64)
+            return Color(red: 0.33, green: 0.23, blue: 0.68)
         case ("dusk", true):
-            return Color(red: 0.74, green: 0.62, blue: 0.98)
+            return Color(red: 0.72, green: 0.62, blue: 1.00)
         case ("dune", false), ("ramadan", false), ("tangerine", false), ("citrine", false):
-            return Color(red: 0.64, green: 0.41, blue: 0.11)
+            return Color(red: 0.64, green: 0.36, blue: 0.07)
         case ("dune", true), ("ramadan", true), ("tangerine", true), ("citrine", true):
-            return Color(red: 0.95, green: 0.76, blue: 0.38)
+            return Color(red: 0.96, green: 0.76, blue: 0.36)
         case (_, true):
-            return Color(red: 0.50, green: 0.72, blue: 0.96)
+            return Color(white: 0.96)
         default:
-            return Color(red: 0.13, green: 0.35, blue: 0.60)
+            return Color(white: 0.06)
         }
     }
 
     /// Luminous accent calibrated for pure-black OLED Dynamic Island.
     var islandAccent: Color {
         switch themeRaw {
-        case "madinah", "jumuah", "eid":
-            return Color(red: 0.44, green: 0.92, blue: 0.70)
+        case "madinah", "jumuah":
+            return Color(red: 0.38, green: 0.92, blue: 0.68)
+        case "eid":
+            return Color(red: 0.97, green: 0.78, blue: 0.50)
         case "linen":
-            return Color(red: 0.97, green: 0.72, blue: 0.56)
+            return Color(red: 0.96, green: 0.68, blue: 0.50)
         case "ink":
-            return Color(red: 0.76, green: 0.88, blue: 1.0)
+            return Color(white: 0.92)
+        case "orange", "vermilion", "persimmon":
+            return Color(red: 1.00, green: 0.44, blue: 0.26)
         case "fuchsia", "cerise":
-            return Color(red: 1.00, green: 0.34, blue: 0.78)
+            return Color(red: 1.00, green: 0.34, blue: 0.76)
         case "crimson":
             return Color(red: 1.00, green: 0.38, blue: 0.50)
         case "cobalt":
-            return Color(red: 0.46, green: 0.64, blue: 1.00)
+            return Color(red: 0.44, green: 0.62, blue: 1.00)
         case "violet":
-            return Color(red: 0.76, green: 0.54, blue: 1.00)
+            return Color(red: 0.74, green: 0.52, blue: 1.00)
         case "sage", "emerald":
-            return Color(red: 0.50, green: 0.90, blue: 0.72)
+            return Color(red: 0.48, green: 0.88, blue: 0.68)
         case "mist", "turquoise":
-            return Color(red: 0.56, green: 0.84, blue: 1.0)
+            return Color(red: 0.52, green: 0.82, blue: 1.00)
         case "dusk":
-            return Color(red: 0.80, green: 0.70, blue: 1.0)
+            return Color(red: 0.78, green: 0.68, blue: 1.00)
         case "dune", "ramadan", "tangerine", "citrine":
-            return Color(red: 0.98, green: 0.82, blue: 0.44)
+            return Color(red: 0.98, green: 0.80, blue: 0.40)
         default:
-            return Color(red: 0.58, green: 0.81, blue: 1.0)
+            return Color(white: 0.96)
         }
     }
 
     var gold: Color {
-        isDark
+        if isMonochromeIvory {
+            return isDark ? Color(white: 0.80) : Color(white: 0.28)
+        }
+        return isDark
             ? Color(red: 0.94, green: 0.78, blue: 0.46)
-            : Color(red: 0.56, green: 0.38, blue: 0.08)
+            : Color(red: 0.58, green: 0.38, blue: 0.08)
     }
 
     var emerald: Color {
