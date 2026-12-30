@@ -420,6 +420,18 @@ struct QuranHomeView: View {
                             }
                         }
                         .quranStatusBarScrollBlur(syncsRootTabBar: true)
+                        #if targetEnvironment(simulator)
+                        .onReceive(NotificationCenter.default.publisher(for: .quranSimulatorSceneChanged)) { note in
+                            if let scene = note.object as? String, !scene.hasSuffix("__04_home_scrolled_morph") {
+                                homeScrollProxy.scrollTo("read-root-top", anchor: .top)
+                                liveScrollY = 0
+                                liveScrollVelocityY = 0
+                                isHeroCardOffscreen = false
+                                isWidgetsSectionOffscreen = false
+                                isPrayerSlimPill = false
+                            }
+                        }
+                        #endif
                 }
                 .opacity(isSearchExpanded ? 0 : 1)
                 .allowsHitTesting(!isSearchExpanded)

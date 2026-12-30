@@ -2,6 +2,11 @@ name: Capture All iPhone Theme Screenshots
 
 on:
   workflow_dispatch:
+    inputs:
+      section_filter:
+        description: 'Section filter: all (28 sections) or patch_scroll_reset (5 top-reset sections)'
+        required: false
+        default: 'all'
 
 permissions:
   contents: read
@@ -54,7 +59,9 @@ jobs:
           name: iphone-sim-app
           path: build/artifact
 
-      - name: Capture 168 Raw iPhone Screenshots (3 Themes x Light & Dark x 28 Sections)
+      - name: Capture Raw iPhone Screenshots
+        env:
+          SECTION_FILTER: ${{ github.event.inputs.section_filter || 'all' }}
         run: |
           chmod +x scripts/capture-iphone-themes.sh
           bash scripts/capture-iphone-themes.sh capture "${{ matrix.shard }}"

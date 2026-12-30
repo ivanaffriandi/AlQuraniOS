@@ -584,14 +584,14 @@ struct AlQuranApp: App {
                 store.homeWidgetSlots = []
                 store.selectedTab = .read
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: false)
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: -999, animated: false)
                 }
             case "03_home_bento_widgets":
                 store.hasCompletedOnboarding = true
                 store.homeWidgetSlots = Self.simulatorFiveWidgets
                 store.selectedTab = .read
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: false)
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: -999, animated: false)
                 }
             case "04_home_scrolled_morph":
                 store.hasCompletedOnboarding = true
@@ -608,14 +608,14 @@ struct AlQuranApp: App {
                 store.homeWidgetSlots = []
                 store.selectedTab = .read
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
-                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: false)
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: -999, animated: false)
                 }
             case "07_home_add_widgets_drawer":
                 store.hasCompletedOnboarding = true
                 store.homeWidgetSlots = Self.simulatorThreeWidgets
                 store.selectedTab = .read
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
-                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: false)
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: -999, animated: false)
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
                     store.showStackCustomizerSheet = true
@@ -629,7 +629,7 @@ struct AlQuranApp: App {
                 await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 18, ayah: 10, wordPosition: 4, wordFill: 0.62, language: store.language)
                 store.isAudioCurrentlyPlaying = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
-                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: false)
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: -999, animated: false)
                 }
             case "09_reader_ayah_tajwid":
                 store.hasCompletedOnboarding = true
@@ -671,8 +671,12 @@ struct AlQuranApp: App {
                 store.openFastingPage()
             case "17_qibla_compass":
                 store.hasCompletedOnboarding = true
+                store.homeWidgetSlots = []
                 store.selectedTab = .read
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: -999, animated: false)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
                     store.showQiblaSheet = true
                 }
             case "18_adhkar_tasbih":
@@ -689,8 +693,11 @@ struct AlQuranApp: App {
                 store.hasCompletedOnboarding = true
                 store.selectedTab = .settings
                 store.pendingSettingsSubpageRaw = "__root__"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: -999, animated: false)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: -999, animated: false)
                 }
             case "24_me_scrolled_streak_pill":
                 store.hasCompletedOnboarding = true

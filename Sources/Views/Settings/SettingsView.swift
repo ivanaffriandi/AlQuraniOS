@@ -617,6 +617,15 @@ struct SettingsView: View {
                         }
                     }
                     .quranStatusBarScrollBlur(syncsRootTabBar: true)
+                    #if targetEnvironment(simulator)
+                    .onReceive(NotificationCenter.default.publisher(for: .quranSimulatorSceneChanged)) { note in
+                        if let scene = note.object as? String, !scene.hasSuffix("__24_me_scrolled_streak_pill") {
+                            meScrollProxy.scrollTo("settings-root-top", anchor: .top)
+                            meLiveScrollY = 0
+                            meScrollVelocityY = 0
+                        }
+                    }
+                    #endif
                 }
 
                 // Floating Top-Corner Native iOS 26 / 27 Liquid Glass Greeting+FirstName Morphing Pillbar + Settings Orb
