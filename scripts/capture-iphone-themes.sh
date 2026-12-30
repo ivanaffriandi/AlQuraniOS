@@ -126,6 +126,12 @@ if [ "$SECTION_FILTER" = "patch_scroll_reset" ]; then
     "17_qibla_compass"
     "23_me_dashboard"
   )
+elif [ "$SECTION_FILTER" = "patch_top3" ]; then
+  IPHONE_SECTIONS=(
+    "01_start_bismillah"
+    "02_home_surah"
+    "03_home_bento_widgets"
+  )
 else
   IPHONE_SECTIONS=(
     "01_start_bismillah"
@@ -195,13 +201,13 @@ for appearance in "light" "dark"; do
       echo "--- [Shard $SHARD] $theme_folder ($appearance) -> ${sec}.png ---"
       rm -f "$DATA_DIR/Documents/sim_ack.txt"
       printf "%s" "$token" > "$DATA_DIR/Documents/sim_scene.txt"
-      for _ in $(seq 1 100); do
+      for _ in $(seq 1 250); do
         if [ "$(cat "$DATA_DIR/Documents/sim_ack.txt" 2>/dev/null || true)" = "$token" ]; then
           break
         fi
         sleep 0.08
       done
-      sleep 0.10
+      sleep 0.14
       xcrun simctl io "$IPHONE_UDID" screenshot --type=png "$out_png"
     done
   done

@@ -4,12 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       section_filter:
-        description: 'Section filter: all (28 sections) or patch_scroll_reset (5 top-reset sections)'
+        description: 'Section filter: all, patch_scroll_reset, or patch_top3'
         required: false
         default: 'all'
+      reuse_build_run_id:
+        description: 'Optional existing run ID containing iphone-sim-app artifact to skip rebuild'
+        required: false
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: capture-iphone-themes
@@ -18,6 +23,7 @@ concurrency:
 jobs:
   build-iphone-sim:
     name: Build iPhone Simulator App Once (Xcode 26)
+    if: ${{ github.event.inputs.reuse_build_run_id == '' }}
     runs-on: macos-26
     timeout-minutes: 20
 
@@ -40,7 +46,8 @@ jobs:
 
   capture-shard:
     name: Capture iPhone Themes Shard ${{ matrix.shard }}/5
-    needs: build-iphone-sim
+    needs: [build-iphone-sim]
+    if: ${{ always() && (needs.build-iphone-sim.result == 'success' || needs.build-iphone-sim.result == 'skipped') }}
     runs-on: macos-26
     timeout-minutes: 30
     strategy:
@@ -53,11 +60,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download Built iPhone Simulator Bundle
+      - name: Download Built iPhone Simulator Bundle (Current Run)
+        if: ${{ github.event.inputs.reuse_build_run_id == '' }}
         uses: actions/download-artifact@v4
         with:
           name: iphone-sim-app
           path: build/artifact
+
+      - name: Download Prebuilt iPhone Simulator Bundle (Reused Run)
+        if: ${{ github.event.inputs.reuse_build_run_id != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p build/artifact
+          gh run download "${{ github.event.inputs.reuse_build_run_id }}" -n iphone-sim-app -D build/artifact
 
       - name: Capture Raw iPhone Screenshots
         env:
