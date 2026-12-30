@@ -4,16 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       section_filter:
-        description: 'Section filter: all, patch_scroll_reset, or patch_top3'
+        description: 'Section filter: all, patch_scroll_reset, patch_top3, or relay_only'
         required: false
         default: 'all'
       reuse_build_run_id:
-        description: 'Optional existing run ID containing iphone-sim-app artifact to skip rebuild'
+        description: 'Optional existing run ID containing iphone-sim-app or shard artifacts'
         required: false
         default: ''
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 concurrency:
@@ -21,9 +21,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  relay-to-branch:
+    name: Fast Relay Existing Shard Artifacts to Git Branch
+    if: ${{ github.event.inputs.section_filter == 'relay_only' && github.event.inputs.reuse_build_run_id != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download All 5 Shards at Datacenter Speed & Push Orphan Branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/relay/mockups/raw-screens/iphone-themes
+          for s in 1 2 3 4 5; do
+            mkdir -p "/tmp/s$s"
+            gh run download "${{ github.event.inputs.reuse_build_run_id }}" --repo "${{ github.repository }}" -n "raw-iphone-themes-shard-$s" -D "/tmp/s$s"
+            cp -R "/tmp/s$s/"* /tmp/relay/mockups/raw-screens/iphone-themes/
+          done
+          cd /tmp/relay
+          find mockups/raw-screens/iphone-themes -name "*.png" | wc -l
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add mockups/raw-screens/iphone-themes
+          git commit -q -m "chore: temporary relay of patched top3 iphone screens [skip ci]"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/iphone-top3-patch
+
   build-iphone-sim:
     name: Build iPhone Simulator App Once (Xcode 26)
-    if: ${{ github.event.inputs.reuse_build_run_id == '' }}
+    if: ${{ github.event.inputs.section_filter != 'relay_only' && github.event.inputs.reuse_build_run_id == '' }}
     runs-on: macos-26
     timeout-minutes: 20
 
@@ -47,7 +73,7 @@ jobs:
   capture-shard:
     name: Capture iPhone Themes Shard ${{ matrix.shard }}/5
     needs: [build-iphone-sim]
-    if: ${{ always() && (needs.build-iphone-sim.result == 'success' || needs.build-iphone-sim.result == 'skipped') }}
+    if: ${{ always() && github.event.inputs.section_filter != 'relay_only' && (needs.build-iphone-sim.result == 'success' || needs.build-iphone-sim.result == 'skipped') }}
     runs-on: macos-26
     timeout-minutes: 30
     strategy:
