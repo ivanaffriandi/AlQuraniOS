@@ -791,20 +791,22 @@ struct QuranHomeView: View {
 
     #if targetEnvironment(simulator)
     private func applyHomeSimulatorScene(_ scene: String) {
-        if scene.contains("_juz_") {
+        if scene.contains("_juz_") || scene.hasSuffix("_home_juz") {
             if isSearchExpanded {
                 isSearchExpanded = false
                 searchQuery = ""
             }
             browseMode = .juz
             pillVisualBrowseMode = .juz
-        } else if scene.contains("_smart_search_") {
+        } else if scene.contains("_smart_search_") || scene.hasSuffix("_smart_search") {
             browseMode = .surah
             pillVisualBrowseMode = .surah
+            isSearchFieldFocused = false
             isSearchExpanded = true
             searchQuery = "2:255"
         } else {
             if isSearchExpanded {
+                isSearchFieldFocused = false
                 isSearchExpanded = false
                 searchQuery = ""
             }

@@ -1563,17 +1563,25 @@ struct BookmarksView: View {
 
     #if targetEnvironment(simulator)
     private func applyBookmarksSimulatorScene(_ scene: String) {
-        if scene.contains("_highlights_") {
+        if scene.contains("_highlights_") || scene.hasSuffix("_journal_highlights") {
             store.isEditingJournalNote = false
             notesNavPath = [.highlights]
             store.isInsideHighlightsSubpage = true
             store.isInsideJournalTrashSubpage = false
-        } else if scene.contains("_trash_") {
+        } else if scene.contains("_trash_") || scene.hasSuffix("_journal_trash") {
             store.isEditingJournalNote = false
             notesNavPath = [.recentlyDeleted]
             store.isInsideJournalTrashSubpage = true
             store.isInsideHighlightsSubpage = false
-        } else if scene.contains("_timeline_") || scene.contains("_journal_") {
+        } else if scene.hasSuffix("_journal_editor") {
+            store.pendingOpenNoteID = nil
+            store.isInsideHighlightsSubpage = false
+            store.isInsideJournalTrashSubpage = false
+            if let firstNote = store.journalNotes.first {
+                store.isEditingJournalNote = true
+                notesNavPath = [.editor(NoteEditorRoute(note: firstNote))]
+            }
+        } else if scene.contains("_timeline_") || scene.contains("_journal_") || scene.hasSuffix("_journal_timeline") {
             store.isEditingJournalNote = false
             notesNavPath = []
             store.isInsideHighlightsSubpage = false
@@ -1865,6 +1873,14 @@ struct BookmarksView: View {
             if let scene = note.object as? String {
                 applyBookmarksSimulatorScene(scene)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .quranSimulatorDismissModals)) { _ in
+            if !notesNavPath.isEmpty {
+                notesNavPath = []
+            }
+            store.isEditingJournalNote = false
+            store.isInsideHighlightsSubpage = false
+            store.isInsideJournalTrashSubpage = false
         }
         #endif
         .onChange(of: store.pendingOpenNoteID) { _, targetID in

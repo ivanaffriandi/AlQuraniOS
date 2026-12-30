@@ -924,6 +924,11 @@ struct SurahReaderView: View {
                     applyReaderSimulatorScene(scene)
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .quranSimulatorDismissModals)) { _ in
+                activeTajwidInfo = nil
+                showReadingSettings = false
+                isInSurahTafsirMode = false
+            }
             #endif
             .onDisappear {
                 store.isInsideSurahReader = false
@@ -1005,17 +1010,17 @@ struct SurahReaderView: View {
     private func applyReaderSimulatorScene(_ scene: String) {
         activeTajwidInfo = nil
         showReadingSettings = false
-        if scene.contains("split_tafsir") {
+        if scene.contains("split_tafsir") || scene.hasSuffix("_reader_tafsir_tadabbur") {
             tafsirStudyAyahNumber = 1
             isInSurahTafsirMode = true
         } else {
             isInSurahTafsirMode = false
             if scene.contains("display_font_drawer") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                     showReadingSettings = true
                 }
-            } else if scene.contains("droplet") || scene == "ipad_10_reader_ayah_tajwid_light" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            } else if scene.contains("droplet") || scene == "ipad_10_reader_ayah_tajwid_light" || scene.hasSuffix("_reader_ayah_tajwid") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
                     let isArRahman = (currentSurahNumber == 55)
                     let anchorX = max(205, QuranDeviceMetrics.windowBounds.width * 0.76)
                     activeTajwidInfo = TajwidTapInfo(

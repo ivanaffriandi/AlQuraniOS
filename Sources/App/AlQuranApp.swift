@@ -4,6 +4,7 @@ import CoreSpotlight
 #if targetEnvironment(simulator)
 extension Notification.Name {
     static let quranSimulatorSceneChanged = Notification.Name("quranSimulatorSceneChanged")
+    static let quranSimulatorDismissModals = Notification.Name("quranSimulatorDismissModals")
 }
 #endif
 
@@ -92,6 +93,72 @@ struct AlQuranApp: App {
     }
 
     #if targetEnvironment(simulator)
+    private static var didSeedSimulatorBaseFixtures: Bool = false
+    private static let simulatorPrimaryNoteID = UUID()
+    private static let simulatorFiveWidgets: [HomeWidgetSlot] = [
+        HomeWidgetSlot(size: .medium, kind: .prayerSky),
+        HomeWidgetSlot(size: .small, kind: .lunarStreak),
+        HomeWidgetSlot(size: .small, kind: .qibla),
+        HomeWidgetSlot(size: .medium, kind: .fasting),
+        HomeWidgetSlot(size: .medium, kind: .dailyVerse)
+    ]
+    private static let simulatorThreeWidgets: [HomeWidgetSlot] = Array(simulatorFiveWidgets.prefix(3))
+    private static let simulatorDefaultHighlights: [QuranTextHighlight] = [
+        QuranTextHighlight(
+            surahNumber: 55,
+            ayahNumber: 13,
+            layer: .translationEN,
+            startUTF16Offset: 0,
+            endUTF16Offset: 49,
+            selectedText: "So which of the favors of your Lord would you deny?",
+            color: .amber,
+            note: "Recurring refrain across Surah Ar-Rahman reminding the heart of both seen and unseen blessings.",
+            isPinned: true
+        ),
+        QuranTextHighlight(
+            surahNumber: 94,
+            ayahNumber: 5,
+            endAyahNumber: 6,
+            layer: .arabic,
+            startUTF16Offset: 0,
+            endUTF16Offset: 26,
+            selectedText: "فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا",
+            color: .sky,
+            note: "Definite al-'usr paired with indefinite yusran — one hardship surrounded by two distinct eases.",
+            isPinned: false
+        )
+    ]
+
+    private static func simulatorSceneHasModal(_ scene: String) -> Bool {
+        scene.contains("add_widgets_drawer")
+            || scene.contains("display_font_drawer")
+            || scene.contains("qibla_compass")
+            || scene.contains("_qibla_")
+            || scene.contains("_widgets_")
+    }
+
+    private static func simulatorSettleDurationNs(for scene: String) -> UInt64 {
+        if scene.hasPrefix("iphone_theme__") {
+            if scene.hasSuffix("__01_start_bismillah") {
+                return 1_200_000_000
+            }
+            if simulatorSceneHasModal(scene)
+                || scene.hasSuffix("__08_home_audio_dock")
+                || scene.hasSuffix("__09_reader_ayah_tajwid")
+                || scene.hasSuffix("__10_reader_mushaf")
+                || scene.hasSuffix("__11_reader_tafsir_tadabbur")
+                || scene.hasSuffix("__20_journal_editor")
+                || scene.hasSuffix("__27_settings_apple_watch") {
+                return 1_000_000_000
+            }
+            if scene.hasSuffix("__04_home_scrolled_morph") || scene.hasSuffix("__24_me_scrolled_streak_pill") {
+                return 880_000_000
+            }
+            return 760_000_000
+        }
+        return scene.contains("_start_") ? 2_200_000_000 : 1_650_000_000
+    }
+
     @MainActor
     private func startSimulatorCaptureDaemon() {
         Task { @MainActor in
@@ -102,8 +169,9 @@ struct AlQuranApp: App {
             let sceneURL = docsDir.appendingPathComponent("sim_scene.txt")
             let ackURL = docsDir.appendingPathComponent("sim_ack.txt")
 
-            _ = await applyMockupCaptureSceneIfNeeded(sceneOverride: "ipad_03_home_clean_surah_light")
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            let initialScene = ProcessInfo.processInfo.environment["QURAN_INITIAL_SCENE"] ?? "ipad_03_home_clean_surah_light"
+            _ = await applyMockupCaptureSceneIfNeeded(sceneOverride: initialScene)
+            try? await Task.sleep(nanoseconds: 1_100_000_000)
             try? "READY".write(to: readyURL, atomically: true, encoding: .utf8)
 
             var lastProcessedScene = ""
@@ -111,20 +179,29 @@ struct AlQuranApp: App {
                 if let raw = try? String(contentsOf: sceneURL, encoding: .utf8) {
                     let nextScene = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !nextScene.isEmpty && nextScene != lastProcessedScene {
+                        let prevScene = lastProcessedScene
                         lastProcessedScene = nextScene
                         if nextScene == "__RUN_IPAD_USAGE_TOUR__" {
                             await runInteractivePadUsageSimulationTour()
                             try? nextScene.write(to: ackURL, atomically: true, encoding: .utf8)
                         } else {
+                            if Self.simulatorSceneHasModal(prevScene) {
+                                NotificationCenter.default.post(name: .quranSimulatorDismissModals, object: nil)
+                                store.showStackCustomizerSheet = false
+                                store.showQiblaSheet = false
+                                store.showWidgetGuideSheet = false
+                                store.showQuickJumpSheet = false
+                                try? await Task.sleep(nanoseconds: 420_000_000)
+                            }
                             _ = await applyMockupCaptureSceneIfNeeded(sceneOverride: nextScene)
                             NotificationCenter.default.post(name: .quranSimulatorSceneChanged, object: nextScene)
-                            let settleNs: UInt64 = nextScene.contains("_start_") ? 2_200_000_000 : 1_650_000_000
+                            let settleNs = Self.simulatorSettleDurationNs(for: nextScene)
                             try? await Task.sleep(nanoseconds: settleNs)
                             try? nextScene.write(to: ackURL, atomically: true, encoding: .utf8)
                         }
                     }
                 }
-                try? await Task.sleep(nanoseconds: 120_000_000)
+                try? await Task.sleep(nanoseconds: 80_000_000)
             }
         }
     }
@@ -288,7 +365,9 @@ struct AlQuranApp: App {
         store.showQuickJumpSheet = false
         UserDefaults.standard.set(true, forKey: "alquran.devSimulateWatchConnected")
         qibla.seedSimulatorAcceptedState()
-        await QuranPrayerNotifier.shared.refreshAuthorizationStatus()
+        if !Self.didSeedSimulatorBaseFixtures {
+            await QuranPrayerNotifier.shared.refreshAuthorizationStatus()
+        }
         store.language = .english
         store.showTajwid = true
         store.showTranslation = true
@@ -299,13 +378,354 @@ struct AlQuranApp: App {
         store.audioWordSyncEnabled = true
         store.audioLyricBarMode = .arabicAyahLine
         store.tasbihCount = 21
-        store.homeWidgetSlots = []
+        if !scene.hasPrefix("iphone_theme__") {
+            store.homeWidgetSlots = []
+        }
         audio.stop()
         store.isAudioCurrentlyPlaying = false
 
         let arRahmanPos = QuranReadingPosition(surahNumber: 55, ayahNumber: 13, page: 531, juz: 27, updatedAt: Date())
         let alKahfPos = QuranReadingPosition(surahNumber: 18, ayahNumber: 10, page: 294, juz: 15, updatedAt: Date())
         let alMulkPos = QuranReadingPosition(surahNumber: 67, ayahNumber: 1, page: 562, juz: 29, updatedAt: Date())
+
+        // Fast-path for 15-theme x 28-section iPhone matrix: seed heavy 48-day fixtures ONCE!
+        if scene.hasPrefix("iphone_theme__") {
+            if !Self.didSeedSimulatorBaseFixtures {
+                Self.didSeedSimulatorBaseFixtures = true
+                store.readPagesToday = [531, 532, 533, 534, 535]
+                store.readPagesAllTime = Set(1...186)
+                store.dailyPageGoal = 4
+                store.userDisplayName = "Ivan Affriandi"
+                store.hasCompletedStartNamePrompt = true
+                store.qadhaTargetDays = 7
+                store.qadhaCompletedDays = 4
+
+                let cal = Calendar.current
+                let todayStart = cal.startOfDay(for: Date())
+                let pageCountsPattern = [5, 4, 6, 4, 3, 5, 4, 7, 4, 5, 2, 4, 6, 5, 4, 3, 5, 4, 6, 4, 5, 4, 3, 6, 4, 5, 4, 4, 5, 6]
+                let moodPattern: [Double] = [0.68, 0.88, 0.42, -0.36, 0.0, 0.54, 0.92, -0.68, 0.34, 0.76, -0.18, 0.46, 0.84, 0.0, -0.78, 0.62, 0.95, 0.38]
+                for dayOffset in 0..<48 {
+                    guard let d = cal.date(byAdding: .day, value: -dayOffset, to: todayStart) else { continue }
+                    let k = QuranStore.dateKey(for: d)
+                    store.activeHabitDateKeys.insert(k)
+                    let pCount = pageCountsPattern[dayOffset % pageCountsPattern.count]
+                    let basePage = ((dayOffset * 4) % 580) + 1
+                    var entry = DailyWorshipEntry()
+                    entry.readPages = Set(basePage..<(basePage + pCount))
+                    if dayOffset == 0 {
+                        entry.completedPrayers = ["fajr", "dhuhr", "asr"]
+                        entry.charityDone = true
+                    } else if dayOffset % 5 == 0 {
+                        entry.completedPrayers = ["fajr", "dhuhr", "maghrib", "isha"]
+                    } else {
+                        entry.completedPrayers = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
+                    }
+                    store.dailyWorshipByDate[k] = entry
+                    if dayOffset % 4 == 1 {
+                        store.fastedDateKeys.insert(k)
+                    }
+                    if dayOffset < moodPattern.count {
+                        let v = moodPattern[dayOffset]
+                        store.dailyMoodValenceByDate[k] = v
+                        if let mapped = DailyJournalMood.from(valence: v) {
+                            store.dailyMoodByDate[k] = mapped
+                        }
+                    }
+                }
+                UserDefaults.standard.set(QuranStore.dateKey(for: todayStart), forKey: "alquran.lastStreakDate")
+                store.streakDays = 48
+                store.recalculateUnifiedHabitStreak()
+
+                let voiceWave: [Float] = [
+                    0.18, 0.34, 0.56, 0.42, 0.78, 0.92, 0.66, 0.38,
+                    0.52, 0.84, 0.71, 0.44, 0.29, 0.62, 0.88, 0.74,
+                    0.49, 0.35, 0.68, 0.81, 0.54, 0.32, 0.46, 0.24
+                ]
+                var seededNotes: [QuranJournalNote] = []
+                if let s55 = repository.surah(55), let a13 = repository.ayah(surah: 55, ayah: 13) {
+                    let q55 = QuotedVerse(surah: s55, ayah: a13)
+                    let introText = "Paused after Fajr reflecting on 2:255 and how every quiet breath is already a sign of mercy."
+                    var note1 = QuranJournalNote(
+                        id: Self.simulatorPrimaryNoteID,
+                        title: "Gratitude after Fajr",
+                        body: introText,
+                        tags: [],
+                        tint: .sky,
+                        paperStyle: .plain,
+                        atmosphere: .fajrMist,
+                        quotedVerses: [q55],
+                        blocks: [
+                            .text(id: UUID(), plainText: introText, rtfBase64: nil),
+                            .quote(id: UUID(), verse: q55),
+                            .voiceNote(id: UUID(), fileName: "fajr-reflection.m4a", durationSeconds: 18.0, waveformSamples: voiceWave),
+                            .text(id: UUID(), plainText: "Keep returning gently to remembrance throughout the day.", rtfBase64: nil)
+                        ],
+                        isPinned: true,
+                        createdAt: Date().addingTimeInterval(-3600),
+                        updatedAt: Date().addingTimeInterval(-3600)
+                    )
+                    note1.syncDerivedFields()
+                    seededNotes.append(note1)
+                }
+                if let s94 = repository.surah(94), let a5 = repository.ayah(surah: 94, ayah: 5) {
+                    seededNotes.append(
+                        QuranJournalNote(
+                            title: "Ease alongside hardship",
+                            body: "Ease does not arrive only after difficulty ends — it is already woven right beside it.",
+                            tags: [],
+                            tint: .lavender,
+                            paperStyle: .plain,
+                            atmosphere: .lavenderDusk,
+                            quotedVerses: [QuotedVerse(surah: s94, ayah: a5)],
+                            isPinned: false,
+                            createdAt: Date().addingTimeInterval(-93600),
+                            updatedAt: Date().addingTimeInterval(-93600)
+                        )
+                    )
+                }
+                store.journalNotes = seededNotes
+                store.trashedJournalNotes = [
+                    QuranJournalNote(
+                        title: "Draft Notes on Patience (Sabr)",
+                        body: "Early scratchpad lines from last week — automatically kept in Trash for 30 days before permanent removal.",
+                        tags: [],
+                        tint: .amber,
+                        paperStyle: .plain,
+                        atmosphere: .none,
+                        quotedVerses: [],
+                        isPinned: false,
+                        createdAt: Date().addingTimeInterval(-172_800),
+                        updatedAt: Date().addingTimeInterval(-86_400),
+                        deletedAt: Date().addingTimeInterval(-86_400)
+                    )
+                ]
+                let todayKey = QuranStore.dateKey(for: Date())
+                store.dailyMoodValenceByDate[todayKey] = 0.68
+                store.dailyMoodByDate[todayKey] = DailyJournalMood.from(valence: 0.68)
+                store.agendaTasksByDate[todayKey] = [
+                    AgendaTaskItem(
+                        title: "Fajr & Morning Adhkar",
+                        notes: "Ayatul Kursi & 3 Qul",
+                        isCompleted: true,
+                        scheduledHour: 5,
+                        scheduledMinute: 15,
+                        reminderEnabled: true
+                    ),
+                    AgendaTaskItem(
+                        title: "Surah Al-Kahf Reading",
+                        notes: "Pages 293 – 304",
+                        isCompleted: false,
+                        scheduledHour: 16,
+                        scheduledMinute: 30,
+                        reminderEnabled: true
+                    ),
+                    AgendaTaskItem(
+                        title: "Evening Tadabbur & Journal",
+                        notes: "Surah Ar-Rahman reflection",
+                        isCompleted: false,
+                        scheduledHour: 18,
+                        scheduledMinute: 20,
+                        reminderEnabled: false
+                    )
+                ]
+                store.recentPositions = [arRahmanPos, alKahfPos, alMulkPos]
+            }
+
+            let parts = scene.components(separatedBy: "__")
+            guard parts.count >= 4,
+                  let targetTheme = QuranAppTheme(rawValue: parts[1]) else {
+                return false
+            }
+            let isDark = (parts[2] == "dark")
+            let sectionKey = parts[3]
+
+            store.selectedTheme = targetTheme
+            store.appearanceMode = isDark ? .dark : .light
+            store.textHighlights = (sectionKey == "12_reader_hifz_mode") ? [] : Self.simulatorDefaultHighlights
+            store.pendingOpenNoteID = nil
+            store.pendingSettingsSubpageRaw = nil
+
+            let staysInReader = sectionKey.hasPrefix("09_reader_")
+                || sectionKey.hasPrefix("10_reader_")
+                || sectionKey.hasPrefix("11_reader_")
+                || sectionKey.hasPrefix("12_reader_")
+                || sectionKey.hasPrefix("13_reader_")
+
+            if !staysInReader && (!store.navigationPath.isEmpty || !store.agendaNavigationPath.isEmpty) {
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) {
+                    store.navigationPath = []
+                    store.agendaNavigationPath = []
+                }
+                try? await Task.sleep(nanoseconds: 140_000_000)
+            }
+
+            if !sectionKey.contains("_journal_") {
+                store.isEditingJournalNote = false
+                store.isInsideHighlightsSubpage = false
+                store.isInsideJournalTrashSubpage = false
+                store.isInsideLockedVaultSubpage = false
+            }
+            if !sectionKey.contains("_settings_") {
+                store.isInsideSettingsSubpage = false
+            }
+
+            let defaultPos = isDark ? alMulkPos : arRahmanPos
+            store.lastRead = defaultPos
+
+            switch sectionKey {
+            case "01_start_bismillah":
+                store.selectedTab = .read
+                store.hasCompletedStartNamePrompt = true
+                store.hasCompletedOnboarding = false
+            case "02_home_surah":
+                store.hasCompletedOnboarding = true
+                store.homeWidgetSlots = []
+                store.selectedTab = .read
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: false)
+                }
+            case "03_home_bento_widgets":
+                store.hasCompletedOnboarding = true
+                store.homeWidgetSlots = Self.simulatorFiveWidgets
+                store.selectedTab = .read
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: false)
+                }
+            case "04_home_scrolled_morph":
+                store.hasCompletedOnboarding = true
+                store.homeWidgetSlots = Self.simulatorFiveWidgets
+                store.selectedTab = .read
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 920, animated: false)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 920, animated: false)
+                }
+            case "05_home_juz", "06_home_smart_search":
+                store.hasCompletedOnboarding = true
+                store.homeWidgetSlots = []
+                store.selectedTab = .read
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: false)
+                }
+            case "07_home_add_widgets_drawer":
+                store.hasCompletedOnboarding = true
+                store.homeWidgetSlots = Self.simulatorThreeWidgets
+                store.selectedTab = .read
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: false)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                    store.showStackCustomizerSheet = true
+                }
+            case "08_home_audio_dock":
+                store.hasCompletedOnboarding = true
+                store.homeWidgetSlots = []
+                store.lastRead = alKahfPos
+                store.selectedTab = .read
+                store.audioLyricBarMode = .arabicAyahLine
+                await audio.seedSimulatorShowcasePlayback(repository: repository, surah: 18, ayah: 10, wordPosition: 4, wordFill: 0.62, language: store.language)
+                store.isAudioCurrentlyPlaying = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: false)
+                }
+            case "09_reader_ayah_tajwid":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .read
+                let sNum = isDark ? 67 : 55
+                let pNum = isDark ? 562 : 531
+                store.openSurah(sNum, ayah: 1, page: pNum, mode: .ayahList)
+                store.audioLyricBarMode = .wordByWord
+                await audio.seedSimulatorShowcasePlayback(repository: repository, surah: sNum, ayah: isDark ? 1 : 2, wordPosition: isDark ? 3 : 2, wordFill: 0.68, language: store.language)
+                store.isAudioCurrentlyPlaying = true
+            case "10_reader_mushaf":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .read
+                store.readerDisplayMode = .mushafPage
+                store.openSurah(isDark ? 67 : 18, ayah: 1, page: isDark ? 562 : 293, mode: .mushafPage)
+            case "11_reader_tafsir_tadabbur":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .read
+                store.openSurah(isDark ? 67 : 55, ayah: 1, page: isDark ? 562 : 531, mode: .ayahList)
+            case "12_reader_hifz_mode":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .read
+                store.hifzBlurMode = .arabicOnly
+                store.openSurah(94, ayah: 1, page: 596, mode: .ayahList)
+            case "13_reader_display_font_drawer":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .read
+                store.openSurah(isDark ? 67 : 55, ayah: 1, page: isDark ? 562 : 531, mode: .ayahList)
+            case "14_calendar_today":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .search
+            case "15_prayer_times":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .read
+                store.openPrayerTimesPage()
+            case "16_fasting_qadha":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .read
+                store.openFastingPage()
+            case "17_qibla_compass":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .read
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                    store.showQiblaSheet = true
+                }
+            case "18_adhkar_tasbih":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .read
+                store.openAdhkar(category: isDark ? .evening : .morning)
+            case "19_journal_timeline", "20_journal_editor", "21_journal_highlights", "22_journal_trash":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .bookmarks
+                if sectionKey == "20_journal_editor" {
+                    store.pendingOpenNoteID = Self.simulatorPrimaryNoteID
+                }
+            case "23_me_dashboard":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .settings
+                store.pendingSettingsSubpageRaw = "__root__"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 0, animated: false)
+                }
+            case "24_me_scrolled_streak_pill":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .settings
+                store.pendingSettingsSubpageRaw = "__root__"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 270, animated: false)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
+                    QuranChromeOrchestrator.shared.smoothScrollPrimaryScrollView(toY: 270, animated: false)
+                }
+            case "25_settings_overview":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .settings
+                store.pendingSettingsSubpageRaw = "allSettings"
+            case "26_settings_themes_atelier":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .settings
+                store.pendingSettingsSubpageRaw = "themeAtelier"
+            case "27_settings_apple_watch":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .settings
+                store.pendingSettingsSubpageRaw = "appleWatch"
+            case "28_settings_tajwid_guide":
+                store.hasCompletedOnboarding = true
+                store.selectedTab = .settings
+                store.pendingSettingsSubpageRaw = "tajwidGuide"
+            default:
+                break
+            }
+
+            AppearanceMode.applyWindowInterfaceStyle(store.appearanceMode)
+            QuranTabBarAnimator.syncStoreSubscreenState(store.isInsideFullSubscreen, animated: false)
+            return true
+        }
 
         store.readPagesToday = [531, 532, 533, 534, 535]
         store.readPagesAllTime = Set(1...186)

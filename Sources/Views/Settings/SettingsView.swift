@@ -874,6 +874,14 @@ struct SettingsView: View {
                 settingsPath = [target]
             }
         }
+        #if targetEnvironment(simulator)
+        .onReceive(NotificationCenter.default.publisher(for: .quranSimulatorDismissModals)) { _ in
+            if !settingsPath.isEmpty {
+                settingsPath = []
+            }
+            store.isInsideSettingsSubpage = false
+        }
+        #endif
         .onAppear {
             QuranWatchSyncService.shared.activateIfNeeded()
             if let raw = store.pendingSettingsSubpageRaw {
