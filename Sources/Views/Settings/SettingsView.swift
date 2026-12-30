@@ -3412,9 +3412,9 @@ private struct SettingsSubpageHostView: View {
                         Text(
                             L.m(
                                 lang,
-                                en: "In iPhone Settings › Action Button, choose Controls or Shortcut › Al-Qur'an for eyes-free Tasbih +1, Log Prayer, Continue Reading, or Qibla.",
-                                id: "Di Pengaturan iPhone › Action Button, pilih Controls atau Pintasan › Al-Qur'an untuk Tasbih +1 tanpa buka layar, Catat Sholat, Lanjut Baca, atau Kiblat.",
-                                ms: "Dalam Tetapan iPhone › Action Button, pilih Controls atau Pintasan › Al-Qur'an untuk Tasbih +1, Rekod Solat, Sambung Baca, atau Kiblat."
+                                en: "In iPhone Settings › Action Button, choose Controls or Shortcut › Quran for eyes-free Tasbih +1, Log Prayer, Continue Reading, or Qibla.",
+                                id: "Di Pengaturan iPhone › Action Button, pilih Controls atau Pintasan › Quran untuk Tasbih +1 tanpa buka layar, Catat Sholat, Lanjut Baca, atau Kiblat.",
+                                ms: "Dalam Tetapan iPhone › Action Button, pilih Controls atau Pintasan › Quran untuk Tasbih +1, Rekod Solat, Sambung Baca, atau Kiblat."
                             )
                         )
                         .font(.system(size: 12))
@@ -3788,9 +3788,9 @@ private struct SettingsSubpageHostView: View {
                     Text(
                         L.m(
                             lang,
-                            en: "Al-Qur'an requires no account, contains no ads, and uses zero third-party analytics or tracking SDKs. Your reading history, habits, journal notes, photos, and voice recordings stay on your device (and your personal iCloud container if enabled). Location is processed locally for prayer times and Qibla direction, and microphone audio for Hifz Voice Reveal is never uploaded to developer servers.",
-                            id: "Al-Qur'an tidak memerlukan akun, bebas iklan, dan tidak memakai pelacak atau analitik pihak ketiga. Riwayat bacaan, ibadah harian, jurnal, foto, dan rekaman suara tetap tersimpan di perangkatmu (serta iCloud pribadimu bila diaktifkan). Lokasi dihitung langsung di perangkat untuk jadwal sholat dan arah Kiblat, serta suara mikrofon untuk Hifz tidak pernah dikirim ke server pengembang.",
-                            ms: "Al-Qur'an tidak memerlukan akaun, bebas iklan, dan tidak menggunakan penjejak atau analitik pihak ketiga. Sejarah bacaan, amalan harian, jurnal, foto, dan rakaman suara kekal di peranti anda (serta iCloud peribadi jika diaktifkan). Lokasi dikira terus di peranti untuk waktu solat dan arah Kiblat, serta audio mikrofon untuk Hifz tidak pernah dimuat naik ke pelayan pembangun."
+                            en: "Quran requires no account, contains no ads, and uses zero third-party analytics or tracking SDKs. Your reading history, habits, journal notes, photos, and voice recordings stay on your device (and your personal iCloud container if enabled). Location is processed locally for prayer times and Qibla direction, and microphone audio for Hifz Voice Reveal is never uploaded to developer servers.",
+                            id: "Quran tidak memerlukan akun, bebas iklan, dan tidak memakai pelacak atau analitik pihak ketiga. Riwayat bacaan, ibadah harian, jurnal, foto, dan rekaman suara tetap tersimpan di perangkatmu (serta iCloud pribadimu bila diaktifkan). Lokasi dihitung langsung di perangkat untuk jadwal sholat dan arah Kiblat, serta suara mikrofon untuk Hifz tidak pernah dikirim ke server pengembang.",
+                            ms: "Quran tidak memerlukan akaun, bebas iklan, dan tidak menggunakan penjejak atau analitik pihak ketiga. Sejarah bacaan, amalan harian, jurnal, foto, dan rakaman suara kekal di peranti anda (serta iCloud peribadi jika diaktifkan). Lokasi dikira terus di peranti untuk waktu solat dan arah Kiblat, serta audio mikrofon untuk Hifz tidak pernah dimuat naik ke pelayan pembangun."
                         )
                     )
                     .font(.system(size: 12.5))

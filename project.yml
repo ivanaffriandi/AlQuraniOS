@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "4.9.85"
-    CURRENT_PROJECT_VERSION: "135"
+    MARKETING_VERSION: "4.9.86"
+    CURRENT_PROJECT_VERSION: "136"
     DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
@@ -23,7 +23,7 @@ settings:
     INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
     INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
     INFOPLIST_KEY_UILaunchScreen_Generation: YES
-    INFOPLIST_KEY_CFBundleDisplayName: "Al-Qur'an"
+    INFOPLIST_KEY_CFBundleDisplayName: "Quran"
     INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.reference"
 
 targets:
@@ -66,7 +66,7 @@ targets:
     info:
       path: Resources/Info.plist
       properties:
-        CFBundleDisplayName: "Al-Qur'an"
+        CFBundleDisplayName: "Quran"
         CFBundleIconName: AppIcon
         CFBundleLocalizations:
           - id
@@ -100,10 +100,10 @@ targets:
           - CFBundleURLName: com.ivanaffriandi.alquran
             CFBundleURLSchemes:
               - alquran
-        NSPhotoLibraryUsageDescription: "Allow Al-Qur'an to access photos you choose to attach to your personal notes."
-        NSMicrophoneUsageDescription: "Allow Al-Qur'an to record personal voice notes and listen to your Hifz recitation."
-        NSSpeechRecognitionUsageDescription: "Allow Al-Qur'an to recognize your Arabic recitation in real time during Hifz Voice Reveal."
-        NSLocationWhenInUseUsageDescription: "Allow Al-Qur'an to find accurate Qibla direction and local prayer times."
+        NSPhotoLibraryUsageDescription: "Allow Quran to access photos you choose to attach to your personal notes."
+        NSMicrophoneUsageDescription: "Allow Quran to record personal voice notes and listen to your Hifz recitation."
+        NSSpeechRecognitionUsageDescription: "Allow Quran to recognize your Arabic recitation in real time during Hifz Voice Reveal."
+        NSLocationWhenInUseUsageDescription: "Allow Quran to find accurate Qibla direction and local prayer times."
         ITSAppUsesNonExemptEncryption: false
 
   AlQuranWidgets:
@@ -141,7 +141,7 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
-        CFBundleDisplayName: "Al-Qur'an"
+        CFBundleDisplayName: "Quran"
         CFBundleIconName: AppIcon
         CFBundleLocalizations:
           - id
@@ -198,7 +198,7 @@ targets:
     info:
       path: Watch/Info.plist
       properties:
-        CFBundleDisplayName: "Al-Qur'an"
+        CFBundleDisplayName: "Quran"
         CFBundleIconName: AppIcon
         CFBundleLocalizations:
           - id
@@ -212,5 +212,5 @@ targets:
         UIAppFonts:
           - AmiriQuran-Regular.ttf
           - ScheherazadeNew-Regular.ttf
-        NSLocationWhenInUseUsageDescription: "Allow Al-Qur'an on Apple Watch to find Qibla direction and local prayer times."
+        NSLocationWhenInUseUsageDescription: "Allow Quran on Apple Watch to find Qibla direction and local prayer times."
 

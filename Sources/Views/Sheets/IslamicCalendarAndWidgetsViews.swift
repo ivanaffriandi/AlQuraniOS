@@ -1864,7 +1864,7 @@ struct HomeScreenWidgetsGuideSheet: View {
                     widgetStepRow(
                         icon: "plus.circle",
                         title: L.m(lang, en: "Tap Edit → Add Widget", id: "Ketuk Edit → Tambah Widget", nl: "Tik op Wijzig → Voeg widget toe", fr: "Toucher Modifier → Ajouter un widget", de: "Auf Bearbeiten → Widget hinzufügen", zh: "轻点编辑 → 添加小组件", ja: "編集 → ウィジェットを追加"),
-                        detail: L.m(lang, en: "Search Al-Qur'an in the iOS widget gallery.", id: "Cari Al-Qur'an di galeri widget iOS.", nl: "Zoek Al-Qur'an in de iOS-widgetgalerij.", fr: "Recherchez Al-Qur'an dans la galerie de widgets iOS.", de: "Suchen Sie Al-Qur'an in der iOS-Widget-Galerie.", zh: "在 iOS 小组件库中搜索 Al-Qur'an。", ja: "ウィジェットギャラリーで Al-Qur'an を検索します。"),
+                        detail: L.m(lang, en: "Search Quran in the iOS widget gallery.", id: "Cari Quran di galeri widget iOS.", nl: "Zoek Quran in de iOS-widgetgalerij.", fr: "Recherchez Quran dans la galerie de widgets iOS.", de: "Suchen Sie Quran in der iOS-Widget-Galerie.", zh: "在 iOS 小组件库中搜索 Quran。", ja: "ウィジェットギャラリーで Quran を検索します。"),
                         tokens: t
                     )
                     Divider().overlay(t.hairline).padding(.leading, 46)

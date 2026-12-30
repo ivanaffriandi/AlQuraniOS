@@ -141,7 +141,7 @@ enum QuranControlHelpers {
 
 struct ControlContinueReadingIntent: AppIntent {
     static var title: LocalizedStringResource = "Continue Last Read"
-    static var description = IntentDescription("Opens Al-Qur'an directly at your last read Surah and verse.")
+    static var description = IntentDescription("Opens Quran directly at your last read Surah and verse.")
     static var openAppWhenRun: Bool = true
 
     func perform() async throws -> some IntentResult {
@@ -152,7 +152,7 @@ struct ControlContinueReadingIntent: AppIntent {
 
 struct ControlPlayMurattalIntent: AppIntent {
     static var title: LocalizedStringResource = "Play Qur'an Recitation"
-    static var description = IntentDescription("Opens Al-Qur'an and plays Murattal recitation from your last read spot.")
+    static var description = IntentDescription("Opens Quran and plays Murattal recitation from your last read spot.")
     static var openAppWhenRun: Bool = true
 
     func perform() async throws -> some IntentResult {

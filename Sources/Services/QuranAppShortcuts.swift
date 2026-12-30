@@ -206,8 +206,8 @@ struct QuranSurahEntityQuery: EntityStringQuery, EnumerableEntityQuery {
 // MARK: - Superpowered App Intents
 
 struct OpenSmartSearchAppIntent: AppIntent {
-    static var title: LocalizedStringResource = "Open Smart Search in Al-Qur'an"
-    static var description = IntentDescription("Opens the in-app Smart Search & Verse Jump bar in Al-Qur'an.")
+    static var title: LocalizedStringResource = "Open Smart Search in Quran"
+    static var description = IntentDescription("Opens the in-app Smart Search & Verse Jump bar in Quran.")
     static var openAppWhenRun: Bool = true
 
     @MainActor
@@ -218,7 +218,7 @@ struct OpenSmartSearchAppIntent: AppIntent {
 }
 
 struct SearchQuranAppIntent: AppIntent {
-    static var title: LocalizedStringResource = "Search Keyword in Al-Qur'an"
+    static var title: LocalizedStringResource = "Search Keyword in Quran"
     static var description = IntentDescription("Search any keyword, topic (patience, peace, sustenance), Surah, Juz, feature, or verse reference like 2:255.")
     static var openAppWhenRun: Bool = true
 
@@ -234,7 +234,7 @@ struct SearchQuranAppIntent: AppIntent {
 
 struct ContinueLastReadAppIntent: AppIntent {
     static var title: LocalizedStringResource = "Continue Last Read"
-    static var description = IntentDescription("Opens Al-Qur'an directly at your last read verse.")
+    static var description = IntentDescription("Opens Quran directly at your last read verse.")
     static var openAppWhenRun: Bool = true
 
     @MainActor
@@ -246,7 +246,7 @@ struct ContinueLastReadAppIntent: AppIntent {
 
 struct OpenSurahAppIntent: AppIntent {
     static var title: LocalizedStringResource = "Open Surah"
-    static var description = IntentDescription("Opens a specific Surah and optional verse in Al-Qur'an.")
+    static var description = IntentDescription("Opens a specific Surah and optional verse in Quran.")
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Surah")
@@ -264,7 +264,7 @@ struct OpenSurahAppIntent: AppIntent {
 
 struct JumpToJuzAppIntent: AppIntent {
     static var title: LocalizedStringResource = "Open Juz (1–30)"
-    static var description = IntentDescription("Opens any Juz from 1 to 30 directly in Al-Qur'an.")
+    static var description = IntentDescription("Opens any Juz from 1 to 30 directly in Quran.")
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Juz Number (1–30)")
@@ -279,7 +279,7 @@ struct JumpToJuzAppIntent: AppIntent {
 
 struct PlayRecitationAppIntent: AppIntent {
     static var title: LocalizedStringResource = "Play Qur'an Recitation"
-    static var description = IntentDescription("Starts Murattal recitation in Al-Qur'an.")
+    static var description = IntentDescription("Starts Murattal recitation in Quran.")
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Surah")
@@ -396,7 +396,7 @@ struct ToggleHifzBlurAppIntent: AppIntent {
 
 struct NewJournalReflectionAppIntent: AppIntent {
     static var title: LocalizedStringResource = "New Qur'an Journal Note"
-    static var description = IntentDescription("Opens a fresh personal reflection note in Al-Qur'an Journal.")
+    static var description = IntentDescription("Opens a fresh personal reflection note in Quran Journal.")
     static var openAppWhenRun: Bool = true
 
     @MainActor

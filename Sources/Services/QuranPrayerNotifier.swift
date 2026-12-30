@@ -805,13 +805,13 @@ final class QuranPrayerNotifier: NSObject, ObservableObject, UNUserNotificationC
             let content = UNMutableNotificationContent()
             content.title = L.m(
                 language,
-                en: "Al-Qur'an · Test Notification",
-                id: "Al-Qur'an · Uji Notifikasi",
-                nl: "Al-Qur'an · Testmelding",
-                fr: "Al-Qur'an · Notification de test",
-                de: "Al-Qur'an · Testmitteilung",
-                zh: "古兰经 · 测试通知",
-                ja: "クルアーン · テスト通知"
+                en: "Quran · Test Notification",
+                id: "Quran · Uji Notifikasi",
+                nl: "Quran · Testmelding",
+                fr: "Quran · Notification de test",
+                de: "Quran · Testmitteilung",
+                zh: "Quran · 测试通知",
+                ja: "Quran · テスト通知"
             )
             content.body = L.m(
                 language,

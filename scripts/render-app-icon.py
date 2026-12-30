@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Pure-White Light & Pure-Black Dark Illuminated Thuluth Jali Calligraphic AppIcon + Start Mark Renderer (v4.0.0)
-- Light Mode (`AppIcon-1024.png`): Pure #FFFFFF background + rich sculpted Obsidian Qalam Ink Thuluth Jali calligraphy
-- Dark Mode (`AppIcon-Dark-1024.png`): Pure #000000 background + luminous 24K Champagne-Gold Thuluth Jali calligraphy
-- Tinted Mode (`AppIcon-Tinted-1024.png`): Pure #000000 background + pure #FFFFFF monochrome Thuluth Jali calligraphy
+Pure Black & White Monochrome Illuminated Thuluth Jali Calligraphic AppIcon + Logo Pack Renderer
+- Light Mode (`AppIcon-1024.png`): Pure #FFFFFF background + whisper-subtle monochrome black filigree + pure #000000 Thuluth Jali calligraphy
+- Dark Mode (`AppIcon-Dark-1024.png`): Pure #000000 background + whisper-subtle monochrome white filigree + pure #FFFFFF Thuluth Jali calligraphy
+- Tinted Mode (`AppIcon-Tinted-1024.png`): Pure #000000 background + whisper-subtle monochrome white filigree + pure #FFFFFF Thuluth Jali calligraphy
 - Start & Loading Mark (`Resources/Assets.xcassets/ThuluthCalligraphyMark.imageset`): Crisp @2x/@3x template calligraphy mark
+- Optional `--export-logos <dir>`: Exports 2048x2048 pure B&W logos (black-on-white, white-on-black, black-transparent, white-transparent) + 1024x1024 AppIcons.
 """
 
 import json
@@ -28,50 +29,6 @@ def load_trimmed_calligraphy_mask(mask_path: str) -> Image.Image:
     if not bbox:
         raise RuntimeError(f"Empty calligraphy mask: {mask_path}")
     return clean.crop(bbox)
-
-
-def make_diagonal_gradient(size: int, stops: list[tuple[float, tuple[int, int, int]]]) -> Image.Image:
-    """Creates a smooth diagonal metallic/ink linear gradient image (top-left to bottom-right)."""
-    base_dim = 1024
-    lut_n = 2048
-    lut = []
-    for i in range(lut_n):
-        t = i / (lut_n - 1)
-        c0 = stops[0][1]
-        c1 = stops[-1][1]
-        local_t = 0.0
-        for s_idx in range(len(stops) - 1):
-            p0, col0 = stops[s_idx]
-            p1, col1 = stops[s_idx + 1]
-            if p0 <= t <= p1:
-                c0, c1 = col0, col1
-                u = (t - p0) / max(1e-6, p1 - p0)
-                local_t = u * u * (3.0 - 2.0 * u)
-                break
-        r = int(round(c0[0] + (c1[0] - c0[0]) * local_t))
-        g = int(round(c0[1] + (c1[1] - c0[1]) * local_t))
-        b = int(round(c0[2] + (c1[2] - c0[2]) * local_t))
-        lut.append((r, g, b))
-
-    buf = bytearray(base_dim * base_dim * 3)
-    vx, vy = 0.38, 0.925
-    max_proj = base_dim * (vx + vy)
-    scale = (lut_n - 1) / max_proj
-    idx = 0
-    for y in range(base_dim):
-        py = y * vy
-        for x in range(base_dim):
-            li = max(0, min(lut_n - 1, int((x * vx + py) * scale)))
-            r, g, b = lut[li]
-            buf[idx] = r
-            buf[idx + 1] = g
-            buf[idx + 2] = b
-            idx += 3
-
-    img = Image.frombytes("RGB", (base_dim, base_dim), bytes(buf)).convert("RGBA")
-    if size != base_dim:
-        img = img.resize((size, size), Image.Resampling.BICUBIC)
-    return img
 
 
 def rounded_rotated_square_points(cx: float, cy: float, half_side: float, angle_rad: float, corner_r: float, arc_steps: int = 12) -> list[tuple[float, float]]:
@@ -217,82 +174,18 @@ def render_variant(variant: str, trimmed_mask: Image.Image) -> Image.Image:
     )
 
     if variant == "light":
-        # 1. PURE CRISP WHITE (#FFFFFF) Background!
+        # 100% Pure Monochrome Black on Pure White (#FFFFFF) — exact inverse of Dark Mode
         canvas = Image.new("RGBA", (ss, ss), (255, 255, 255, 255))
-
-        # 2. Whisper-subtle Champagne-Gold Shamsa Filigree (keeps canvas dazzlingly pure white!)
         draw_shamsa_filigree(
             canvas,
-            primary_rgba=(194, 154, 78, 46),
-            secondary_rgba=(194, 154, 78, 30),
-            jewel_rgba=(198, 156, 76, 86),
+            primary_rgba=(0, 0, 0, 38),
+            secondary_rgba=(0, 0, 0, 24),
+            jewel_rgba=(0, 0, 0, 68),
         )
+        composite_tinted_mask(canvas, callig_mask, (0, 0, 0))
 
-        # 3. Delicate Airy Contact Shadow + Subtle Warm Gold Rim Relief
-        composite_tinted_mask(
-            canvas,
-            callig_mask,
-            (15, 20, 24),
-            offset=(0, int(round(7 * scale))),
-            blur_px=15 * scale,
-            opacity=0.08,
-        )
-        composite_tinted_mask(
-            canvas,
-            callig_mask,
-            (208, 168, 88),
-            offset=(int(round(1.4 * scale)), int(round(1.8 * scale))),
-            blur_px=0.4 * scale,
-            opacity=0.44,
-        )
-
-        # 4. Rich Sculptural Deep Obsidian Qalam Ink across Thuluth Jali strokes
-        ink_grad = make_diagonal_gradient(
-            ss,
-            stops=[
-                (0.00, (18, 24, 28)),
-                (0.38, (6, 8, 10)),
-                (0.74, (14, 19, 22)),
-                (1.00, (4, 5, 7)),
-            ],
-        )
-        composite_tinted_mask(canvas, callig_mask, ink_grad)
-
-    elif variant == "dark":
-        # 1. PURE PITCH BLACK (#000000) OLED Background!
-        canvas = Image.new("RGBA", (ss, ss), (0, 0, 0, 255))
-
-        # 2. Whisper-Fine Muted 24K Gold Shamsa & Rub el Hizb Filigree
-        draw_shamsa_filigree(
-            canvas,
-            primary_rgba=(226, 188, 112, 52),
-            secondary_rgba=(226, 188, 112, 34),
-            jewel_rgba=(238, 204, 131, 96),
-        )
-
-        # 3. Top-Left Luminous Pearl-Gold Specular Rim + Hand-Gilded 24K Champagne-Gold Sheen
-        composite_tinted_mask(
-            canvas,
-            callig_mask,
-            (255, 248, 228),
-            offset=(int(round(-1.2 * scale)), int(round(-1.5 * scale))),
-            blur_px=0.4 * scale,
-            opacity=0.46,
-        )
-
-        gold_grad = make_diagonal_gradient(
-            ss,
-            stops=[
-                (0.00, (254, 244, 216)),
-                (0.28, (238, 202, 128)),
-                (0.55, (202, 158, 82)),
-                (0.80, (244, 216, 150)),
-                (1.00, (208, 165, 88)),
-            ],
-        )
-        composite_tinted_mask(canvas, callig_mask, gold_grad)
-
-    elif variant == "tinted":
+    elif variant in ("dark", "tinted"):
+        # 100% Pure Monochrome White on Pure Black (#000000)
         canvas = Image.new("RGBA", (ss, ss), (0, 0, 0, 255))
         draw_shamsa_filigree(
             canvas,
@@ -305,6 +198,69 @@ def render_variant(variant: str, trimmed_mask: Image.Image) -> Image.Image:
         raise ValueError(f"Unknown variant: {variant}")
 
     return canvas.convert("RGB").resize((1024, 1024), Image.Resampling.LANCZOS)
+
+
+def export_pure_bw_logo_pack(trimmed_mask: Image.Image, logos_dir: str, light_appicon: Image.Image, dark_appicon: Image.Image):
+    """Exports standalone 2048x2048 pure Black & White logos (solid & transparent) + 1024x1024 AppIcons."""
+    os.makedirs(logos_dir, exist_ok=True)
+    ss = 2048
+    scale = ss / 1024.0
+
+    callig_mask = place_mask_on_canvas(
+        trimmed_mask,
+        canvas_size=ss,
+        target_height=724 * scale,
+        center_x=512 * scale,
+        center_y=514 * scale,
+    )
+
+    # 1. Pure Black on Pure White (2048x2048, clean logo without background ornament)
+    bw_white_bg = Image.new("RGBA", (ss, ss), (255, 255, 255, 255))
+    composite_tinted_mask(bw_white_bg, callig_mask, (0, 0, 0))
+    bw_white_bg.convert("RGB").save(
+        os.path.join(logos_dir, "quran-logo-black-on-white-2048.png"),
+        format="PNG",
+        optimize=True,
+    )
+
+    # 2. Pure White on Pure Black (2048x2048, clean logo without background ornament)
+    wb_black_bg = Image.new("RGBA", (ss, ss), (0, 0, 0, 255))
+    composite_tinted_mask(wb_black_bg, callig_mask, (255, 255, 255))
+    wb_black_bg.convert("RGB").save(
+        os.path.join(logos_dir, "quran-logo-white-on-black-2048.png"),
+        format="PNG",
+        optimize=True,
+    )
+
+    # 3. Pure Black on Transparent (2048x2048 RGBA)
+    black_trans = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+    composite_tinted_mask(black_trans, callig_mask, (0, 0, 0))
+    black_trans.save(
+        os.path.join(logos_dir, "quran-logo-black-transparent-2048.png"),
+        format="PNG",
+        optimize=True,
+    )
+
+    # 4. Pure White on Transparent (2048x2048 RGBA)
+    white_trans = Image.new("RGBA", (ss, ss), (255, 255, 255, 0))
+    composite_tinted_mask(white_trans, callig_mask, (255, 255, 255))
+    white_trans.save(
+        os.path.join(logos_dir, "quran-logo-white-transparent-2048.png"),
+        format="PNG",
+        optimize=True,
+    )
+
+    # 5 & 6. Pure Monochrome AppIcons (1024x1024 Light & Dark with subtle monochrome Shamsa filigree)
+    light_appicon.save(
+        os.path.join(logos_dir, "quran-appicon-light-bw-1024.png"),
+        format="PNG",
+        optimize=True,
+    )
+    dark_appicon.save(
+        os.path.join(logos_dir, "quran-appicon-dark-bw-1024.png"),
+        format="PNG",
+        optimize=True,
+    )
 
 
 def export_start_calligraphy_imageset(trimmed_mask: Image.Image, assets_root: str):
@@ -338,8 +294,16 @@ def export_start_calligraphy_imageset(trimmed_mask: Image.Image, assets_root: st
 
 
 def main():
-    out_dir = sys.argv[1] if len(sys.argv) > 1 else "Resources/Assets.xcassets/AppIcon.appiconset"
-    mask_path = sys.argv[2] if len(sys.argv) > 2 else "scripts/thuluth-alquran-mask.png"
+    args = sys.argv[1:]
+    logos_dir = None
+    if "--export-logos" in args:
+        idx = args.index("--export-logos")
+        if idx + 1 < len(args):
+            logos_dir = args[idx + 1]
+            del args[idx : idx + 2]
+
+    out_dir = args[0] if len(args) > 0 else "Resources/Assets.xcassets/AppIcon.appiconset"
+    mask_path = args[1] if len(args) > 1 else "scripts/thuluth-alquran-mask.png"
 
     os.makedirs(out_dir, exist_ok=True)
     trimmed = load_trimmed_calligraphy_mask(mask_path)
@@ -352,12 +316,11 @@ def main():
     dark.save(os.path.join(out_dir, "AppIcon-Dark-1024.png"), format="PNG", optimize=True)
     tinted.save(os.path.join(out_dir, "AppIcon-Tinted-1024.png"), format="PNG", optimize=True)
 
-    # Clean up legacy Light-only slices that prevented iOS 18/26 Dynamic Dark/Tinted AppIcon switching
     for fname in os.listdir(out_dir):
         if fname.endswith(".png") and fname not in ("AppIcon-1024.png", "AppIcon-Dark-1024.png", "AppIcon-Tinted-1024.png"):
             os.remove(os.path.join(out_dir, fname))
 
-    # Write iOS 18 / 26 Universal 3-Appearance Contents.json (Any=Light White, Dark=Black Gold, Tinted=Monochrome)
+    # Preserve all 4 entries: iOS Light, iOS Dark, iOS Tinted, and watchOS 1024x1024
     appicon_contents = {
         "images": [
             {
@@ -380,6 +343,12 @@ def main():
                 "platform": "ios",
                 "size": "1024x1024",
             },
+            {
+                "filename": "AppIcon-Dark-1024.png",
+                "idiom": "universal",
+                "platform": "watchos",
+                "size": "1024x1024",
+            },
         ],
         "info": {"author": "xcode", "version": 1},
     }
@@ -389,7 +358,12 @@ def main():
 
     assets_root = os.path.dirname(out_dir.rstrip("/"))
     export_start_calligraphy_imageset(trimmed, assets_root)
-    print("Rendered Pure-White Light, Pure-Black Dark, Tinted AppIcons + ThuluthCalligraphyMark imageset!")
+
+    if logos_dir:
+        export_pure_bw_logo_pack(trimmed, logos_dir, light, dark)
+        print(f"Exported pure Black & White logo pack to: {logos_dir}")
+
+    print("Rendered Pure Black & White AppIcons (iOS + watchOS) + ThuluthCalligraphyMark imageset!")
 
 
 if __name__ == "__main__":

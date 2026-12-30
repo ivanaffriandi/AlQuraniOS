@@ -352,7 +352,7 @@ final class QuranCloudSyncService: NSObject, ObservableObject, UIDocumentPickerD
                 formatter.locale = Locale(identifier: "en_US_POSIX")
                 formatter.dateFormat = "yyyy-MM-dd"
                 let dateStamp = formatter.string(from: Date())
-                let fileName = "AlQuran-Backup-\(dateStamp).qbackup"
+                let fileName = "Quran-Backup-\(dateStamp).qbackup"
                 let dstURL = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
                 do {
                     try encodedData.write(to: dstURL, options: .atomic)

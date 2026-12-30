@@ -17,7 +17,7 @@
 		<string>en</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>Al-Qur'an</string>
+	<string>Quran</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -46,13 +46,13 @@
 		<false/>
 	</dict>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Allow Al-Qur'an to access photos you choose to attach to your personal notes.</string>
+	<string>Allow Quran to access photos you choose to attach to your personal notes.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Allow Al-Qur'an to record personal voice notes and listen to your Hifz recitation.</string>
+	<string>Allow Quran to record personal voice notes and listen to your Hifz recitation.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Allow Al-Qur'an to recognize your Arabic recitation in real time during Hifz Voice Reveal.</string>
+	<string>Allow Quran to recognize your Arabic recitation in real time during Hifz Voice Reveal.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Allow Al-Qur'an to find accurate Qibla direction and local prayer times.</string>
+	<string>Allow Quran to find accurate Qibla direction and local prayer times.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>AmiriQuran-Regular.ttf</string>

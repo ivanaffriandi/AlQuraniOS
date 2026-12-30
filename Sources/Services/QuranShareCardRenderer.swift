@@ -165,7 +165,7 @@ enum QuranShareCardRenderer {
             backdrop: .opticalHorizon,
             aspect: .card4x5
         ) {
-            presentPNGShare(image: img, fileNamePrefix: "AlQuran-Journal")
+            presentPNGShare(image: img, fileNamePrefix: "Quran-Journal")
             return
         }
         var lines: [String] = []
@@ -189,7 +189,7 @@ enum QuranShareCardRenderer {
     }
 
     /// Exports via a real `.png` file URL so iMessage, AirDrop, Save Image, & Telegram preserve 100% alpha transparency and crispness.
-    static func presentPNGShare(image: UIImage, fileNamePrefix: String = "AlQuran-Card") {
+    static func presentPNGShare(image: UIImage, fileNamePrefix: String = "Quran-Card") {
         if let pngData = image.pngData() {
             let tempDir = FileManager.default.temporaryDirectory
             let cleanURL = tempDir.appendingPathComponent("\(fileNamePrefix).png")
@@ -464,7 +464,7 @@ struct QuranShareCardStudioView: View {
                     } else {
                         _ = QuranShareCardRenderer.copyLosslessPNGToPasteboard(image: img)
                         store.showToast(L.storyReadyToast(lang))
-                        QuranShareCardRenderer.presentPNGShare(image: img, fileNamePrefix: "AlQuran-Story")
+                        QuranShareCardRenderer.presentPNGShare(image: img, fileNamePrefix: "Quran-Story")
                     }
                 } label: {
                     HStack(spacing: 5.5) {
@@ -486,7 +486,7 @@ struct QuranShareCardStudioView: View {
                     QuranHaptics.selection()
                     QuranShareCardRenderer.presentPNGShare(
                         image: img,
-                        fileNamePrefix: backdrop == .transparentSticker ? "AlQuran-Sticker" : "AlQuran-Card"
+                        fileNamePrefix: backdrop == .transparentSticker ? "Quran-Sticker" : "Quran-Card"
                     )
                 } label: {
                     HStack(spacing: 6) {
@@ -731,7 +731,7 @@ private struct ShareVerseCardView: View {
                 .frame(height: 15.5)
                 .foregroundStyle(t.primaryInk.opacity(isDark ? 0.86 : 0.80))
 
-            Text("Al-Qur'an")
+            Text("Quran")
                 .font(.system(size: 11.8, weight: .semibold))
                 .tracking(-0.1)
                 .foregroundStyle(t.primaryInk.opacity(0.84))
@@ -965,7 +965,7 @@ private struct ShareNoteCardView: View {
                         .foregroundStyle(t.primaryInk)
                         .lineLimit(2)
                 } else {
-                    Text("Al-Qur'an · \(L.savedTitle(language))")
+                    Text("Quran · \(L.savedTitle(language))")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(t.secondaryInk)
                 }
@@ -1105,7 +1105,7 @@ private struct ShareNoteCardView: View {
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(accent)
                 } else {
-                    Text("Al-Qur'an")
+                    Text("Quran")
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(t.secondaryInk)
                 }

@@ -913,7 +913,7 @@ struct WatchSurahReaderView: View {
                         WatchHaptics.click(enabled: cfg.crownHapticsEnabled)
                         showSurahQuickPicker = true
                     } label: {
-                        Text(activeSurah?.name ?? "Al-Qur'an")
+                        Text(activeSurah?.name ?? "Quran")
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(p.primaryInk)
                             .lineLimit(1)

@@ -640,7 +640,7 @@ struct QuranHeaderBrandMark: View {
         let t = theme.tokens
         HStack(spacing: 8.5) {
             QuranBrandMarkIcon(size: 23, pageColor: t.accent, starColor: t.softGold)
-            Text("Al-Qur'an")
+            Text("Quran")
                 .font(.system(size: 19, weight: .semibold))
                 .tracking(-0.4)
                 .foregroundStyle(t.primaryInk)

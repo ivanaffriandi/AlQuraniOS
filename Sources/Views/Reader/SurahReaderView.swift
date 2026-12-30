@@ -1475,8 +1475,8 @@ struct SurahReaderView: View {
         let lang = store.language
         let isPureTranslation = (displayMode == .translationOnly || !store.showArabic)
         let headerTitle = isPureTranslation
-            ? (surah?.meaning(for: lang) ?? "Al-Qur'an")
-            : (surah?.name ?? "Al-Qur'an")
+            ? (surah?.meaning(for: lang) ?? "Quran")
+            : (surah?.name ?? "Quran")
         let headerSubtitle: String = {
             if isInSurahTafsirMode {
                 return "\(L.tafsirTitle(lang)) · \(L.verse(lang)) \(tafsirStudyAyahNumber)/\(surah?.ayahCount ?? 1)"

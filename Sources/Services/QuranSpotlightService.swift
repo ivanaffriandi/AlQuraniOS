@@ -214,7 +214,7 @@ final class QuranSpotlightService: @unchecked Sendable {
                     return []
                 }()
 
-                let title = j == 30 ? "Juz 30 · Juz 'Amma" : "Juz \(j) · Al-Qur'an"
+                let title = j == 30 ? "Juz 30 · Juz 'Amma" : "Juz \(j) · Quran"
                 let desc = "Mulai dari \(sName) ayat \(aNum) · Halaman \(startAyah?.page ?? 1)"
                 let attr = self.makeAttributeSet(
                     title: title,
@@ -331,10 +331,10 @@ final class QuranSpotlightService: @unchecked Sendable {
         let rawLang = UserDefaults.standard.string(forKey: "quran.language") ?? "id"
         let lang = AppLanguage(rawValue: rawLang) ?? .indonesian
         let bmLabel = L.bookmarked(lang)
-        let bmDesc = L.m(lang, en: "Saved verse in Al-Qur'an", id: "Ayat tersimpan di Al-Qur'an", nl: "Opgeslagen vers in Al-Qur'an", fr: "Verset enregistré dans Al-Qur'an", de: "Gespeicherter Vers im Al-Qur'an", zh: "古兰经已收藏经文", ja: "クルアーンの保存済み聖句")
+        let bmDesc = L.m(lang, en: "Saved verse in Quran", id: "Ayat tersimpan di Quran", nl: "Opgeslagen vers in Quran", fr: "Verset enregistré dans Quran", de: "Gespeicherter Vers in Quran", zh: "Quran 已收藏经文", ja: "Quran の保存済み聖句")
         let hlLabel = L.filterAll(lang)
         let noteDefaultTitle = L.tabSaved(lang)
-        let noteDesc = L.m(lang, en: "Al-Qur'an Journal Note", id: "Catatan Jurnal Al-Qur'an", nl: "Al-Qur'an Dagboeknotitie", fr: "Note de journal Al-Qur'an", de: "Al-Qur'an Journalnotiz", zh: "古兰经札记", ja: "クルアーンのジャーナルノート")
+        let noteDesc = L.m(lang, en: "Quran Journal Note", id: "Catatan Jurnal Quran", nl: "Quran Dagboeknotitie", fr: "Note de journal Quran", de: "Quran Journalnotiz", zh: "Quran 札记", ja: "Quran のジャーナルノート")
         let agendaLabel = L.tabAgenda(lang)
         let doneLabel = L.m(lang, en: "Completed", id: "Selesai", nl: "Voltooid", fr: "Terminé", de: "Erledigt", zh: "已完成", ja: "完了")
         let surahPrefix = L.scopeSurah(lang)

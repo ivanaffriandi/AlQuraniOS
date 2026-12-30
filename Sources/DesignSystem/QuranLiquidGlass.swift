@@ -25,11 +25,11 @@ enum QuranAppVersion {
     }
 
     static var diagnosticsLine: String {
-        "App: Al-Qur'an v\(marketing) (Build \(build))"
+        "App: Quran v\(marketing) (Build \(build))"
     }
 
     static var reportSubjectTag: String {
-        "[Al-Qur'an v\(marketing)]"
+        "[Quran v\(marketing)]"
     }
 }
 
