@@ -1256,6 +1256,8 @@ struct ThemeAtelierPageView: View {
         let et = option.previewTokens(isDark: isDark)
         let badgeText: String? = {
             switch option {
+            case .cobalt:
+                return L.m(lang, en: "Default", id: "Bawaan", ms: "Lalai")
             case .jumuah:
                 return L.m(lang, en: "Friday", id: "Jum'at", nl: "Vrijdag", fr: "Vendredi", de: "Freitag", zh: "主麻", ja: "金曜")
             case .ramadan, .eid:

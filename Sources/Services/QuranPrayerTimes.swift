@@ -795,7 +795,7 @@ struct QuranWatchCustomizationConfig: Codable, Equatable, Hashable, Sendable {
 struct QuranWidgetSyncSnapshot: Codable, Sendable {
     var updatedAt: Double = Date().timeIntervalSince1970
     var languageRaw: String = "en"
-    var themeRaw: String = "ivory"
+    var themeRaw: String = "cobalt"
     var appearanceRaw: String = "system"
     var prayerCityPresetID: String = PrayerCityPreset.autoID
     var gpsHasFix: Bool = false
@@ -1161,7 +1161,7 @@ enum QuranWidgetSharedBridge {
         var snap = QuranWidgetSyncSnapshot()
         snap.updatedAt = ud.double(forKey: "widget.updatedAt")
         snap.languageRaw = ud.string(forKey: "widget.language") ?? "en"
-        snap.themeRaw = ud.string(forKey: "widget.themeRaw") ?? "ivory"
+        snap.themeRaw = ud.string(forKey: "widget.themeRaw") ?? "cobalt"
         snap.appearanceRaw = ud.string(forKey: "widget.appearanceRaw") ?? "system"
         snap.prayerCityPresetID = ud.string(forKey: "widget.prayerCityPresetID") ?? PrayerCityPreset.autoID
         snap.gpsHasFix = ud.bool(forKey: "alquran.gpsHasFix")

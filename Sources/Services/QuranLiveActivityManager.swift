@@ -35,7 +35,7 @@ final class QuranLiveActivityManager: ObservableObject {
         readPagesTodayCount: Int = 0,
         dailyPageGoal: Int = 4,
         fastedToday: Bool = false,
-        themeRaw: String = "ivory",
+        themeRaw: String = "cobalt",
         appearanceRaw: String = "system"
     ) {
         refreshSystemAuthorization()
@@ -168,7 +168,7 @@ final class QuranLiveActivityManager: ObservableObject {
 
         let resolvedTheme = themeRaw
             ?? UserDefaults.standard.string(forKey: QuranAppTheme.storageKey)
-            ?? "ivory"
+            ?? "cobalt"
         let resolvedAppearance = appearanceRaw
             ?? UserDefaults.standard.string(forKey: AppearanceMode.storageKey)
             ?? "system"

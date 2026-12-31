@@ -3772,134 +3772,134 @@ struct QuranThemeHorizonPreview: View {
 
         let palette: (topL: Color, topR: Color, midL: Color, center: Color, midR: Color, botL: Color, botC: Color, botR: Color) = {
             switch edition {
+            case .cobalt:
+                return isDark
+                    ? (Color(red: 0.03, green: 0.08, blue: 0.26), Color(red: 0.10, green: 0.28, blue: 0.72),
+                       Color(red: 0.05, green: 0.16, blue: 0.46), Color(red: 0.14, green: 0.36, blue: 0.88), Color(red: 0.18, green: 0.42, blue: 0.78),
+                       Color(red: 0.03, green: 0.07, blue: 0.24), Color(red: 0.11, green: 0.29, blue: 0.70), Color(red: 0.06, green: 0.15, blue: 0.40))
+                    : (Color(red: 0.70, green: 0.80, blue: 1.00), Color(red: 0.64, green: 0.77, blue: 0.99),
+                       Color(red: 0.52, green: 0.68, blue: 0.98), Color(red: 0.84, green: 0.90, blue: 1.00), Color(red: 0.55, green: 0.70, blue: 0.98),
+                       Color(red: 0.20, green: 0.43, blue: 0.95), Color(red: 0.36, green: 0.57, blue: 0.97), Color(red: 0.26, green: 0.47, blue: 0.94))
             case .ivory:
                 return isDark
-                    ? (Color(white: 0.02), Color(white: 0.11),
-                       Color(white: 0.05), Color(white: 0.15), Color(white: 0.09),
-                       Color(white: 0.02), Color(white: 0.07), Color(white: 0.03))
-                    : (Color(white: 0.99), Color(white: 0.96),
-                       Color(white: 0.95), Color(white: 1.00), Color(white: 0.94),
-                       Color(white: 0.90), Color(white: 0.92), Color(white: 0.89))
+                    ? (Color.black, Color(white: 0.16),
+                       Color(white: 0.03), Color(white: 0.22), Color(white: 0.12),
+                       Color.black, Color(white: 0.09), Color(white: 0.01))
+                    : (Color.white, Color(white: 0.96),
+                       Color(white: 0.90), Color.white, Color(white: 0.88),
+                       Color(white: 0.79), Color(white: 0.85), Color(white: 0.77))
             case .linen:
                 return isDark
-                    ? (Color(red: 0.19, green: 0.12, blue: 0.10), Color(red: 0.27, green: 0.17, blue: 0.13),
-                       Color(red: 0.28, green: 0.18, blue: 0.13), Color(red: 0.44, green: 0.27, blue: 0.18), Color(red: 0.34, green: 0.21, blue: 0.15),
-                       Color(red: 0.17, green: 0.11, blue: 0.09), Color(red: 0.38, green: 0.23, blue: 0.15), Color(red: 0.19, green: 0.12, blue: 0.10))
-                    : (Color(red: 0.95, green: 0.90, blue: 0.85), Color(red: 0.94, green: 0.87, blue: 0.80),
-                       Color(red: 0.92, green: 0.83, blue: 0.75), Color(red: 0.98, green: 0.92, blue: 0.86), Color(red: 0.92, green: 0.84, blue: 0.76),
-                       Color(red: 0.84, green: 0.74, blue: 0.64), Color(red: 0.89, green: 0.78, blue: 0.68), Color(red: 0.83, green: 0.73, blue: 0.64))
+                    ? (Color(red: 0.20, green: 0.12, blue: 0.09), Color(red: 0.32, green: 0.19, blue: 0.13),
+                       Color(red: 0.28, green: 0.17, blue: 0.12), Color(red: 0.48, green: 0.29, blue: 0.18), Color(red: 0.40, green: 0.24, blue: 0.15),
+                       Color(red: 0.18, green: 0.11, blue: 0.08), Color(red: 0.38, green: 0.22, blue: 0.14), Color(red: 0.22, green: 0.13, blue: 0.10))
+                    : (Color(red: 0.92, green: 0.83, blue: 0.74), Color(red: 0.89, green: 0.79, blue: 0.69),
+                       Color(red: 0.86, green: 0.74, blue: 0.63), Color(red: 0.96, green: 0.89, blue: 0.80), Color(red: 0.85, green: 0.72, blue: 0.60),
+                       Color(red: 0.76, green: 0.60, blue: 0.47), Color(red: 0.82, green: 0.67, blue: 0.54), Color(red: 0.74, green: 0.58, blue: 0.46))
             case .ink:
                 return isDark
                     ? (Color(red: 0.08, green: 0.09, blue: 0.11), Color(red: 0.16, green: 0.17, blue: 0.21),
                        Color(red: 0.12, green: 0.13, blue: 0.16), Color(red: 0.21, green: 0.22, blue: 0.27), Color(red: 0.17, green: 0.18, blue: 0.22),
                        Color(red: 0.08, green: 0.09, blue: 0.11), Color(red: 0.15, green: 0.16, blue: 0.20), Color(red: 0.10, green: 0.11, blue: 0.14))
-                    : (Color(red: 0.96, green: 0.96, blue: 0.95), Color(red: 0.93, green: 0.93, blue: 0.91),
-                       Color(red: 0.94, green: 0.94, blue: 0.92), Color(red: 0.99, green: 0.98, blue: 0.97), Color(red: 0.91, green: 0.91, blue: 0.89),
-                       Color(red: 0.86, green: 0.86, blue: 0.84), Color(red: 0.89, green: 0.89, blue: 0.87), Color(red: 0.85, green: 0.85, blue: 0.83))
+                    : (Color(red: 0.94, green: 0.94, blue: 0.92), Color(red: 0.91, green: 0.91, blue: 0.89),
+                       Color(red: 0.89, green: 0.89, blue: 0.86), Color(red: 0.98, green: 0.97, blue: 0.95), Color(red: 0.87, green: 0.87, blue: 0.84),
+                       Color(red: 0.80, green: 0.80, blue: 0.77), Color(red: 0.84, green: 0.84, blue: 0.81), Color(red: 0.79, green: 0.79, blue: 0.76))
             case .madinah:
                 return isDark
-                    ? (Color(red: 0.07, green: 0.20, blue: 0.15), Color(red: 0.18, green: 0.36, blue: 0.27),
-                       Color(red: 0.11, green: 0.28, blue: 0.21), Color(red: 0.22, green: 0.43, blue: 0.31), Color(red: 0.36, green: 0.40, blue: 0.24),
-                       Color(red: 0.08, green: 0.20, blue: 0.15), Color(red: 0.38, green: 0.34, blue: 0.19), Color(red: 0.10, green: 0.22, blue: 0.16))
-                    : (Color(red: 0.87, green: 0.93, blue: 0.87), Color(red: 0.92, green: 0.91, blue: 0.80),
-                       Color(red: 0.81, green: 0.90, blue: 0.82), Color(red: 0.95, green: 0.95, blue: 0.87), Color(red: 0.95, green: 0.87, blue: 0.70),
-                       Color(red: 0.70, green: 0.83, blue: 0.74), Color(red: 0.90, green: 0.81, blue: 0.62), Color(red: 0.75, green: 0.83, blue: 0.73))
+                    ? (Color(red: 0.05, green: 0.22, blue: 0.16), Color(red: 0.18, green: 0.44, blue: 0.31),
+                       Color(red: 0.09, green: 0.32, blue: 0.23), Color(red: 0.20, green: 0.50, blue: 0.36), Color(red: 0.42, green: 0.40, blue: 0.20),
+                       Color(red: 0.06, green: 0.24, blue: 0.17), Color(red: 0.34, green: 0.35, blue: 0.18), Color(red: 0.12, green: 0.28, blue: 0.20))
+                    : (Color(red: 0.76, green: 0.89, blue: 0.79), Color(red: 0.89, green: 0.84, blue: 0.65),
+                       Color(red: 0.67, green: 0.85, blue: 0.74), Color(red: 0.93, green: 0.92, blue: 0.80), Color(red: 0.92, green: 0.79, blue: 0.54),
+                       Color(red: 0.50, green: 0.76, blue: 0.62), Color(red: 0.86, green: 0.73, blue: 0.47), Color(red: 0.58, green: 0.77, blue: 0.62))
             case .orange:
                 return isDark
-                    ? (Color(red: 0.13, green: 0.04, blue: 0.02), Color(red: 0.52, green: 0.16, blue: 0.08),
-                       Color(red: 0.28, green: 0.08, blue: 0.04), Color(red: 0.68, green: 0.21, blue: 0.10), Color(red: 0.56, green: 0.20, blue: 0.09),
-                       Color(red: 0.11, green: 0.03, blue: 0.02), Color(red: 0.48, green: 0.15, blue: 0.07), Color(red: 0.24, green: 0.07, blue: 0.04))
-                    : (Color(red: 0.95, green: 0.49, blue: 0.34), Color(red: 0.87, green: 0.29, blue: 0.16),
-                       Color(red: 0.90, green: 0.35, blue: 0.20), Color(red: 0.99, green: 0.72, blue: 0.56), Color(red: 0.93, green: 0.42, blue: 0.22),
-                       Color(red: 0.84, green: 0.26, blue: 0.14), Color(red: 0.89, green: 0.33, blue: 0.17), Color(red: 0.80, green: 0.23, blue: 0.12))
+                    ? (Color(red: 0.18, green: 0.05, blue: 0.02), Color(red: 0.66, green: 0.20, blue: 0.09),
+                       Color(red: 0.36, green: 0.10, blue: 0.05), Color(red: 0.82, green: 0.26, blue: 0.13), Color(red: 0.68, green: 0.24, blue: 0.10),
+                       Color(red: 0.15, green: 0.04, blue: 0.02), Color(red: 0.58, green: 0.18, blue: 0.08), Color(red: 0.30, green: 0.09, blue: 0.04))
+                    : (Color(red: 0.92, green: 0.38, blue: 0.22), Color(red: 0.80, green: 0.22, blue: 0.11),
+                       Color(red: 0.85, green: 0.27, blue: 0.14), Color(red: 0.98, green: 0.56, blue: 0.36), Color(red: 0.89, green: 0.34, blue: 0.16),
+                       Color(red: 0.76, green: 0.20, blue: 0.10), Color(red: 0.86, green: 0.28, blue: 0.15), Color(red: 0.71, green: 0.17, blue: 0.08))
             case .fuchsia:
                 return isDark
-                    ? (Color(red: 0.12, green: 0.03, blue: 0.10), Color(red: 0.40, green: 0.06, blue: 0.29),
-                       Color(red: 0.26, green: 0.05, blue: 0.19), Color(red: 0.60, green: 0.08, blue: 0.42), Color(red: 0.50, green: 0.13, blue: 0.35),
-                       Color(red: 0.11, green: 0.03, blue: 0.09), Color(red: 0.45, green: 0.08, blue: 0.32), Color(red: 0.21, green: 0.04, blue: 0.16))
-                    : (Color(red: 0.99, green: 0.87, blue: 0.94), Color(red: 0.98, green: 0.79, blue: 0.89),
-                       Color(red: 0.96, green: 0.72, blue: 0.87), Color(red: 1.00, green: 0.92, blue: 0.97), Color(red: 0.96, green: 0.68, blue: 0.82),
-                       Color(red: 0.93, green: 0.36, blue: 0.71), Color(red: 0.95, green: 0.52, blue: 0.76), Color(red: 0.90, green: 0.41, blue: 0.71))
+                    ? (Color(red: 0.16, green: 0.03, blue: 0.12), Color(red: 0.50, green: 0.07, blue: 0.36),
+                       Color(red: 0.29, green: 0.04, blue: 0.21), Color(red: 0.70, green: 0.09, blue: 0.48), Color(red: 0.58, green: 0.14, blue: 0.40),
+                       Color(red: 0.14, green: 0.03, blue: 0.11), Color(red: 0.50, green: 0.08, blue: 0.35), Color(red: 0.25, green: 0.04, blue: 0.19))
+                    : (Color(red: 0.97, green: 0.72, blue: 0.87), Color(red: 0.96, green: 0.66, blue: 0.82),
+                       Color(red: 0.94, green: 0.48, blue: 0.76), Color(red: 0.99, green: 0.82, blue: 0.92), Color(red: 0.95, green: 0.46, blue: 0.72),
+                       Color(red: 0.92, green: 0.14, blue: 0.63), Color(red: 0.95, green: 0.34, blue: 0.69), Color(red: 0.86, green: 0.18, blue: 0.60))
             case .crimson:
                 return isDark
-                    ? (Color(red: 0.13, green: 0.03, blue: 0.06), Color(red: 0.40, green: 0.06, blue: 0.16),
-                       Color(red: 0.26, green: 0.05, blue: 0.11), Color(red: 0.58, green: 0.09, blue: 0.22), Color(red: 0.49, green: 0.15, blue: 0.19),
-                       Color(red: 0.12, green: 0.03, blue: 0.05), Color(red: 0.45, green: 0.09, blue: 0.18), Color(red: 0.21, green: 0.04, blue: 0.09))
-                    : (Color(red: 0.99, green: 0.89, blue: 0.91), Color(red: 0.98, green: 0.81, blue: 0.84),
-                       Color(red: 0.96, green: 0.75, blue: 0.80), Color(red: 1.00, green: 0.93, blue: 0.95), Color(red: 0.96, green: 0.71, blue: 0.71),
-                       Color(red: 0.88, green: 0.33, blue: 0.47), Color(red: 0.93, green: 0.51, blue: 0.56), Color(red: 0.86, green: 0.38, blue: 0.48))
-            case .cobalt:
-                return isDark
-                    ? (Color(red: 0.03, green: 0.07, blue: 0.21), Color(red: 0.09, green: 0.22, blue: 0.56),
-                       Color(red: 0.05, green: 0.15, blue: 0.40), Color(red: 0.13, green: 0.33, blue: 0.76), Color(red: 0.17, green: 0.38, blue: 0.70),
-                       Color(red: 0.03, green: 0.06, blue: 0.19), Color(red: 0.11, green: 0.27, blue: 0.62), Color(red: 0.05, green: 0.12, blue: 0.32))
-                    : (Color(red: 0.85, green: 0.90, blue: 1.00), Color(red: 0.79, green: 0.86, blue: 0.99),
-                       Color(red: 0.74, green: 0.83, blue: 0.99), Color(red: 0.93, green: 0.96, blue: 1.00), Color(red: 0.76, green: 0.84, blue: 0.98),
-                       Color(red: 0.36, green: 0.55, blue: 0.96), Color(red: 0.52, green: 0.68, blue: 0.97), Color(red: 0.42, green: 0.59, blue: 0.95))
+                    ? (Color(red: 0.17, green: 0.03, blue: 0.06), Color(red: 0.50, green: 0.07, blue: 0.19),
+                       Color(red: 0.29, green: 0.04, blue: 0.11), Color(red: 0.68, green: 0.09, blue: 0.25), Color(red: 0.56, green: 0.15, blue: 0.21),
+                       Color(red: 0.15, green: 0.03, blue: 0.06), Color(red: 0.49, green: 0.09, blue: 0.19), Color(red: 0.25, green: 0.04, blue: 0.10))
+                    : (Color(red: 0.97, green: 0.74, blue: 0.79), Color(red: 0.96, green: 0.68, blue: 0.70),
+                       Color(red: 0.93, green: 0.52, blue: 0.62), Color(red: 0.99, green: 0.84, blue: 0.87), Color(red: 0.94, green: 0.52, blue: 0.56),
+                       Color(red: 0.84, green: 0.15, blue: 0.31), Color(red: 0.91, green: 0.34, blue: 0.43), Color(red: 0.80, green: 0.19, blue: 0.32))
             case .violet:
                 return isDark
-                    ? (Color(red: 0.09, green: 0.04, blue: 0.20), Color(red: 0.27, green: 0.10, blue: 0.54),
-                       Color(red: 0.17, green: 0.07, blue: 0.38), Color(red: 0.41, green: 0.16, blue: 0.74), Color(red: 0.45, green: 0.19, blue: 0.62),
-                       Color(red: 0.08, green: 0.03, blue: 0.18), Color(red: 0.33, green: 0.13, blue: 0.60), Color(red: 0.15, green: 0.06, blue: 0.30))
-                    : (Color(red: 0.90, green: 0.87, blue: 1.00), Color(red: 0.86, green: 0.80, blue: 0.99),
-                       Color(red: 0.81, green: 0.74, blue: 0.98), Color(red: 0.95, green: 0.93, blue: 1.00), Color(red: 0.87, green: 0.75, blue: 0.96),
-                       Color(red: 0.58, green: 0.42, blue: 0.94), Color(red: 0.73, green: 0.57, blue: 0.96), Color(red: 0.62, green: 0.47, blue: 0.93))
+                    ? (Color(red: 0.11, green: 0.04, blue: 0.25), Color(red: 0.36, green: 0.13, blue: 0.70),
+                       Color(red: 0.21, green: 0.07, blue: 0.45), Color(red: 0.50, green: 0.18, blue: 0.88), Color(red: 0.54, green: 0.20, blue: 0.72),
+                       Color(red: 0.10, green: 0.03, blue: 0.23), Color(red: 0.39, green: 0.15, blue: 0.72), Color(red: 0.19, green: 0.06, blue: 0.38))
+                    : (Color(red: 0.82, green: 0.74, blue: 0.99), Color(red: 0.80, green: 0.68, blue: 0.97),
+                       Color(red: 0.68, green: 0.56, blue: 0.97), Color(red: 0.91, green: 0.86, blue: 1.00), Color(red: 0.78, green: 0.59, blue: 0.95),
+                       Color(red: 0.46, green: 0.25, blue: 0.92), Color(red: 0.62, green: 0.42, blue: 0.95), Color(red: 0.50, green: 0.31, blue: 0.90))
             case .mist:
                 return isDark
-                    ? (Color(red: 0.08, green: 0.18, blue: 0.34), Color(red: 0.19, green: 0.38, blue: 0.58),
-                       Color(red: 0.12, green: 0.28, blue: 0.48), Color(red: 0.24, green: 0.49, blue: 0.70), Color(red: 0.30, green: 0.53, blue: 0.72),
-                       Color(red: 0.09, green: 0.20, blue: 0.37), Color(red: 0.24, green: 0.43, blue: 0.62), Color(red: 0.12, green: 0.24, blue: 0.42))
-                    : (Color(red: 0.77, green: 0.87, blue: 0.97), Color(red: 0.83, green: 0.91, blue: 0.98),
-                       Color(red: 0.73, green: 0.84, blue: 0.96), Color(red: 0.93, green: 0.96, blue: 0.99), Color(red: 0.85, green: 0.90, blue: 0.96),
-                       Color(red: 0.61, green: 0.76, blue: 0.91), Color(red: 0.82, green: 0.86, blue: 0.89), Color(red: 0.67, green: 0.80, blue: 0.92))
+                    ? (Color(red: 0.06, green: 0.19, blue: 0.38), Color(red: 0.18, green: 0.46, blue: 0.70),
+                       Color(red: 0.10, green: 0.30, blue: 0.52), Color(red: 0.22, green: 0.55, blue: 0.82), Color(red: 0.28, green: 0.60, blue: 0.84),
+                       Color(red: 0.07, green: 0.21, blue: 0.42), Color(red: 0.20, green: 0.47, blue: 0.69), Color(red: 0.11, green: 0.30, blue: 0.53))
+                    : (Color(red: 0.68, green: 0.82, blue: 0.97), Color(red: 0.74, green: 0.86, blue: 0.98),
+                       Color(red: 0.60, green: 0.77, blue: 0.96), Color(red: 0.86, green: 0.93, blue: 0.99), Color(red: 0.74, green: 0.85, blue: 0.96),
+                       Color(red: 0.44, green: 0.67, blue: 0.91), Color(red: 0.64, green: 0.78, blue: 0.92), Color(red: 0.50, green: 0.71, blue: 0.91))
             case .sage:
                 return isDark
-                    ? (Color(red: 0.09, green: 0.21, blue: 0.17), Color(red: 0.20, green: 0.38, blue: 0.30),
-                       Color(red: 0.14, green: 0.30, blue: 0.24), Color(red: 0.26, green: 0.48, blue: 0.37), Color(red: 0.30, green: 0.46, blue: 0.35),
-                       Color(red: 0.09, green: 0.21, blue: 0.17), Color(red: 0.24, green: 0.39, blue: 0.30), Color(red: 0.12, green: 0.23, blue: 0.18))
-                    : (Color(red: 0.78, green: 0.89, blue: 0.83), Color(red: 0.84, green: 0.91, blue: 0.85),
-                       Color(red: 0.74, green: 0.86, blue: 0.79), Color(red: 0.93, green: 0.96, blue: 0.92), Color(red: 0.87, green: 0.90, blue: 0.82),
-                       Color(red: 0.63, green: 0.77, blue: 0.69), Color(red: 0.82, green: 0.85, blue: 0.75), Color(red: 0.68, green: 0.79, blue: 0.72))
+                    ? (Color(red: 0.06, green: 0.22, blue: 0.16), Color(red: 0.19, green: 0.46, blue: 0.34),
+                       Color(red: 0.11, green: 0.33, blue: 0.24), Color(red: 0.24, green: 0.55, blue: 0.41), Color(red: 0.30, green: 0.53, blue: 0.37),
+                       Color(red: 0.06, green: 0.22, blue: 0.16), Color(red: 0.21, green: 0.44, blue: 0.32), Color(red: 0.11, green: 0.29, blue: 0.21))
+                    : (Color(red: 0.70, green: 0.86, blue: 0.76), Color(red: 0.76, green: 0.88, blue: 0.79),
+                       Color(red: 0.63, green: 0.81, blue: 0.69), Color(red: 0.87, green: 0.94, blue: 0.88), Color(red: 0.78, green: 0.85, blue: 0.72),
+                       Color(red: 0.48, green: 0.71, blue: 0.58), Color(red: 0.68, green: 0.78, blue: 0.64), Color(red: 0.54, green: 0.73, blue: 0.62))
             case .dusk:
                 return isDark
-                    ? (Color(red: 0.14, green: 0.11, blue: 0.30), Color(red: 0.29, green: 0.21, blue: 0.50),
-                       Color(red: 0.20, green: 0.17, blue: 0.40), Color(red: 0.41, green: 0.28, blue: 0.58), Color(red: 0.50, green: 0.31, blue: 0.48),
-                       Color(red: 0.15, green: 0.12, blue: 0.29), Color(red: 0.42, green: 0.27, blue: 0.40), Color(red: 0.18, green: 0.14, blue: 0.31))
-                    : (Color(red: 0.81, green: 0.78, blue: 0.94), Color(red: 0.87, green: 0.82, blue: 0.93),
-                       Color(red: 0.77, green: 0.74, blue: 0.90), Color(red: 0.93, green: 0.89, blue: 0.96), Color(red: 0.95, green: 0.79, blue: 0.76),
-                       Color(red: 0.67, green: 0.64, blue: 0.82), Color(red: 0.89, green: 0.73, blue: 0.68), Color(red: 0.73, green: 0.68, blue: 0.83))
+                    ? (Color(red: 0.14, green: 0.10, blue: 0.34), Color(red: 0.34, green: 0.24, blue: 0.62),
+                       Color(red: 0.21, green: 0.16, blue: 0.45), Color(red: 0.46, green: 0.30, blue: 0.70), Color(red: 0.58, green: 0.33, blue: 0.56),
+                       Color(red: 0.14, green: 0.10, blue: 0.32), Color(red: 0.45, green: 0.27, blue: 0.46), Color(red: 0.22, green: 0.15, blue: 0.37))
+                    : (Color(red: 0.74, green: 0.69, blue: 0.93), Color(red: 0.80, green: 0.72, blue: 0.91),
+                       Color(red: 0.67, green: 0.62, blue: 0.90), Color(red: 0.88, green: 0.83, blue: 0.95), Color(red: 0.91, green: 0.67, blue: 0.65),
+                       Color(red: 0.54, green: 0.49, blue: 0.79), Color(red: 0.83, green: 0.60, blue: 0.58), Color(red: 0.60, green: 0.54, blue: 0.79))
             case .dune:
                 return isDark
-                    ? (Color(red: 0.20, green: 0.13, blue: 0.11), Color(red: 0.38, green: 0.24, blue: 0.16),
-                       Color(red: 0.29, green: 0.19, blue: 0.13), Color(red: 0.52, green: 0.32, blue: 0.18), Color(red: 0.59, green: 0.37, blue: 0.19),
-                       Color(red: 0.18, green: 0.12, blue: 0.09), Color(red: 0.45, green: 0.27, blue: 0.15), Color(red: 0.21, green: 0.14, blue: 0.10))
-                    : (Color(red: 0.92, green: 0.86, blue: 0.75), Color(red: 0.95, green: 0.85, blue: 0.71),
-                       Color(red: 0.89, green: 0.79, blue: 0.64), Color(red: 0.98, green: 0.91, blue: 0.80), Color(red: 0.97, green: 0.78, blue: 0.52),
-                       Color(red: 0.78, green: 0.64, blue: 0.46), Color(red: 0.92, green: 0.71, blue: 0.44), Color(red: 0.81, green: 0.67, blue: 0.48))
+                    ? (Color(red: 0.22, green: 0.13, blue: 0.08), Color(red: 0.48, green: 0.29, blue: 0.14),
+                       Color(red: 0.33, green: 0.19, blue: 0.10), Color(red: 0.62, green: 0.38, blue: 0.17), Color(red: 0.70, green: 0.43, blue: 0.18),
+                       Color(red: 0.20, green: 0.12, blue: 0.07), Color(red: 0.51, green: 0.29, blue: 0.12), Color(red: 0.29, green: 0.17, blue: 0.09))
+                    : (Color(red: 0.91, green: 0.80, blue: 0.63), Color(red: 0.93, green: 0.79, blue: 0.59),
+                       Color(red: 0.87, green: 0.72, blue: 0.50), Color(red: 0.96, green: 0.87, blue: 0.71), Color(red: 0.95, green: 0.69, blue: 0.37),
+                       Color(red: 0.74, green: 0.56, blue: 0.33), Color(red: 0.89, green: 0.62, blue: 0.30), Color(red: 0.77, green: 0.58, blue: 0.35))
             case .jumuah:
                 return isDark
-                    ? (Color(red: 0.016, green: 0.090, blue: 0.067), Color(red: 0.075, green: 0.247, blue: 0.184),
-                       Color(red: 0.031, green: 0.137, blue: 0.102), Color(red: 0.082, green: 0.282, blue: 0.208), Color(red: 0.188, green: 0.302, blue: 0.188),
-                       Color(red: 0.016, green: 0.075, blue: 0.055), Color(red: 0.055, green: 0.184, blue: 0.137), Color(red: 0.027, green: 0.114, blue: 0.086))
-                    : (Color(red: 0.871, green: 0.945, blue: 0.898), Color(red: 0.961, green: 0.933, blue: 0.824),
-                       Color(red: 0.851, green: 0.937, blue: 0.886), Color(red: 0.973, green: 0.984, blue: 0.953), Color(red: 0.965, green: 0.898, blue: 0.725),
-                       Color(red: 0.784, green: 0.898, blue: 0.831), Color(red: 0.925, green: 0.875, blue: 0.722), Color(red: 0.831, green: 0.898, blue: 0.824))
+                    ? (Color(red: 0.02, green: 0.13, blue: 0.09), Color(red: 0.09, green: 0.34, blue: 0.24),
+                       Color(red: 0.04, green: 0.20, blue: 0.14), Color(red: 0.09, green: 0.38, blue: 0.27), Color(red: 0.22, green: 0.36, blue: 0.21),
+                       Color(red: 0.02, green: 0.11, blue: 0.08), Color(red: 0.07, green: 0.24, blue: 0.17), Color(red: 0.04, green: 0.16, blue: 0.11))
+                    : (Color(red: 0.72, green: 0.88, blue: 0.79), Color(red: 0.92, green: 0.87, blue: 0.68),
+                       Color(red: 0.70, green: 0.87, blue: 0.78), Color(red: 0.90, green: 0.95, blue: 0.90), Color(red: 0.91, green: 0.82, blue: 0.58),
+                       Color(red: 0.58, green: 0.81, blue: 0.69), Color(red: 0.84, green: 0.80, blue: 0.58), Color(red: 0.64, green: 0.82, blue: 0.71))
             case .ramadan:
                 return isDark
-                    ? (Color(red: 0.020, green: 0.043, blue: 0.133), Color(red: 0.075, green: 0.157, blue: 0.365),
-                       Color(red: 0.039, green: 0.086, blue: 0.224), Color(red: 0.098, green: 0.200, blue: 0.439), Color(red: 0.200, green: 0.243, blue: 0.396),
-                       Color(red: 0.020, green: 0.043, blue: 0.122), Color(red: 0.055, green: 0.114, blue: 0.275), Color(red: 0.035, green: 0.075, blue: 0.184))
-                    : (Color(red: 0.941, green: 0.894, blue: 0.792), Color(red: 0.949, green: 0.875, blue: 0.725),
-                       Color(red: 0.953, green: 0.910, blue: 0.820), Color(red: 0.988, green: 0.957, blue: 0.890), Color(red: 0.957, green: 0.851, blue: 0.659),
-                       Color(red: 0.902, green: 0.827, blue: 0.682), Color(red: 0.925, green: 0.816, blue: 0.635), Color(red: 0.894, green: 0.804, blue: 0.647))
+                    ? (Color(red: 0.02, green: 0.07, blue: 0.20), Color(red: 0.10, green: 0.22, blue: 0.50),
+                       Color(red: 0.05, green: 0.13, blue: 0.32), Color(red: 0.12, green: 0.26, blue: 0.58), Color(red: 0.25, green: 0.30, blue: 0.48),
+                       Color(red: 0.02, green: 0.06, blue: 0.18), Color(red: 0.07, green: 0.16, blue: 0.38), Color(red: 0.04, green: 0.11, blue: 0.26))
+                    : (Color(red: 0.90, green: 0.82, blue: 0.64), Color(red: 0.91, green: 0.78, blue: 0.54),
+                       Color(red: 0.91, green: 0.83, blue: 0.67), Color(red: 0.97, green: 0.91, blue: 0.79), Color(red: 0.92, green: 0.76, blue: 0.48),
+                       Color(red: 0.83, green: 0.71, blue: 0.48), Color(red: 0.88, green: 0.71, blue: 0.43), Color(red: 0.82, green: 0.68, blue: 0.45))
             case .eid:
                 return isDark
-                    ? (Color(red: 0.106, green: 0.024, blue: 0.059), Color(red: 0.255, green: 0.071, blue: 0.149),
-                       Color(red: 0.161, green: 0.043, blue: 0.094), Color(red: 0.298, green: 0.086, blue: 0.176), Color(red: 0.341, green: 0.133, blue: 0.184),
-                       Color(red: 0.094, green: 0.020, blue: 0.055), Color(red: 0.192, green: 0.051, blue: 0.110), Color(red: 0.129, green: 0.035, blue: 0.078))
-                    : (Color(red: 0.969, green: 0.910, blue: 0.894), Color(red: 0.976, green: 0.906, blue: 0.851),
-                       Color(red: 0.961, green: 0.898, blue: 0.882), Color(red: 0.992, green: 0.969, blue: 0.957), Color(red: 0.965, green: 0.867, blue: 0.796),
-                       Color(red: 0.918, green: 0.820, blue: 0.796), Color(red: 0.941, green: 0.835, blue: 0.769), Color(red: 0.906, green: 0.808, blue: 0.776))
+                    ? (Color(red: 0.15, green: 0.03, blue: 0.08), Color(red: 0.36, green: 0.09, blue: 0.21),
+                       Color(red: 0.23, green: 0.05, blue: 0.13), Color(red: 0.42, green: 0.11, blue: 0.24), Color(red: 0.46, green: 0.17, blue: 0.24),
+                       Color(red: 0.13, green: 0.03, blue: 0.07), Color(red: 0.28, green: 0.07, blue: 0.15), Color(red: 0.18, green: 0.04, blue: 0.10))
+                    : (Color(red: 0.93, green: 0.79, blue: 0.76), Color(red: 0.95, green: 0.79, blue: 0.70),
+                       Color(red: 0.92, green: 0.77, blue: 0.74), Color(red: 0.98, green: 0.91, blue: 0.89), Color(red: 0.94, green: 0.76, blue: 0.64),
+                       Color(red: 0.84, green: 0.64, blue: 0.60), Color(red: 0.89, green: 0.69, blue: 0.58), Color(red: 0.82, green: 0.62, blue: 0.58))
             }
         }()
 

@@ -1013,7 +1013,7 @@ private struct MassiveLiveVoiceWaveformView: UIViewRepresentable {
     let bars: [Float]
     let instantLevel: Float
     let accent: Color
-    var theme: QuranAppTheme = .ivory
+    var theme: QuranAppTheme = .cobalt
     var hasCustomTint: Bool = false
     let isDark: Bool
     var isActive: Bool = true

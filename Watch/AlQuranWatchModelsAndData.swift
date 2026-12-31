@@ -568,7 +568,7 @@ final class WatchQuranStore: NSObject, ObservableObject {
         let snap = QuranWidgetSharedBridge.readSnapshot()
         let savedLang = snap?.languageRaw ?? UserDefaults.standard.string(forKey: "watch.language") ?? ""
         self.language = AppLanguage(rawValue: savedLang) ?? .systemPreferred
-        self.appThemeRaw = snap?.themeRaw ?? UserDefaults.standard.string(forKey: "watch.themeRaw") ?? "ivory"
+        self.appThemeRaw = snap?.themeRaw ?? UserDefaults.standard.string(forKey: "watch.themeRaw") ?? "cobalt"
 
         if let cfg = snap?.watchConfig {
             self.watchConfig = cfg

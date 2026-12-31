@@ -340,19 +340,20 @@ struct SettingsView: View {
             return L.m(lang, en: "Start reading", id: "Mulai baca", nl: "Begin lezen", fr: "Commencer", de: "Lesen starten", zh: "开始诵读", ja: "読み始める")
         }()
         let streakMorphP = streakMorphProgress
+        let isIvoryMonochrome = (theme == .ivory)
         let nightThemeTokens = theme.previewTokens(isDark: true)
         let nocturnalCardTokens = QuranThemeTokens(
-            canvas: Color(red: 0.04, green: 0.06, blue: 0.11),
+            canvas: isIvoryMonochrome ? Color(white: 0.03) : nightThemeTokens.canvas,
             ambientGlow: nightThemeTokens.ambientGlow,
             secondaryGlow: nightThemeTokens.secondaryGlow,
-            elevatedSurface: Color(red: 0.06, green: 0.08, blue: 0.14),
-            insetSurface: Color.white.opacity(0.10),
-            subtleFill: Color.white.opacity(0.08),
+            elevatedSurface: isIvoryMonochrome ? Color(white: 0.08) : nightThemeTokens.elevatedSurface,
+            insetSurface: Color.white.opacity(0.11),
+            subtleFill: Color.white.opacity(0.085),
             closeButtonFill: Color.white.opacity(0.14),
-            hairline: Color.white.opacity(0.13),
-            strongHairline: Color.white.opacity(0.22),
-            primaryInk: Color(red: 0.97, green: 0.97, blue: 0.98),
-            secondaryInk: Color(red: 0.72, green: 0.76, blue: 0.84),
+            hairline: Color.white.opacity(0.14),
+            strongHairline: Color.white.opacity(0.24),
+            primaryInk: isIvoryMonochrome ? Color.white : Color(red: 0.97, green: 0.97, blue: 0.98),
+            secondaryInk: isIvoryMonochrome ? Color(white: 0.72) : nightThemeTokens.secondaryInk,
             primaryButtonFill: nightThemeTokens.primaryButtonFill,
             primaryButtonLabel: nightThemeTokens.primaryButtonLabel,
             accent: nightThemeTokens.accent,
@@ -479,21 +480,27 @@ struct SettingsView: View {
                                 .background {
                                     let cardShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
                                     ZStack {
-                                        // Deep Nocturnal Astronomical Sky Harmonized Subtly with Active Theme Undertone
+                                        // Deep Nocturnal Astronomical Sky Harmonized Richly with Active Theme (Pure OLED Monochrome on Ivory!)
                                         LinearGradient(
-                                            colors: [
-                                                Color(red: 0.032, green: 0.046, blue: 0.098),
-                                                Color(red: 0.055, green: 0.078, blue: 0.156),
-                                                Color(red: 0.072, green: 0.104, blue: 0.196)
-                                            ],
+                                            colors: isIvoryMonochrome
+                                                ? [
+                                                    Color(white: 0.020),
+                                                    Color(white: 0.065),
+                                                    Color(white: 0.115)
+                                                ]
+                                                : [
+                                                    nightThemeTokens.canvas,
+                                                    nightThemeTokens.elevatedSurface,
+                                                    nightThemeTokens.insetSurface
+                                                ],
                                             startPoint: .topLeading,
                                             endPoint: .bottomTrailing
                                         )
 
-                                        // Subtle theme-harmonized nocturnal horizon tint
+                                        // Rich theme-harmonized nocturnal horizon tint
                                         RadialGradient(
                                             colors: [
-                                                nightThemeTokens.accent.opacity(0.16),
+                                                (isIvoryMonochrome ? Color.white.opacity(0.10) : nightThemeTokens.accent.opacity(0.26)),
                                                 .clear
                                             ],
                                             center: UnitPoint(x: 0.92, y: 0.12),
@@ -512,13 +519,14 @@ struct SettingsView: View {
                                             isPaused: store.selectedTab != .settings || !settingsPath.isEmpty || streakMorphP > 0.002,
                                             brightnessScale: 1.12
                                         )
+                                        .saturation(isIvoryMonochrome ? 0.0 : 1.0)
 
                                         // Unclipped card-level lunar aura radiating seamlessly behind the 54pt 3D Moon sphere
                                         GeometryReader { cardGeo in
                                             RadialGradient(
                                                 stops: [
-                                                    .init(color: Color(red: 1.0, green: 0.97, blue: 0.88).opacity(0.24), location: 0.0),
-                                                    .init(color: nightThemeTokens.accent.opacity(0.10), location: 0.44),
+                                                    .init(color: (isIvoryMonochrome ? Color.white : Color(red: 1.0, green: 0.97, blue: 0.88)).opacity(0.24), location: 0.0),
+                                                    .init(color: (isIvoryMonochrome ? Color.white.opacity(0.08) : nightThemeTokens.accent.opacity(0.14)), location: 0.44),
                                                     .init(color: .clear, location: 1.0)
                                                 ],
                                                 center: UnitPoint(

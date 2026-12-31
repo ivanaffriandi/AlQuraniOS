@@ -1145,7 +1145,7 @@ struct QuranMoodSummaryOpticalBackdrop: View {
     @ObservedObject private var scrollSignal = QuranScrollActivitySignal.shared
     @ObservedObject private var chrome = QuranChromeOrchestrator.shared
 
-    var edition: QuranAppTheme = .ivory
+    var edition: QuranAppTheme = .cobalt
     let tokens: QuranThemeTokens
     let isDark: Bool
     let valence: Double?

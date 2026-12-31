@@ -1450,7 +1450,7 @@ struct WatchThemePalette: Equatable {
 
 struct WatchAtmosphericBackdrop: View {
     var backdropStyle: QuranWatchBackdropStyle = .matchAppTheme
-    var appThemeRaw: String = "ivory"
+    var appThemeRaw: String = "cobalt"
 
     var body: some View {
         let p = WatchThemePalette.resolve(style: backdropStyle, appThemeRaw: appThemeRaw)

@@ -1892,6 +1892,8 @@ struct QuranHomeView: View {
                     tokens: t,
                     isStaticSnapshot: isStaticMorphSnapshot
                 )
+                .saturation(theme == .ivory ? 0.0 : 1.0)
+                .contrast(theme == .ivory ? (isDark ? 1.10 : 1.06) : 1.0)
                 .id("hero-surah-atmo-\(surah?.number ?? 1)")
                 .transition(.blurReplace)
             }
@@ -4263,6 +4265,8 @@ struct HomeWidgetAtmosphericBackdrop: View {
                 endPoint: UnitPoint(x: 0.5, y: 0.32)
             )
         }
+        .saturation(store.effectiveTheme == .ivory ? 0.0 : 1.0)
+        .contrast(store.effectiveTheme == .ivory ? (isDark ? 1.10 : 1.06) : 1.0)
         .clipShape(shape)
         .overlay(
             shape.strokeBorder(
