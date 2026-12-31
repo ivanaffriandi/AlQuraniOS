@@ -480,27 +480,27 @@ struct SettingsView: View {
                                 .background {
                                     let cardShape = RoundedRectangle(cornerRadius: 22, style: .continuous)
                                     ZStack {
-                                        // Deep Nocturnal Astronomical Sky Harmonized Richly with Active Theme (Pure OLED Monochrome on Ivory!)
+                                        // Deep Nocturnal Astronomical Sky Harmonized Subtly with Active Theme (Pure OLED Monochrome on Ivory!)
                                         LinearGradient(
                                             colors: isIvoryMonochrome
                                                 ? [
                                                     Color(white: 0.020),
-                                                    Color(white: 0.065),
-                                                    Color(white: 0.115)
+                                                    Color(white: 0.060),
+                                                    Color(white: 0.105)
                                                 ]
                                                 : [
                                                     nightThemeTokens.canvas,
                                                     nightThemeTokens.elevatedSurface,
-                                                    nightThemeTokens.insetSurface
+                                                    nightThemeTokens.elevatedSurface
                                                 ],
                                             startPoint: .topLeading,
                                             endPoint: .bottomTrailing
                                         )
 
-                                        // Rich theme-harmonized nocturnal horizon tint
+                                        // Subtle theme-harmonized nocturnal horizon tint
                                         RadialGradient(
                                             colors: [
-                                                (isIvoryMonochrome ? Color.white.opacity(0.10) : nightThemeTokens.accent.opacity(0.26)),
+                                                (isIvoryMonochrome ? Color.white.opacity(0.08) : nightThemeTokens.accent.opacity(0.16)),
                                                 .clear
                                             ],
                                             center: UnitPoint(x: 0.92, y: 0.12),
