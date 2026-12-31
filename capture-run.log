@@ -1,0 +1,18 @@
+=== CAPTURE_MODE: full ===
+=== 1. Selecting Latest Xcode 26 / 27 SDK ===
+Xcode 26.6
+Build version 17F113
+=== 2. Generating AlQuran.xcodeproj ===
+[32m==>[0m [1mDownloading bottle manifests[0m
+✔︎ Bottle Manifest xcodegen (2.49.1)
+[32m==>[0m [1mFetching downloads for: [32mxcodegen[39m[0m
+✔︎ Bottle xcodegen (2.49.1)
+[34m==>[0m [1mPouring xcodegen--2.49.1.arm64_tahoe.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/xcodegen/2.49.1: 38 files, 10MB
+⚙️  Generating plists...
+⚙️  Generating project...
+⚙️  Writing project...
+Created project at /Users/runner/work/AlQuraniOS/AlQuraniOS/AlQuran.xcodeproj
+=== 3. Finding or Creating Latest iPad Pro 13-inch Simulator ===
+Using iPad Simulator:     iPad Pro 13-inch (M5) (841ABD24-B6C9-421B-A1DA-AF75DFD7C874) (Shutdown)  (UDID=841ABD24-B6C9-421B-A1DA-AF75DFD7C874)
+=== 4. Building AlQuran for iPadOS 26 Simulator ===
